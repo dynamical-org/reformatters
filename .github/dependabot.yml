@@ -10,6 +10,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "sentry-sdk"
+        update-types: ["version-update:semver-major"]
     groups:
       all:
         patterns: ["*"]
