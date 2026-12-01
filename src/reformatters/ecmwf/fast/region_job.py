@@ -270,8 +270,8 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     # A retry can stall for minutes, so none starts where it would hold
                     # the poll past its deadline.
                     retry_open = (
-                        pd.Timestamp.now()
-                        < self.poll_deadline - self.failed_file_retry_margin
+                        pd.Timestamp.now() + self.failed_file_retry_margin
+                        < self.poll_deadline
                     )
                     if retry_open and (
                         due := {k for k, at in retry_at.items() if at <= sweep_start}
