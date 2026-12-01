@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from gribberish import parse_grib_message_metadata  # ty: ignore[unresolved-import]
+from gribberish import parse_grib_message_metadata  # ty: ignore[missing-module-member]
 
 from reformatters.ecmwf.archive_gribs.field_identity import (
     FIELD_KEYS,
