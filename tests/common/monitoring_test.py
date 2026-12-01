@@ -413,7 +413,7 @@ def test_logging_sends_scrubbed_info_logs_and_error_events(
     client = sentry_sdk.Client(**client_options)
     logger_name = "reformatters.monitoring_test.sentry_logging"
     caplog.set_level(logging.INFO, logger=logger_name)
-    secret = uuid4().hex
+    canary = uuid4().hex
     try:
         with sentry_sdk.isolation_scope(), sentry_sdk.new_scope() as scope:
             scope.set_client(client)
@@ -421,14 +421,14 @@ def test_logging_sends_scrubbed_info_logs_and_error_events(
             logger.info("routine progress")
             logger.error(
                 "needs attention",
-                extra={"workflow": {"session": secret, "region": "example"}},
+                extra={"workflow": {"session": canary, "region": "example"}},
             )
             client.flush()
     finally:
         client.close()
 
     assert all(
-        secret not in envelope.serialize().decode() for envelope in transport.envelopes
+        canary not in envelope.serialize().decode() for envelope in transport.envelopes
     )
     logs = [log for payload in transport.payloads("log") for log in payload["items"]]
     assert [(log["level"], log["body"]) for log in logs] == [
