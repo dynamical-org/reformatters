@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
@@ -15,3 +16,11 @@ def test_validators_name_only_template_variables(dataset: DynamicalDataset) -> N
             validator.validate_var_names(known)
         if isinstance(validator, validation.CheckVirtualDecodeHealth):
             assert set(validator.allow_all_nan_vars) <= set(known), validator
+        if (
+            isinstance(validator, validation.CheckVirtualCellCompleteness)
+            and validator.allowed_missing
+        ):
+            template = dataset.template_config.get_template(pd.Timestamp.now())
+            validator.validate_allowed_missing(
+                template, dataset.template_config.append_dim
+            )

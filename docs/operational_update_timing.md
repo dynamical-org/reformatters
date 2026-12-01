@@ -83,7 +83,7 @@ Validate once after polling ends. Validation failure exits 20 and fails the Job;
 
 Use one scalar per dataset. Later positions in a multi-position unit are detected later. Compute it against the final single cron, including minute rounding and every cycle class, rather than against processing completion. Use the profiler's recommendations to review the cron, deadlines, and `max_delay` together.
 
-Currency does not replace integrity checks. Use `CheckVirtualManifestCompleteness` to require complete older positions and detect interior gaps, and use recent NaNs, decode health, replica, and expected-shard checks as appropriate. Tune leading completeness tiers and NaN thresholds by hand when they false-alert. Integrity failures can page before the currency fire. Validation errors page except for a queued materialized run's first failure when a re-pass is submitted; Sentry cron monitors also alert on missed and timeout check-ins. See [validation](validation.md) for configuring and inspecting checks.
+Currency does not replace integrity checks. Use `CheckVirtualManifestCompleteness` to require complete older positions and detect interior gaps, `CheckVirtualCellCompleteness` to require every expected cell of ingested files, and use recent NaNs, decode health, replica, and expected-shard checks as appropriate. Tune leading completeness tiers and NaN thresholds by hand when they false-alert. Integrity failures can page before the currency fire. Validation errors page except for a queued materialized run's first failure when a re-pass is submitted; Sentry cron monitors also alert on missed and timeout check-ins. See [validation](validation.md) for configuring and inspecting checks.
 
 ## Materialized deadlines and monitoring
 

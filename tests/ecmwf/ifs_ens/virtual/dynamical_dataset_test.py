@@ -260,6 +260,82 @@ def test_configured_15_day_catch_up_checks_older_inits(tmp_path: Path) -> None:
     assert str(inits[-1]) not in result.message
 
 
+def test_configured_cell_check_names_a_control_variable_missing_from_ingested_files(
+    tmp_path: Path,
+) -> None:
+    dataset = EcmwfIfsEnsForecast15Day025DegreeVirtualDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        )
+    )
+    inits = pd.to_datetime(["2026-11-06T00", "2026-11-06T12"])
+    leads = pd.to_timedelta(["6h", "150h"])
+    template = dataset.template_config.get_template("2026-11-07").sel(
+        init_time=inits, lead_time=leads, ensemble_member=[0, 1, 50]
+    )
+    data_vars = [
+        var
+        for var in dataset.template_config.data_vars
+        if var.name in ("temperature_2m", "snowfall_water_equivalent_run_total_surface")
+    ]
+    job = dataset.region_job_class(
+        tmp_store=tmp_path / "unused.zarr",
+        template_ds=template,
+        data_vars=data_vars,
+        append_dim="init_time",
+        region=slice(0, 2),
+        reformat_job_name="update",
+        processing_mode="update",
+    )
+    config, credentials = _repository_config_and_credentials(
+        dataset.icechunk_virtual_config
+    )
+    repo = icechunk.Repository.create(
+        icechunk.local_filesystem_storage(str(tmp_path / "icechunk")),
+        config=config,
+        authorize_virtual_chunk_access=credentials,
+    )
+    session = repo.writable_session("main")
+    template_utils.write_metadata(
+        template,
+        session.store,
+        mode="w-",
+        skip_icechunk_commit=True,
+        consolidated=False,
+    )
+    gap = {"init_time": inits[-1], "lead_time": leads[-1], "ensemble_member": 0}
+    refs = [
+        VirtualRef(
+            data_var=var, out_loc=loc, location=coord.get_url(), offset=0, length=1
+        )
+        for coord in job.source_file_coords()
+        for var in coord.data_vars
+        for loc in job.message_locations(coord, var)
+        if not (var.name.startswith("snowfall") and dict(loc) == gap)
+    ]
+    job._emit_refs([session.store], refs)
+    (validator,) = [
+        v
+        for v in dataset.validators()
+        if isinstance(v, validation.CheckVirtualCellCompleteness)
+    ]
+
+    result = validator.check(
+        validation.ValidationContext(
+            store=session.store,
+            ds=flatten_groups(template),
+            append_dim="init_time",
+            region_job=job,
+        )
+    )
+
+    assert not result.passed
+    assert (
+        "snowfall_water_equivalent_run_total_surface: 1 missing at "
+        "init_time=2026-11-06T12:00; lead_time=[150h]; ensemble_member=[0]"
+    ) in result.message
+
+
 @pytest.mark.parametrize(
     ("dataset_class", "fire", "target_init"),
     [
