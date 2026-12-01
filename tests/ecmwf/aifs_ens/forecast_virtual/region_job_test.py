@@ -167,12 +167,12 @@ def test_duplicate_source_selector_keeps_the_first(
         for line in (FIXTURES / "2026051300_6_cf.index").read_text().splitlines()
         if json.loads(line)["param"] == "2t"
     )
+    later = {**row, "_offset": row["_offset"] + row["_length"]}
     path = tmp_path / "duplicate.index"
-    path.write_text((json.dumps(row) + "\n") * 2)
+    path.write_text(json.dumps(later) + "\n" + json.dumps(row) + "\n")
     monkeypatch.setattr(module, "gcs_download_to_disk", lambda *args: path)
-    refs = job._file_refs_or_skip(coord, row["_offset"] + row["_length"])
-    assert len(refs) == 1
-    assert refs[0].offset == row["_offset"]
+    refs = job._file_refs_or_skip(coord, later["_offset"] + later["_length"])
+    assert [ref.offset for ref in refs] == [later["_offset"]]
     (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
     assert coord.get_url() in error
 

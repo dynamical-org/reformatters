@@ -452,8 +452,9 @@ def test_duplicate_alias_selector_keeps_the_first(
         .read_text()
         .splitlines()[0]
     )
+    later = {**row, "_offset": row["_offset"] + row["_length"]}
     path = tmp_path / "duplicate.index"
-    path.write_text((json.dumps(row) + "\n") * 2)
+    path.write_text(json.dumps(later) + "\n" + json.dumps(row) + "\n")
     monkeypatch.setattr(module, "gcs_download_to_disk", lambda *args: path)
     variables = [get_var("temperature_2m"), get_var("skin_temperature_surface")]
     coord = source_coord(variables, init="2024-09-17T18", lead=3).model_copy(
@@ -462,7 +463,9 @@ def test_duplicate_alias_selector_keeps_the_first(
     job = make_job(template, variables)
     refs = job.file_refs(coord, 10_000_000_000)
     assert len(refs) == 2
-    assert job._first_ref_per_cell(coord, refs) == refs[:1]
+    assert [ref.offset for ref in job._first_ref_per_cell(coord, refs)] == [
+        later["_offset"]
+    ]
     (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
     assert coord.get_url() in error
 

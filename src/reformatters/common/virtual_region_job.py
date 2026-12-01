@@ -153,8 +153,9 @@ class VirtualRegionJob(
         keeps it pending for later sweeps. `file_size` is whatever discover_available
         reported (a listed size, a Content-Length), e.g.
         to supply the missing final end byte of an index that omits it. Return every
-        message the source offers for a cell, in file order: when more than one
-        message claims a cell, the write loop keeps the first and logs an error.
+        message the source offers for a cell, keeping messages for the same cell in
+        source order: when more than one claims a cell, the write loop keeps the first
+        and logs an error.
         """
         raise NotImplementedError(
             "Return the VirtualRefs for one source file, or [] to skip it."
@@ -391,13 +392,14 @@ class VirtualRegionJob(
         if not repeated:
             return refs
         log.error(
-            "Using the first of several source messages in %s: %s",
+            "Using the first of several source messages for %d cells in %s: %s",
+            len(repeated),
             coord.get_url(),
             "; ".join(
                 f"{kept.data_var.path} {dict(kept.out_loc)} kept bytes "
                 f"{kept.offset}+{kept.length}, ignored "
                 + ", ".join(f"{ref.offset}+{ref.length}" for ref in ignored)
-                for kept, *ignored in repeated
+                for kept, *ignored in repeated[:_MAX_LOGGED_REPEATED_CELLS]
             ),
         )
         return [cell_refs[0] for cell_refs in by_cell.values()]
@@ -932,6 +934,9 @@ class _NoRegion:
 
 
 _NO_REGION: Final = _NoRegion()
+
+
+_MAX_LOGGED_REPEATED_CELLS: Final = 10
 
 
 def _ref_cell(
