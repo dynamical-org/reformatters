@@ -9,9 +9,9 @@ from typing import Any, Literal, NoReturn, cast
 
 import sentry_sdk
 import sentry_sdk.crons
-from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
+from sentry_sdk.data_collection import _SENSITIVE_DENYLIST
 from sentry_sdk.types import Event, Hint
-from sentry_sdk.utils import AnnotatedValue, json_dumps
+from sentry_sdk.utils import SENSITIVE_DATA_SUBSTITUTE, json_dumps
 
 from reformatters.common.config import Config
 from reformatters.common.iterating import digest
@@ -24,45 +24,48 @@ log = get_logger(__name__)
 SENTRY_EVENT_BUDGET_BYTES = 900 * 1024
 
 
-class CredentialScrubber(EventScrubber):
-    def __init__(self) -> None:
-        super().__init__(
-            denylist=[
-                *DEFAULT_DENYLIST,
-                "access_key",
-                "access_key_id",
-                "secret_access_key",
-                "session_token",
-                "aws_access_key_id",
-                "aws_secret_access_key",
-                "aws_session_token",
-                "private-token",
-            ],
-            recursive=True,
-        )
+# Matched as case-insensitive substrings of a key, as sentry-sdk matches its own list.
+SENSITIVE_KEY_TERMS = (
+    *_SENSITIVE_DENYLIST,
+    "cookie",
+    "ip_address",
+    "remote_addr",
+    "symfony",
+    "x_forwarded_for",
+    "x_real_ip",
+)
 
-    def scrub_dict(self, d: object) -> None:
-        if isinstance(d, dict):
-            for key in d:
-                if (
-                    isinstance(key, str)
-                    and key.lower().startswith("rclone_")
-                    and any(
-                        part in key.lower()
-                        for part in (
-                            "_secret",
-                            "_access_key",
-                            "_session_token",
-                            "_password",
-                            "_api_key",
-                            "_token",
-                        )
-                    )
-                ):
-                    d[key] = (
-                        AnnotatedValue.substituted_because_contains_sensitive_data()
-                    )
-        super().scrub_dict(d)
+
+def before_send(event: Event, hint: Hint) -> Event:
+    scrub_sensitive_values(event)
+    return trim_oversized_event(event, hint)
+
+
+def scrub_sensitive_values(event: Event) -> None:
+    """Replace, at any depth, the value of every key containing a SENSITIVE_KEY_TERMS
+    term in stack frame locals and the request, user, extra, breadcrumbs and spans."""
+    event_dict = cast("dict[str, Any]", event)
+    for frame, _frame_meta in _frames_with_locals(event_dict):
+        _scrub(frame["vars"])
+    for key in ("request", "user", "extra", "breadcrumbs", "spans"):
+        _scrub(event_dict.get(key))
+
+
+def _scrub(value: object) -> None:
+    if isinstance(value, dict):
+        for key in value:
+            if isinstance(key, str) and _is_sensitive_key(key):
+                value[key] = SENSITIVE_DATA_SUBSTITUTE
+            else:
+                _scrub(value[key])
+    elif isinstance(value, list):
+        for item in value:
+            _scrub(item)
+
+
+def _is_sensitive_key(key: str) -> bool:
+    normalized = key.lower().replace("-", "_")
+    return any(term in normalized for term in SENSITIVE_KEY_TERMS)
 
 
 def trim_oversized_event(event: Event, _hint: Hint) -> Event:

@@ -1,5 +1,6 @@
 import contextlib
 import faulthandler
+import logging
 import multiprocessing
 import os
 from collections.abc import Sequence
@@ -71,16 +72,16 @@ if Config.is_sentry_enabled:
         project_root="src/",
         in_app_include=["reformatters"],
         default_integrations=True,
-        include_local_variables=True,
-        event_scrubber=monitoring.CredentialScrubber(),
+        data_collection={"stack_frame_variables": True},
+        attach_stacktrace=False,
         # Connection idles cause us to lose events after quiet periods
         keep_alive=True,
         # Truncate long values so Sentry doesn't reject the event
         max_value_length=16 * 1024,
-        before_send=monitoring.trim_oversized_event,
+        before_send=monitoring.before_send,
         before_send_log=before_log,
         integrations=[
-            LoggingIntegration(capture_sentry_logs=True),
+            LoggingIntegration(event_level=logging.ERROR),
             TyperIntegration(),
         ],
     )
