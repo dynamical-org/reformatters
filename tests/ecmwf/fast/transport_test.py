@@ -729,7 +729,7 @@ def test_owned_payloads_released_before_ready(
 
     monkeypatch.setattr(region_job, "log_virtual_event", event)
     monkeypatch.setattr(type(job), "_refs_cover_probe_chunk", lambda *args: True)
-    assert bool(job._ready_file_refs(coord, len(data))) is not scanner_failure
+    assert bool(job._ready_file_refs(coord, len(data))[0]) is not scanner_failure
 
 
 @pytest.mark.parametrize(

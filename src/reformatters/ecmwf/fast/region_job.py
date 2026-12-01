@@ -87,7 +87,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     retain_failed_files: ClassVar[bool] = True
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
     update_download_concurrency: ClassVar[int] = 5
-    failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("5min")
+    failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("2min")
     _listed_etags: dict[str, tuple[int, str | None]] = PrivateAttr(default_factory=dict)
     _last_modified: dict[str, datetime] = PrivateAttr(default_factory=dict)
 
@@ -210,7 +210,9 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
         stop: Event,
     ) -> None:
         pending = list(remaining)
-        futures: dict[Future[list[VirtualRef]], EcmwfFastSourceFileCoord] = {}
+        futures: dict[
+            Future[tuple[list[VirtualRef], int]], EcmwfFastSourceFileCoord
+        ] = {}
         retry_at: dict[str, float] = {}
         next_sweep = next_sweep_log = time.monotonic()
         first_sweep = True
@@ -234,22 +236,23 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                             if future.done():
                                 future.result()
                 completed = [
-                    (futures.pop(future), future.result())
+                    (futures.pop(future), *future.result())
                     for future in list(futures)
                     if future.done()
                 ]
-                batch = [(coord, refs) for coord, refs in completed if refs]
+                batch = [(coord, refs) for coord, refs, _ in completed if refs]
                 removed = {
                     id(coord)
-                    for coord, refs in completed
+                    for coord, refs, _ in completed
                     if refs or not self.retain_failed_files
                 }
                 pending = [coord for coord in pending if id(coord) not in removed]
+                # A file that built some refs is partial, so a retry would read the same.
                 retry_at |= {
                     coord.key: time.monotonic()
                     + self.failed_file_retry_interval.total_seconds()
-                    for coord, refs in completed
-                    if not refs
+                    for coord, _, built_count in completed
+                    if built_count == 0
                 }
                 if batch:
                     publish(batch)
@@ -317,15 +320,15 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
 
     def _ready_file_refs(
         self, coord: EcmwfFastSourceFileCoord, file_size: int
-    ) -> list[VirtualRef]:
-        refs = self._file_refs_or_skip(coord, file_size)
+    ) -> tuple[list[VirtualRef], int]:
+        refs, built_count = self._file_refs_and_built_count(coord, file_size)
         log_virtual_event(
             "ready",
             file=coord.get_url(),
             ready_at=pd.Timestamp.now(tz="UTC").isoformat(),
             ref_count=len(refs),
         )
-        return refs
+        return refs, built_count
 
     def file_refs(
         self, coord: EcmwfFastSourceFileCoord, file_size: int
