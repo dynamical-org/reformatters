@@ -77,6 +77,7 @@ if Config.is_sentry_enabled:
         keep_alive=True,
         # Truncate long values so Sentry doesn't reject the event
         max_value_length=16 * 1024,
+        before_send=monitoring.trim_oversized_event,
         before_send_log=before_log,
         integrations=[
             LoggingIntegration(capture_sentry_logs=True),

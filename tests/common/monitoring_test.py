@@ -2,9 +2,10 @@ import json
 import logging
 import runpy
 import signal
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -12,7 +13,8 @@ import pytest
 import sentry_sdk
 import sentry_sdk.crons
 import typer
-from sentry_sdk.utils import event_from_exception
+from sentry_sdk.types import Event
+from sentry_sdk.utils import event_from_exception, json_dumps
 from typer.testing import CliRunner
 
 from reformatters.__main__ import startup
@@ -20,9 +22,11 @@ from reformatters.common import monitoring
 from reformatters.common.config import Config
 from reformatters.common.kubernetes import CronJob
 from reformatters.common.monitoring import (
+    SENTRY_EVENT_BUDGET_BYTES,
     install_sigterm_logger,
     log_peak_memory,
     monitor_cron,
+    trim_oversized_event,
 )
 
 _CRON_JOB = CronJob(
@@ -37,6 +41,173 @@ _CRON_JOB = CronJob(
     cpu="1",
     memory="1G",
 )
+
+
+def _configured_sentry_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    init = Mock()
+    monkeypatch.setattr(type(Config), "is_sentry_enabled", True)
+    monkeypatch.setattr(sentry_sdk, "init", init)
+    monkeypatch.setattr(sentry_sdk, "set_tag", Mock())
+    runpy.run_path(
+        str(Path(__file__).parents[2] / "src/reformatters/__main__.py"),
+        run_name="sentry_configuration_test",
+    )
+    return dict(init.call_args.kwargs) | {
+        "dsn": None,
+        "default_integrations": False,
+        "integrations": [],
+    }
+
+
+def _prepared_error_event(
+    options: dict[str, Any], raise_error: Callable[[], None]
+) -> Event:
+    client = sentry_sdk.Client(**options)
+    try:
+        with sentry_sdk.new_scope() as scope:
+            scope.set_client(client)
+            with pytest.raises(AssertionError) as raised:
+                raise_error()
+            event, hint = event_from_exception(
+                raised.value, client_options=client.options
+            )
+            prepared = client._prepare_event(event, hint, scope)
+    finally:
+        client.close()
+    assert prepared is not None
+    return prepared
+
+
+class _LargeRepr:
+    def __repr__(self) -> str:
+        return "x" * 20_000
+
+
+def _fail() -> None:
+    detail = "kept"
+    raise AssertionError(f"synthetic failure, {detail}")
+
+
+def _hold_locals(depth: int, size: int) -> None:
+    pending = [_LargeRepr() for _ in range(size)]
+    assert len(pending) == size
+    if depth == 0:
+        _fail()
+    else:
+        _hold_locals(depth - 1, size)
+
+
+def _small_outer(depth: int, size: int, marker: str = "outer") -> None:
+    assert marker
+    _hold_locals(depth, size)
+
+
+def _frames(event: Event) -> list[dict[str, Any]]:
+    return event["exception"]["values"][0]["stacktrace"]["frames"]
+
+
+def _frames_meta(event: Event) -> dict[str, Any]:
+    meta = cast("dict[str, Any]", event).get("_meta", {})
+    return meta["exception"]["values"]["0"]["stacktrace"]["frames"]
+
+
+def _frame(event: Event, function: str) -> dict[str, Any]:
+    return next(f for f in _frames(event) if f["function"] == function)
+
+
+def test_oversized_error_event_drops_largest_frame_locals_to_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    options = _configured_sentry_options(monkeypatch)
+
+    def raise_error() -> None:
+        _small_outer(depth=7, size=10)
+
+    untrimmed = _prepared_error_event(options | {"before_send": None}, raise_error)
+    assert len(json_dumps(untrimmed)) > 1024 * 1024
+    untrimmed_meta = _frames_meta(untrimmed)
+    holding = [
+        str(i)
+        for i, f in enumerate(_frames(untrimmed))
+        if f["function"] == "_hold_locals"
+    ]
+    assert all("vars" in untrimmed_meta[i] for i in holding)
+
+    event = _prepared_error_event(options, raise_error)
+
+    assert len(json_dumps(event)) <= SENTRY_EVENT_BUDGET_BYTES
+    assert [f["function"] for f in _frames(event)] == [
+        f["function"] for f in _frames(untrimmed)
+    ]
+    assert event["exception"]["values"][0]["value"] == "synthetic failure, kept"
+    for function in ("_fail", "_small_outer"):
+        assert _frame(event, function)["vars"] == _frame(untrimmed, function)["vars"]
+    trimmed = [i for i in holding if "vars" not in _frames(event)[int(i)]]
+    assert trimmed
+    assert len(trimmed) < len(holding)
+    assert all("vars" not in _frames_meta(event).get(i, {}) for i in trimmed)
+
+
+def test_error_event_within_budget_keeps_every_frames_locals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = _prepared_error_event(
+        _configured_sentry_options(monkeypatch),
+        lambda: _hold_locals(depth=7, size=1),
+    )
+
+    assert all(
+        "vars" in f
+        for f in _frames(event)
+        if f["function"] in {"_hold_locals", "_fail"}
+    )
+
+
+def _large_frames() -> dict[str, Any]:
+    return {
+        "frames": [
+            {"function": f"f{i}", "vars": {"v": "x" * 400_000}} for i in range(3)
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"stacktrace": _large_frames()},
+        {
+            "threads": {
+                "values": [None, {"stacktrace": None}, {"stacktrace": _large_frames()}]
+            }
+        },
+        {
+            "exception": {
+                "values": [
+                    {"stacktrace": {"frames": None}},
+                    {"stacktrace": _large_frames()},
+                ]
+            }
+        },
+    ],
+    ids=["top_level", "threads", "exception"],
+)
+def test_trim_reaches_locals_in_every_stacktrace_location(
+    event: dict[str, Any],
+) -> None:
+    trimmed = json_dumps(trim_oversized_event(cast("Event", event), {}))
+
+    assert len(trimmed) <= SENTRY_EVENT_BUDGET_BYTES
+    assert trimmed.count(b'"vars"') == 2
+
+
+def test_trim_returns_oversized_event_without_stacktraces() -> None:
+    event = {
+        "exception": {"values": None},
+        "threads": {"values": None},
+        "extra": {"padding": "x" * 1_000_000},
+    }
+
+    assert trim_oversized_event(cast("Event", event), {}) is event
 
 
 @pytest.mark.parametrize(
@@ -62,20 +233,7 @@ def test_sentry_exception_events_scrub_nested_fields(
     monkeypatch: pytest.MonkeyPatch,
     field_name: str,
 ) -> None:
-    init = Mock()
-    monkeypatch.setattr(type(Config), "is_sentry_enabled", True)
-    monkeypatch.setattr(sentry_sdk, "init", init)
-    monkeypatch.setattr(sentry_sdk, "set_tag", Mock())
-    runpy.run_path(
-        str(Path(__file__).parents[2] / "src/reformatters/__main__.py"),
-        run_name="sentry_configuration_test",
-    )
-    options: dict[str, Any] = dict(init.call_args.kwargs) | {
-        "dsn": None,
-        "default_integrations": False,
-        "integrations": [],
-    }
-    client = sentry_sdk.Client(**options)
+    client = sentry_sdk.Client(**_configured_sentry_options(monkeypatch))
     env = {"settings": [{field_name: uuid4().hex, "region": "example"}]}
     ordinary = 17
     try:
