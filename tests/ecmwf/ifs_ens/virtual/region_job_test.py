@@ -441,8 +441,11 @@ def test_temperature_aliases_cover_all_members(
     }
 
 
-def test_duplicate_alias_selector_fails(
-    template: xr.DataTree, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_duplicate_alias_selector_keeps_the_first(
+    template: xr.DataTree,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     row = json.loads(
         (FIXTURES / "20240917_18_3_temperature_aliases.index")
@@ -456,8 +459,11 @@ def test_duplicate_alias_selector_fails(
     coord = source_coord(variables, init="2024-09-17T18", lead=3).model_copy(
         update={"ensemble_members": tuple(range(51))}
     )
-    with pytest.raises(AssertionError, match="Duplicate source selector"):
-        make_job(template, variables).file_refs(coord, 10_000_000_000)
+    job = make_job(template, variables)
+    refs = job.file_refs(coord, 10_000_000_000)
+    assert len(refs) == 2
+    assert job._first_ref_per_cell(coord, refs) == refs[:1]
+    assert "Using the first of several source messages" in caplog.text
 
 
 def test_real_index_with_out_of_bounds_unrequested_rows_skips_file(
@@ -603,3 +609,61 @@ def test_6_day_update_window_ends_at_the_target_init(
     assert list(pd.to_datetime(init_times)) == list(
         pd.date_range("2026-11-12T06", "2026-11-13T00", freq="6h")
     )
+
+
+@pytest.mark.parametrize(
+    "relabel", [True, False], ids=["sf-relabelled-as-sd", "sf-absent"]
+)
+def test_repeated_or_absent_message_keeps_the_rest_of_the_file(
+    template: xr.DataTree,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    relabel: bool,
+) -> None:
+    fixture = "20261106_0p25_oper_24_oper-fc.index"
+    lines = (FIXTURES / fixture).read_text().splitlines()
+    if relabel:
+        lines = [line.replace('"param":"sf"', '"param":"sd"') for line in lines]
+    else:
+        lines = [line for line in lines if '"param":"sf"' not in line]
+    (tmp_path / "edited.index").write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(
+        module,
+        "gcs_download_to_disk",
+        lambda *args, **kwargs: tmp_path / "edited.index",
+    )
+    job = make_job(template)
+    c = next(
+        c
+        for c in job.generate_source_file_coords(
+            coordinates("2026-11-06", [24]), CONFIG.data_vars
+        )
+        if c.family == "oper"
+    )
+    rows = [json.loads(line) for line in lines]
+    size = max(row["_offset"] + row["_length"] for row in rows)
+
+    refs = job._file_refs_or_skip(c, size)
+
+    assert len(refs) == 190
+    (sd_var,) = [
+        var
+        for var in CONFIG.data_vars
+        if var.source_selector(c.init_time, c.lead_time)[0] == "sd"
+    ]
+    (sf_var,) = [
+        var
+        for var in CONFIG.data_vars
+        if var.source_selector(c.init_time, c.lead_time)[0] == "sf"
+    ]
+    (sd_ref,) = [r for r in refs if r.data_var.path == sd_var.path]
+    assert sd_ref.offset == next(row["_offset"] for row in rows if row["param"] == "sd")
+    assert not [r for r in refs if r.data_var.path == sf_var.path]
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    if relabel:
+        (error,) = errors
+        assert error.startswith("Using the first of several source messages")
+        assert c.get_url() in error
+    else:
+        assert errors == []

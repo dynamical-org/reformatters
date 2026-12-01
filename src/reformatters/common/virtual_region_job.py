@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache, cached_property, partial
 from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, ClassVar, Final, Generic, Literal, NamedTuple, Self, cast
 
@@ -151,7 +152,9 @@ class VirtualRegionJob(
         _emit_refs). Return [] to skip an unreadable or stale file; retain_failed_files
         keeps it pending for later sweeps. `file_size` is whatever discover_available
         reported (a listed size, a Content-Length), e.g.
-        to supply the missing final end byte of an index that omits it.
+        to supply the missing final end byte of an index that omits it. Return every
+        message the source offers for a cell, in file order: when more than one
+        message claims a cell, the write loop keeps the first and logs an error.
         """
         raise NotImplementedError(
             "Return the VirtualRefs for one source file, or [] to skip it."
@@ -362,7 +365,7 @@ class VirtualRegionJob(
         # Skip a file we can't build refs for rather than sink the job; AssertionError
         # is our own invariant, so let it propagate.
         try:
-            refs = self.file_refs(coord, file_size)
+            refs = self._first_ref_per_cell(coord, self.file_refs(coord, file_size))
             if refs and not self._refs_cover_probe_chunk(coord, refs):
                 log.error(
                     f"Skipping {coord.get_url()}: refs do not cover representative "
@@ -375,6 +378,28 @@ class VirtualRegionJob(
         except Exception:
             log.exception(f"Skipping {coord.get_url()}: could not build virtual refs")
             return []
+
+    def _first_ref_per_cell(
+        self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]
+    ) -> list[VirtualRef]:
+        first: dict[
+            tuple[str, tuple[tuple[Dim, CoordinateValue], ...]], VirtualRef
+        ] = {}
+        repeated = set()
+        for ref in refs:
+            cell = _ref_cell(ref)
+            if cell in first:
+                repeated.add(cell)
+            else:
+                first[cell] = ref
+        if not repeated:
+            return refs
+        log.error(
+            "Using the first of several source messages in %s for %s",
+            coord.get_url(),
+            "; ".join(f"{path} {dict(loc)}" for path, loc in sorted(repeated, key=str)),
+        )
+        return list(first.values())
 
     @classmethod
     def process_worker_jobs(
@@ -906,6 +931,12 @@ class _NoRegion:
 
 
 _NO_REGION: Final = _NoRegion()
+
+
+def _ref_cell(
+    ref: VirtualRef,
+) -> tuple[str, tuple[tuple[Dim, CoordinateValue], ...]]:
+    return ref.data_var.path, tuple(sorted(ref.out_loc.items(), key=itemgetter(0)))
 
 
 def log_virtual_event(event: str, **fields: object) -> None:

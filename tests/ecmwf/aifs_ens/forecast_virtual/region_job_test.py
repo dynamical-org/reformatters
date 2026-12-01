@@ -152,8 +152,11 @@ def test_unrequested_out_of_bounds_index_entry_skips_whole_file(
     assert caplog.records[-1].levelname == "WARNING"
 
 
-def test_duplicate_source_selector_is_rejected(
-    template: xr.DataTree, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_duplicate_source_selector_keeps_the_first(
+    template: xr.DataTree,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     job = make_job(template, [get_var("temperature_2m")])
     coord = job.generate_source_file_coords(
@@ -167,8 +170,10 @@ def test_duplicate_source_selector_is_rejected(
     path = tmp_path / "duplicate.index"
     path.write_text((json.dumps(row) + "\n") * 2)
     monkeypatch.setattr(module, "gcs_download_to_disk", lambda *args: path)
-    with pytest.raises(AssertionError, match="Duplicate source selector"):
-        job.file_refs(coord, row["_offset"] + row["_length"])
+    refs = job._file_refs_or_skip(coord, row["_offset"] + row["_length"])
+    assert len(refs) == 1
+    assert refs[0].offset == row["_offset"]
+    assert "Using the first of several source messages" in caplog.text
 
 
 @pytest.mark.parametrize("members", [(0,), (1, 50), (50,)])
