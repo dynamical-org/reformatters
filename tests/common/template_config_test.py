@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -64,7 +63,7 @@ class ExampleConfig(TemplateConfig[ExampleDataVar]):
 
     @property
     def dataset_attributes(self) -> ExampleDatasetAttributes:
-        return SimpleNamespace(dataset_id="simple_dataset")  # ty: ignore[invalid-explicit-return]
+        return ExampleDatasetAttributes.model_construct(dataset_id="simple_dataset")
 
     @property
     def coords(self) -> list[Coordinate]:
@@ -92,7 +91,7 @@ class BadCoordsConfig(ExampleConfig):
     @property
     def coords(self) -> list[Coordinate]:
         # name "bad" is not in self.dims
-        return [SimpleNamespace(name="bad")]  # ty: ignore[invalid-explicit-return]
+        return [Coordinate.model_construct(name="bad")]
 
 
 @pytest.fixture

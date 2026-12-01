@@ -1,5 +1,6 @@
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 from typing import Any, cast
 
@@ -102,7 +103,7 @@ def patch_write_first_shard_only(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def _first_shard_only_write_shards(
         processing_region_da_template: xr.DataArray,
-        shared_buffer: object,
+        shared_buffer: SharedMemory,
         append_dim: AppendDim,
         output_region_ds: xr.Dataset,
         store: Store | Path,
@@ -115,7 +116,7 @@ def patch_write_first_shard_only(monkeypatch: pytest.MonkeyPatch) -> None:
             if all(s.start == 0 for s in si):
                 _orig_write_shard_to_zarr(
                     processing_region_da_template,
-                    shared_buffer.name,  # ty: ignore[missing-attribute]
+                    shared_buffer.name,
                     append_dim,
                     output_region_ds,
                     store,
@@ -186,7 +187,7 @@ def patch_write_shards_containing(
 
     def _selective_write_shards(
         processing_region_da_template: xr.DataArray,
-        shared_buffer: object,
+        shared_buffer: SharedMemory,
         append_dim: AppendDim,
         output_region_ds: xr.Dataset,
         store: Store | Path,
@@ -210,7 +211,7 @@ def patch_write_shards_containing(
             ):
                 orig_write_shard_to_zarr(
                     processing_region_da_template,
-                    shared_buffer.name,  # ty: ignore[missing-attribute]
+                    shared_buffer.name,
                     append_dim,
                     output_region_ds,
                     store,
