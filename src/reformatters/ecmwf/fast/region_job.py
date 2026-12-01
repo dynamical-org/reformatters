@@ -263,10 +263,12 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     return
                 if not cutoff and (first_sweep or time.monotonic() >= next_sweep):
                     sweep_start = time.monotonic()
-                    for key in [k for k, at in retry_at.items() if at <= sweep_start]:
-                        del retry_at[key]
+                    if due := {k for k, at in retry_at.items() if at <= sweep_start}:
+                        retry_at = {k: at for k, at in retry_at.items() if k not in due}
                         # Forgetting the observation lets discovery offer it unchanged.
-                        self._last_modified.pop(key, None)
+                        self._last_modified = {
+                            k: v for k, v in self._last_modified.items() if k not in due
+                        }
                     in_flight = {id(coord) for coord in futures.values()}
                     available = self.discover_available(
                         [coord for coord in pending if id(coord) not in in_flight]
