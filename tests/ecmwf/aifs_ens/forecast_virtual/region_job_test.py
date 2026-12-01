@@ -152,7 +152,7 @@ def test_unrequested_out_of_bounds_index_entry_skips_whole_file(
     assert caplog.records[-1].levelname == "WARNING"
 
 
-def test_duplicate_source_selector_is_skipped(
+def test_duplicate_source_selector_keeps_the_first(
     template: xr.DataTree,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -170,8 +170,10 @@ def test_duplicate_source_selector_is_skipped(
     path = tmp_path / "duplicate.index"
     path.write_text((json.dumps(row) + "\n") * 2)
     monkeypatch.setattr(module, "gcs_download_to_disk", lambda *args: path)
-    assert job._file_refs_or_skip(coord, row["_offset"] + row["_length"]) == []
-    assert "ambiguous source messages" in caplog.text
+    refs = job._file_refs_or_skip(coord, row["_offset"] + row["_length"])
+    assert len(refs) == 1
+    assert refs[0].offset == row["_offset"]
+    assert "Using the first of several source messages" in caplog.text
 
 
 @pytest.mark.parametrize("members", [(0,), (1, 50), (50,)])

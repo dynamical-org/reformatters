@@ -1504,18 +1504,19 @@ def test_partial_and_probe_missing_files_do_not_block_siblings(
     assert "refs do not cover representative chunk" in caplog.text
 
 
-@pytest.mark.parametrize("ambiguous", [True, False])
-def test_ambiguous_messages_are_skipped_and_the_file_counts_as_processed(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, ambiguous: bool
+@pytest.mark.parametrize("repeated", [True, False])
+def test_repeated_messages_keep_the_first_and_the_file_counts_as_processed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, repeated: bool
 ) -> None:
     dataset = _make_dataset(tmp_path)
     template_ds = _create_template_ds(2)
     template_ds["other"] = template_ds["temperature_2m"].copy(deep=True)
     template_utils.write_metadata(template_ds, dataset.store_factory)
     repo = _primary_repo(dataset.store_factory)
-    ambiguous_file = (APPEND_DIM_START, LEAD_TIMES[0])
+    repeated_file = (APPEND_DIM_START, LEAD_TIMES[0])
+    later_offset, _ = _message_offset_length(1, 1)
 
-    class AmbiguousMessagesJob(VirtualTestRegionJob):
+    class RepeatedMessagesJob(VirtualTestRegionJob):
         process_virtual_refs = VirtualRegionJob.process_virtual_refs
 
         def discover_available(
@@ -1531,11 +1532,11 @@ def test_ambiguous_messages_are_skipped_and_the_file_counts_as_processed(
             batch = next(VirtualTestRegionJob.process_virtual_refs(self, [coord]))
             ref = batch[0][1][0]
             refs = [ref._replace(data_var=var) for var in self.data_vars]
-            if ambiguous and (coord.init_time, coord.lead_time) == ambiguous_file:
-                refs.append(refs[-1]._replace(offset=0))
+            if repeated and (coord.init_time, coord.lead_time) == repeated_file:
+                refs.append(refs[-1]._replace(offset=later_offset))
             return refs
 
-    job = AmbiguousMessagesJob(
+    job = RepeatedMessagesJob(
         tmp_store=Path("unused-tmp.zarr"),
         template_ds=template_ds,
         data_vars=[
@@ -1557,18 +1558,15 @@ def test_ambiguous_messages_are_skipped_and_the_file_counts_as_processed(
     for name in ("temperature_2m", "other"):
         for init_idx in range(2):
             for lead_idx in range(N_LEADS):
-                cell = result[name].isel(init_time=init_idx, lead_time=lead_idx)
-                if ambiguous and name == "other" and (init_idx, lead_idx) == (0, 0):
-                    assert np.isnan(cell).all()
-                else:
-                    np.testing.assert_array_equal(
-                        cell, _block_values(init_idx, lead_idx)
-                    )
+                np.testing.assert_array_equal(
+                    result[name].isel(init_time=init_idx, lead_time=lead_idx),
+                    _block_values(init_idx, lead_idx),
+                )
     assert job.filter_already_present(job.source_file_coords(), store) == []
     errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
-    if ambiguous:
+    if repeated:
         (error,) = errors
-        assert error.startswith("Skipping ambiguous source messages")
+        assert error.startswith("Using the first of several source messages")
         assert "other" in error
     else:
         assert errors == []

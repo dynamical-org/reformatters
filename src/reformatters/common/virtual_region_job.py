@@ -1,7 +1,6 @@
 import asyncio
 import json
 import time
-from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache, cached_property, partial
@@ -154,8 +153,8 @@ class VirtualRegionJob(
         keeps it pending for later sweeps. `file_size` is whatever discover_available
         reported (a listed size, a Content-Length), e.g.
         to supply the missing final end byte of an index that omits it. Return every
-        message the source offers for a cell: the write loop drops, and logs as an
-        error, any cell that more than one message of the file claims.
+        message the source offers for a cell, in file order: when more than one
+        message claims a cell, the write loop keeps the first and logs an error.
         """
         raise NotImplementedError(
             "Return the VirtualRefs for one source file, or [] to skip it."
@@ -366,7 +365,7 @@ class VirtualRegionJob(
         # Skip a file we can't build refs for rather than sink the job; AssertionError
         # is our own invariant, so let it propagate.
         try:
-            refs = self._without_ambiguous_refs(coord, self.file_refs(coord, file_size))
+            refs = self._first_ref_per_cell(coord, self.file_refs(coord, file_size))
             if refs and not self._refs_cover_probe_chunk(coord, refs):
                 log.error(
                     f"Skipping {coord.get_url()}: refs do not cover representative "
@@ -380,21 +379,27 @@ class VirtualRegionJob(
             log.exception(f"Skipping {coord.get_url()}: could not build virtual refs")
             return []
 
-    def _without_ambiguous_refs(
+    def _first_ref_per_cell(
         self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]
     ) -> list[VirtualRef]:
-        claims = Counter(_ref_cell(ref) for ref in refs)
-        ambiguous = {cell for cell, count in claims.items() if count > 1}
-        if not ambiguous:
+        first: dict[
+            tuple[str, tuple[tuple[Dim, CoordinateValue], ...]], VirtualRef
+        ] = {}
+        repeated = set()
+        for ref in refs:
+            cell = _ref_cell(ref)
+            if cell in first:
+                repeated.add(cell)
+            else:
+                first[cell] = ref
+        if not repeated:
             return refs
         log.error(
-            "Skipping ambiguous source messages in %s: more than one message for %s",
+            "Using the first of several source messages in %s for %s",
             coord.get_url(),
-            "; ".join(
-                f"{path} {dict(loc)}" for path, loc in sorted(ambiguous, key=str)
-            ),
+            "; ".join(f"{path} {dict(loc)}" for path, loc in sorted(repeated, key=str)),
         )
-        return [ref for ref in refs if _ref_cell(ref) not in ambiguous]
+        return list(first.values())
 
     @classmethod
     def process_worker_jobs(

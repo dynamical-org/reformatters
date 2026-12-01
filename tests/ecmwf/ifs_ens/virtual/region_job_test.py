@@ -441,7 +441,7 @@ def test_temperature_aliases_cover_all_members(
     }
 
 
-def test_duplicate_alias_selector_is_skipped(
+def test_duplicate_alias_selector_keeps_the_first(
     template: xr.DataTree,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -459,8 +459,11 @@ def test_duplicate_alias_selector_is_skipped(
     coord = source_coord(variables, init="2024-09-17T18", lead=3).model_copy(
         update={"ensemble_members": tuple(range(51))}
     )
-    assert make_job(template, variables)._file_refs_or_skip(coord, 10_000_000_000) == []
-    assert "ambiguous source messages" in caplog.text
+    job = make_job(template, variables)
+    refs = job.file_refs(coord, 10_000_000_000)
+    assert len(refs) == 2
+    assert job._first_ref_per_cell(coord, refs) == refs[:1]
+    assert "Using the first of several source messages" in caplog.text
 
 
 def test_real_index_with_out_of_bounds_unrequested_rows_skips_file(
@@ -609,28 +612,21 @@ def test_6_day_update_window_ends_at_the_target_init(
 
 
 @pytest.mark.parametrize(
-    ("replace", "count", "skipped_params"),
-    [
-        ('"param":"sf"', 189, {"sd", "sf"}),
-        (None, 190, {"sf"}),
-    ],
-    ids=["sf-relabelled-as-sd", "sf-absent"],
+    "relabel", [True, False], ids=["sf-relabelled-as-sd", "sf-absent"]
 )
-def test_ambiguous_or_absent_message_keeps_the_rest_of_the_file(
+def test_repeated_or_absent_message_keeps_the_rest_of_the_file(
     template: xr.DataTree,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
-    replace: str | None,
-    count: int,
-    skipped_params: set[str],
+    relabel: bool,
 ) -> None:
     fixture = "20261106_0p25_oper_24_oper-fc.index"
     lines = (FIXTURES / fixture).read_text().splitlines()
-    if replace is None:
-        lines = [line for line in lines if '"param":"sf"' not in line]
+    if relabel:
+        lines = [line.replace('"param":"sf"', '"param":"sd"') for line in lines]
     else:
-        lines = [line.replace(replace, '"param":"sd"') for line in lines]
+        lines = [line for line in lines if '"param":"sf"' not in line]
     (tmp_path / "edited.index").write_text("\n".join(lines) + "\n")
     monkeypatch.setattr(
         module,
@@ -645,24 +641,29 @@ def test_ambiguous_or_absent_message_keeps_the_rest_of_the_file(
         )
         if c.family == "oper"
     )
-    size = max(
-        json.loads(line)["_offset"] + json.loads(line)["_length"] for line in lines
-    )
+    rows = [json.loads(line) for line in lines]
+    size = max(row["_offset"] + row["_length"] for row in rows)
 
     refs = job._file_refs_or_skip(c, size)
 
-    assert len(refs) == count
-    skipped_vars = {
-        var.path
+    assert len(refs) == 190
+    (sd_var,) = [
+        var
         for var in CONFIG.data_vars
-        if var.source_selector(c.init_time, c.lead_time)[0] in skipped_params
-    }
-    assert len(skipped_vars) == len(skipped_params)
-    assert not {r.data_var.path for r in refs} & skipped_vars
-    errors = [r for r in caplog.records if r.levelname == "ERROR"]
-    if replace is None:
-        assert errors == []
-    else:
+        if var.source_selector(c.init_time, c.lead_time)[0] == "sd"
+    ]
+    (sf_var,) = [
+        var
+        for var in CONFIG.data_vars
+        if var.source_selector(c.init_time, c.lead_time)[0] == "sf"
+    ]
+    (sd_ref,) = [r for r in refs if r.data_var.path == sd_var.path]
+    assert sd_ref.offset == next(row["_offset"] for row in rows if row["param"] == "sd")
+    assert not [r for r in refs if r.data_var.path == sf_var.path]
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    if relabel:
         (error,) = errors
-        assert "ambiguous source messages" in error.getMessage()
-        assert c.get_url() in error.getMessage()
+        assert error.startswith("Using the first of several source messages")
+        assert c.get_url() in error
+    else:
+        assert errors == []
