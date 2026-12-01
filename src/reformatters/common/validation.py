@@ -1067,6 +1067,12 @@ class AllowedMissingCells(FrozenBaseModel):
     reason: str
     where: Mapping[Dim, tuple[Any, ...]] = pydantic.Field(default_factory=dict)
 
+    @pydantic.field_validator("since")
+    @classmethod
+    def _naive_utc(cls, since: pd.Timestamp) -> pd.Timestamp:
+        assert not pd.isna(since), "since must be a timestamp"
+        return since.tz_convert(None) if since.tzinfo is not None else since
+
     @pydantic.model_validator(mode="after")
     def _validate_fields(self) -> AllowedMissingCells:
         assert self.reason.strip(), (
@@ -1080,8 +1086,7 @@ class CheckVirtualCellCompleteness(Validator):
     """Assert every cell a fully ingested source file should carry has a reference.
 
     A source file's references commit together, so once every file sharing an out_loc
-    is present a cell without a reference is a defect, not lateness: the file lacked that
-    message. Over the region job's window (positions up to the store's extent), files are
+    is present a cell without a reference is a gap, not lateness. Over the region job's window (positions up to the store's extent), files are
     grouped by out_loc; a group with any file still absent is deferred to
     CheckVirtualManifestCompleteness. A file's expected cells are each variable it
     declares, at its variable_out_loc labels, across every chunk of the variable's other
@@ -1102,7 +1107,11 @@ class CheckVirtualCellCompleteness(Validator):
         assert isinstance(store, IcechunkStore)
         append_dim = region_job.append_dim
         layouts = _ChunkLayouts(region_job.template_ds)
-        self.validate_allowed_missing(region_job.template_ds, append_dim)
+        self.validate_allowed_missing(
+            region_job.template_ds,
+            append_dim,
+            [var.path for var in region_job.data_vars],
+        )
 
         ingested_through = context.ds.get_index(append_dim).max()
         candidates = [
@@ -1124,7 +1133,9 @@ class CheckVirtualCellCompleteness(Validator):
 
         zarr_group = zarr.open_group(store, mode="r")
         checked_count = 0
-        missing: dict[tuple[str, int], np.ndarray] = {}
+        missing_count = 0
+        missing_rows: list[str] = []
+        omitted_rows = 0
         excused_count = 0
         covered_present = Counter[int]()
         excused_by_entry = Counter[int]()
@@ -1150,12 +1161,13 @@ class CheckVirtualCellCompleteness(Validator):
                     excused |= covers
                 excused_count += int((excused & is_missing).sum())
                 unexcused = indices[is_missing & ~excused]
-                if len(unexcused):
-                    append_axis = layouts.dims(var_path).index(append_dim)
-                    for append_chunk in np.unique(unexcused[:, append_axis]):
-                        missing[var_path, int(append_chunk)] = unexcused[
-                            unexcused[:, append_axis] == append_chunk
-                        ]
+                missing_count += len(unexcused)
+                if len(unexcused) and len(missing_rows) < 10:
+                    missing_rows.append(
+                        layouts.describe(var_path, append_dim, unexcused)
+                    )
+                elif len(unexcused):
+                    omitted_rows += 1
 
         stale = [
             entry
@@ -1174,15 +1186,10 @@ class CheckVirtualCellCompleteness(Validator):
             f"present; {excused_count} missing cells excused by allowed_missing; "
             f"{len(stale)} stale allowed_missing entries"
         )
-        if missing:
-            missing_count = sum(len(rows) for rows in missing.values())
-            rows = [
-                layouts.describe(var_path, append_dim, chunk_indices)
-                for (var_path, _), chunk_indices in sorted(missing.items())
-            ]
-            shown = 10
-            if len(rows) > shown:
-                rows = [*rows[:shown], f"... and {len(rows) - shown} more"]
+        if missing_count:
+            rows = missing_rows + (
+                [f"... and {omitted_rows} more"] if omitted_rows else []
+            )
             return ValidationResult(
                 passed=False,
                 checked_count=checked_count,
@@ -1190,8 +1197,8 @@ class CheckVirtualCellCompleteness(Validator):
                     f"{missing_count} expected cells in fully ingested source files "
                     f"have no reference ({summary}):\n"
                     + "\n".join(f"- {row}" for row in rows)
-                    + "\nIf the source has these messages now, re-ingest them with an "
-                    "overwrite backfill. If the source no longer publishes them, add "
+                    + "\nCheck the source. If it has these messages, re-ingest them "
+                    "with an overwrite backfill. If it no longer publishes them, add "
                     "AllowedMissingCells(var=..., since=..., where=..., reason=...) to "
                     "this check in the dataset's validators()."
                 ),
@@ -1202,22 +1209,32 @@ class CheckVirtualCellCompleteness(Validator):
             message=f"No missing cells: {summary}",
         )
 
-    def validate_allowed_missing(self, template: xr.DataTree, append_dim: str) -> None:
+    def validate_allowed_missing(
+        self, template: xr.DataTree, append_dim: str, var_paths: Sequence[str]
+    ) -> None:
         """Raise ValueError when an allowed_missing entry names a variable, dim or label
-        the template does not have."""
+        the template does not have, or narrows a dim whose chunks span several labels."""
         for entry in self.allowed_missing:
-            try:
-                template_var = template[entry.var]
-            except KeyError:
+            if entry.var not in var_paths:
                 raise ValueError(
                     f"{self.name}: allowed_missing names unknown variable {entry.var}"
-                ) from None
+                )
+            template_var = template[entry.var]
             assert isinstance(template_var, xr.DataArray)
+            chunks = dict(
+                zip(template_var.dims, template_var.encoding["chunks"], strict=True)
+            )
             for dim, labels in entry.where.items():
                 if dim not in template_var.dims or dim == append_dim:
                     raise ValueError(
                         f"{self.name}: allowed_missing for {entry.var} narrows {dim}, "
                         f"which is not one of its non-append dims {template_var.dims}"
+                    )
+                if chunks[dim] != 1:
+                    raise ValueError(
+                        f"{self.name}: allowed_missing for {entry.var} narrows {dim}, "
+                        "whose chunks hold several labels; a missing chunk can only "
+                        "be excused whole"
                     )
                 positions = template_var.get_index(dim).get_indexer(pd.Index(labels))
                 unknown = [

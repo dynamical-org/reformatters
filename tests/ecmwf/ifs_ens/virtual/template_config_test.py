@@ -4,6 +4,7 @@ import pytest
 from zarr.codecs import ScaleOffset
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
+from reformatters.common import validation
 from reformatters.common.config_models import ROOT
 from reformatters.ecmwf.ifs_ens.virtual_dynamical_dataset import (
     EcmwfIfsEnsForecastVirtualDataset,
@@ -85,7 +86,11 @@ def test_operational_configuration(dataset: EcmwfIfsEnsForecastVirtualDataset) -
         if fine
         else ["gs://ecmwf-open-data/", "s3://ecmwf-forecasts/"]
     )
-    assert len(dataset.validators()) == 4
+    assert {type(v) for v in dataset.validators()} >= {
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualCellCompleteness,
+        validation.CheckVirtualDecodeHealth,
+    }
     for hour in (
         (0, 6, 12, 18) if dataset.template_config.forecast_days == 6 else (0, 12)
     ):

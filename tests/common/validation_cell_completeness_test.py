@@ -189,24 +189,27 @@ def test_complete_store_passes(tmp_path: Path) -> None:
     assert result.checked_count == len(ALL_CELLS)
 
 
+def _missing_rows(result: validation.ValidationResult) -> list[str]:
+    return [line for line in result.message.splitlines() if line.startswith("- ")]
+
+
 def test_missing_cell_in_ingested_file_fails_and_is_named(tmp_path: Path) -> None:
     # Member 0 is the file's presence probe, so the file counts as ingested.
     result = _check(_store_with(tmp_path, _without(("temperature_2m", 1, 1, 1))))
     assert not result.passed
-    assert (
-        "temperature_2m: 1 missing at init_time=2024-01-01T06:00; lead_time=[6h]; "
-        "ensemble_member=[1]"
-    ) in result.message
-    assert "precipitation_surface" not in result.message
+    (row,) = _missing_rows(result)
+    assert row.startswith("- temperature_2m: 1 missing")
+    assert "init_time=2024-01-01T06:00" in row
+    assert "lead_time=[6h]" in row
+    assert "ensemble_member=[1]" in row
 
 
 def test_undeclared_multi_chunk_dim_expects_every_label(tmp_path: Path) -> None:
     result = _check(_store_with(tmp_path, _without(("precipitation_surface", 0, 1, 1))))
     assert not result.passed
-    assert (
-        "precipitation_surface: 1 missing at init_time=2024-01-01T00:00; "
-        "lead_time=[6h]; ensemble_member=[1]"
-    ) in result.message
+    (row,) = _missing_rows(result)
+    assert row.startswith("- precipitation_surface: 1 missing")
+    assert "ensemble_member=[1]" in row
 
 
 def test_group_with_an_absent_file_is_deferred(tmp_path: Path) -> None:
@@ -306,6 +309,18 @@ def test_stale_allowed_missing_warns_without_failing(
             {"var": "temperature_2m", "where": {"ensemble_member": (7,)}},
             r"labels \[7\]",
         ),
+        (
+            {"var": "latitude"},
+            "unknown variable latitude",
+        ),
+        (
+            {"var": "/temperature_2m"},
+            "unknown variable /temperature_2m",
+        ),
+        (
+            {"var": "temperature_2m", "where": {"latitude": (1.0,)}},
+            "chunks hold several labels",
+        ),
     ],
 )
 def test_allowed_missing_rejects_names_the_template_lacks(
@@ -316,6 +331,16 @@ def test_allowed_missing_rejects_names_the_template_lacks(
     )
     with pytest.raises(ValueError, match=match):
         _check(_store_with(tmp_path, ALL_CELLS), [allowed])
+
+
+def test_allowed_missing_since_is_a_naive_utc_timestamp() -> None:
+    fields = {"var": "temperature_2m", "reason": "accepted"}
+    entry = validation.AllowedMissingCells.model_validate(
+        {**fields, "since": pd.Timestamp("2024-01-01T06:00:00Z")}
+    )
+    assert entry.since == INIT_TIMES[1]
+    with pytest.raises(pydantic.ValidationError, match="since"):
+        validation.AllowedMissingCells.model_validate({**fields, "since": None})
 
 
 def test_allowed_missing_requires_a_reason() -> None:

@@ -22,5 +22,5 @@ def test_validators_name_only_template_variables(dataset: DynamicalDataset) -> N
         ):
             template = dataset.template_config.get_template(pd.Timestamp.now())
             validator.validate_allowed_missing(
-                template, dataset.template_config.append_dim
+                template, dataset.template_config.append_dim, known
             )
