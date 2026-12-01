@@ -14,6 +14,7 @@ import sentry_sdk
 import typer
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.typer import TyperIntegration
+from sentry_sdk.integrations.unraisablehook import UnraisablehookIntegration
 from sentry_sdk.types import Hint, Log
 
 from reformatters.common import deploy as deploy_module
@@ -64,7 +65,7 @@ if Config.is_sentry_enabled:
             log["attributes"]["job_name"] = job_name
         if pod_name:
             log["attributes"]["pod_name"] = pod_name
-        return log
+        return monitoring.scrub_log_attributes(log)
 
     sentry_sdk.init(
         dsn=Config.sentry_dsn,
@@ -72,8 +73,10 @@ if Config.is_sentry_enabled:
         project_root="src/",
         in_app_include=["reformatters"],
         default_integrations=True,
-        data_collection={"stack_frame_variables": True},
+        data_collection={"stack_frame_variables": True, "user_info": False},
+        custom_repr=monitoring.filtered_container_repr,
         attach_stacktrace=False,
+        disabled_integrations=[UnraisablehookIntegration()],
         # Connection idles cause us to lose events after quiet periods
         keep_alive=True,
         # Truncate long values so Sentry doesn't reject the event

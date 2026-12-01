@@ -1,7 +1,7 @@
 import math
 import os
 import signal
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
@@ -10,7 +10,7 @@ from typing import Any, Literal, NoReturn, cast
 import sentry_sdk
 import sentry_sdk.crons
 from sentry_sdk.data_collection import _SENSITIVE_DENYLIST
-from sentry_sdk.types import Event, Hint
+from sentry_sdk.types import Event, Hint, Log
 from sentry_sdk.utils import SENSITIVE_DATA_SUBSTITUTE, json_dumps
 
 from reformatters.common.config import Config
@@ -42,25 +42,62 @@ def before_send(event: Event, hint: Hint) -> Event:
 
 
 def scrub_sensitive_values(event: Event) -> None:
-    """Replace, at any depth, the value of every key containing a SENSITIVE_KEY_TERMS
-    term in stack frame locals and the request, user, extra, breadcrumbs and spans."""
+    """Filter the value of every key containing a SENSITIVE_KEY_TERMS term, in every
+    dict and list of stack frame locals and the request, user, extra, breadcrumbs and
+    spans, and drop the `_meta` annotations under each filtered value."""
     event_dict = cast("dict[str, Any]", event)
-    for frame, _frame_meta in _frames_with_locals(event_dict):
-        _scrub(frame["vars"])
+    meta = event_dict.get("_meta") or {}
+    for frame, frame_meta in _frames_with_locals(event_dict):
+        frame["vars"] = _scrubbed(frame["vars"], frame_meta.get("vars"))
     for key in ("request", "user", "extra", "breadcrumbs", "spans"):
-        _scrub(event_dict.get(key))
+        if key in event_dict:
+            event_dict[key] = _scrubbed(event_dict[key], meta.get(key))
 
 
-def _scrub(value: object) -> None:
-    if isinstance(value, dict):
-        for key in value:
+def scrub_log_attributes(log: Log) -> Log:
+    log["attributes"] = _scrubbed(log["attributes"], None)
+    return log
+
+
+def filtered_container_repr(value: object) -> str | None:
+    """For sentry_sdk's `custom_repr`: filter a whole container the serializer
+    flattens to a string (e.g. past its depth limit) if any key in it is sensitive."""
+    if isinstance(value, Mapping | list | tuple) and _has_sensitive_key(value, set()):
+        return SENSITIVE_DATA_SUBSTITUTE
+    return None
+
+
+def _scrubbed(value: object, meta: dict[str, Any] | None) -> Any:  # noqa: ANN401
+    if isinstance(value, Mapping):
+        scrubbed = {}
+        for key, item in value.items():
             if isinstance(key, str) and _is_sensitive_key(key):
-                value[key] = SENSITIVE_DATA_SUBSTITUTE
+                scrubbed[key] = SENSITIVE_DATA_SUBSTITUTE
+                if meta is not None:
+                    meta.pop(key, None)
             else:
-                _scrub(value[key])
-    elif isinstance(value, list):
-        for item in value:
-            _scrub(item)
+                scrubbed[key] = _scrubbed(item, meta and meta.get(str(key)))
+        return scrubbed
+    if isinstance(value, list | tuple):
+        return [
+            _scrubbed(item, meta and meta.get(str(i))) for i, item in enumerate(value)
+        ]
+    return value
+
+
+def _has_sensitive_key(value: object, seen: set[int]) -> bool:
+    if id(value) in seen:
+        return False
+    seen.add(id(value))
+    if isinstance(value, Mapping):
+        return any(
+            (isinstance(key, str) and _is_sensitive_key(key))
+            or _has_sensitive_key(item, seen)
+            for key, item in value.items()
+        )
+    if isinstance(value, list | tuple):
+        return any(_has_sensitive_key(item, seen) for item in value)
+    return False
 
 
 def _is_sensitive_key(key: str) -> bool:

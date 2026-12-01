@@ -15,7 +15,7 @@ import sentry_sdk.crons
 import typer
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
-from sentry_sdk.types import Event, Hint, Log
+from sentry_sdk.types import Event
 from sentry_sdk.utils import event_from_exception, json_dumps
 from typer.testing import CliRunner
 
@@ -164,6 +164,78 @@ def test_oversized_error_event_is_scrubbed_then_trimmed_to_fit(
     assert all("vars" not in _frames_meta(event).get(i, {}) for i in trimmed)
 
 
+def _hold_bulky_secret(marker: str = "kept") -> None:
+    bulk = {
+        "token": [[f"{i}-{j}-" + "x" * 15_000 for j in range(10)] for i in range(10)]
+    }
+    assert marker
+    assert bulk
+    _fail()
+
+
+def test_error_event_is_scrubbed_before_it_is_measured_for_trimming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    options = _configured_sentry_options(monkeypatch)
+    unscrubbed = _prepared_error_event(
+        options | {"before_send": None}, _hold_bulky_secret
+    )
+    assert len(json_dumps(unscrubbed)) > SENTRY_EVENT_BUDGET_BYTES
+
+    event = _prepared_error_event(options, _hold_bulky_secret)
+
+    assert len(json_dumps(event)) <= SENTRY_EVENT_BUDGET_BYTES
+    assert _frame(event, "_hold_bulky_secret")["vars"] == {
+        "marker": "'kept'",
+        "bulk": {"token": "[Filtered]"},
+    }
+    assert _frame(event, "_fail")["vars"] == _frame(unscrubbed, "_fail")["vars"]
+
+
+def test_containers_flattened_past_the_depth_limit_are_filtered_if_sensitive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = uuid4().hex
+
+    def nest(leaf: dict[str, str]) -> dict[str, Any]:
+        return {"a": {"b": {"c": {"d": {"e": leaf}}}}}
+
+    def raise_error() -> None:
+        sensitive = nest({"api_key": secret})
+        harmless = nest({"region": "example"})
+        scope = sentry_sdk.get_current_scope()
+        scope.set_extra("sensitive", sensitive)
+        scope.set_extra("harmless", harmless)
+        _fail()
+
+    event = _prepared_error_event(_configured_sentry_options(monkeypatch), raise_error)
+
+    serialized = json_dumps(event).decode()
+    assert secret not in serialized
+    assert "[Filtered]" in json.dumps(event["extra"]["sensitive"])
+    assert "example" in json.dumps(event["extra"]["harmless"])
+    frame_vars = _frame(event, "raise_error")["vars"]
+    assert "[Filtered]" in json.dumps(frame_vars["sensitive"])
+    assert "example" in json.dumps(frame_vars["harmless"])
+
+
+def test_filtering_a_value_drops_its_truncation_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_error() -> None:
+        scope = sentry_sdk.get_current_scope()
+        scope.set_extra("session", {"region": "x" * 20_000})
+        scope.set_extra("notes", "y" * 20_000)
+        _fail()
+
+    event = _prepared_error_event(_configured_sentry_options(monkeypatch), raise_error)
+
+    assert event["extra"]["session"] == "[Filtered]"
+    extra_meta = cast("dict[str, Any]", event)["_meta"]["extra"]
+    assert "session" not in extra_meta
+    assert "notes" in extra_meta
+
+
 def test_error_event_within_budget_keeps_every_frames_locals(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -309,54 +381,69 @@ def test_scrub_covers_request_user_extra_breadcrumbs_and_spans() -> None:
     assert event["message"] == "kept"
 
 
-class _DiscardingTransport(Transport):
+class _RecordingTransport(Transport):
+    def __init__(self) -> None:
+        super().__init__()
+        self.envelopes: list[Envelope] = []
+
     def capture_envelope(self, envelope: Envelope) -> None:
-        pass
+        self.envelopes.append(envelope)
+
+    def payloads(self, item_type: str) -> list[dict[str, Any]]:
+        return [
+            payload
+            for envelope in self.envelopes
+            for item in envelope.items
+            if item.type == item_type
+            if (payload := item.payload.json) is not None
+        ]
 
 
-def test_logging_sends_info_as_sentry_logs_and_errors_as_events(
+def test_logging_sends_scrubbed_info_logs_and_error_events(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setenv("JOB_NAME", "example-job")
-    options = _sentry_init_options(monkeypatch)
-    configured_before_log = options["before_send_log"]
-    events: list[Event] = []
-    logs: list[Log] = []
-
-    def capture_event(event: Event, _hint: Hint) -> None:
-        events.append(event)
-
-    def capture_log(log: Log, hint: Hint) -> Log | None:
-        sent = configured_before_log(log, hint)
-        if sent is not None:
-            logs.append(sent)
-        return sent
-
-    client_options: dict[str, Any] = options | {
+    transport = _RecordingTransport()
+    client_options: dict[str, Any] = _sentry_init_options(monkeypatch) | {
         "dsn": "https://public@sentry.invalid/1",
-        "transport": _DiscardingTransport(),
+        "transport": transport,
         "default_integrations": False,
-        "before_send": capture_event,
-        "before_send_log": capture_log,
     }
     client = sentry_sdk.Client(**client_options)
-    logger = logging.getLogger("reformatters.monitoring_test.sentry_logging")
-    logger.setLevel(logging.INFO)
+    logger_name = "reformatters.monitoring_test.sentry_logging"
+    caplog.set_level(logging.INFO, logger=logger_name)
+    secret = uuid4().hex
     try:
-        with sentry_sdk.new_scope() as scope:
+        with sentry_sdk.isolation_scope(), sentry_sdk.new_scope() as scope:
             scope.set_client(client)
+            logger = logging.getLogger(logger_name)
             logger.info("routine progress")
-            logger.error("needs attention")
+            logger.error(
+                "needs attention",
+                extra={"workflow": {"session": secret, "region": "example"}},
+            )
             client.flush()
     finally:
         client.close()
 
-    assert [(log["severity_text"], log["body"]) for log in logs] == [
+    assert all(
+        secret not in envelope.serialize().decode() for envelope in transport.envelopes
+    )
+    logs = [log for payload in transport.payloads("log") for log in payload["items"]]
+    assert [(log["level"], log["body"]) for log in logs] == [
         ("info", "routine progress"),
         ("error", "needs attention"),
     ]
-    assert all(log["attributes"]["job_name"] == "example-job" for log in logs)
-    assert [event["logentry"]["message"] for event in events] == ["needs attention"]
+    for log in logs:
+        assert log["attributes"]["job_name"]["value"] == "example-job"
+        assert log["attributes"]["logger.name"]["value"] == logger_name
+    workflow = logs[1]["attributes"]["workflow"]["value"]
+    assert "'session': '[Filtered]'" in workflow
+    assert "'region': 'example'" in workflow
+    [event] = transport.payloads("event")
+    assert event["logentry"]["message"] == "needs attention"
+    assert event["extra"]["workflow"] == {"session": "[Filtered]", "region": "example"}
 
 
 def test_log_cgroup_peak_memory(
