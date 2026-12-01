@@ -153,8 +153,9 @@ class VirtualRegionJob(
         keeps it pending for later sweeps. `file_size` is whatever discover_available
         reported (a listed size, a Content-Length), e.g.
         to supply the missing final end byte of an index that omits it. Return every
-        message the source offers for a cell, in file order: when more than one
-        message claims a cell, the write loop keeps the first and logs an error.
+        message the source offers for a cell, keeping messages for the same cell in
+        source order: when more than one claims a cell, the write loop keeps the first
+        and logs an error.
         """
         raise NotImplementedError(
             "Return the VirtualRefs for one source file, or [] to skip it."
@@ -382,24 +383,26 @@ class VirtualRegionJob(
     def _first_ref_per_cell(
         self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]
     ) -> list[VirtualRef]:
-        first: dict[
-            tuple[str, tuple[tuple[Dim, CoordinateValue], ...]], VirtualRef
+        by_cell: dict[
+            tuple[str, tuple[tuple[Dim, CoordinateValue], ...]], list[VirtualRef]
         ] = {}
-        repeated = set()
         for ref in refs:
-            cell = _ref_cell(ref)
-            if cell in first:
-                repeated.add(cell)
-            else:
-                first[cell] = ref
+            by_cell.setdefault(_ref_cell(ref), []).append(ref)
+        repeated = [cell_refs for cell_refs in by_cell.values() if len(cell_refs) > 1]
         if not repeated:
             return refs
         log.error(
-            "Using the first of several source messages in %s for %s",
+            "Using the first of several source messages for %d cells in %s: %s",
+            len(repeated),
             coord.get_url(),
-            "; ".join(f"{path} {dict(loc)}" for path, loc in sorted(repeated, key=str)),
+            "; ".join(
+                f"{kept.data_var.path} {dict(kept.out_loc)} kept bytes "
+                f"{kept.offset}+{kept.length}, ignored "
+                + ", ".join(f"{ref.offset}+{ref.length}" for ref in ignored)
+                for kept, *ignored in repeated[:_MAX_LOGGED_REPEATED_CELLS]
+            ),
         )
-        return list(first.values())
+        return [cell_refs[0] for cell_refs in by_cell.values()]
 
     @classmethod
     def process_worker_jobs(
@@ -931,6 +934,9 @@ class _NoRegion:
 
 
 _NO_REGION: Final = _NoRegion()
+
+
+_MAX_LOGGED_REPEATED_CELLS: Final = 10
 
 
 def _ref_cell(

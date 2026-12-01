@@ -1504,9 +1504,9 @@ def test_partial_and_probe_missing_files_do_not_block_siblings(
     assert "refs do not cover representative chunk" in caplog.text
 
 
-@pytest.mark.parametrize("repeated", [True, False])
+@pytest.mark.parametrize("repeated", ["temperature_2m", "other", None])
 def test_repeated_messages_keep_the_first_and_the_file_counts_as_processed(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, repeated: bool
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, repeated: str | None
 ) -> None:
     dataset = _make_dataset(tmp_path)
     template_ds = _create_template_ds(2)
@@ -1533,7 +1533,8 @@ def test_repeated_messages_keep_the_first_and_the_file_counts_as_processed(
             ref = batch[0][1][0]
             refs = [ref._replace(data_var=var) for var in self.data_vars]
             if repeated and (coord.init_time, coord.lead_time) == repeated_file:
-                refs.append(refs[-1]._replace(offset=later_offset))
+                first = next(r for r in refs if r.data_var.name == repeated)
+                refs.append(first._replace(offset=later_offset))
             return refs
 
     job = RepeatedMessagesJob(
@@ -1566,8 +1567,7 @@ def test_repeated_messages_keep_the_first_and_the_file_counts_as_processed(
     errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
     if repeated:
         (error,) = errors
-        assert error.startswith("Using the first of several source messages")
-        assert "other" in error
+        assert repeated in error
     else:
         assert errors == []
 

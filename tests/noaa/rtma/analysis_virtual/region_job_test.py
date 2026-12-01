@@ -245,7 +245,7 @@ def test_reordering_messages_does_not_change_selected_fields(
     ids=["rtma", "urma", "rtma-ru"],
 )
 @pytest.mark.parametrize("processing_mode", ["backfill", "update"])
-@pytest.mark.parametrize("defect", ["header", "terminator", "duplicate"])
+@pytest.mark.parametrize("defect", ["header", "terminator"])
 def test_invalid_source_does_not_block_healthy_partial_sibling(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -284,8 +284,6 @@ def test_invalid_source_does_not_block_healthy_partial_sibling(
     )
     for i in range(len(bad_source["messages"])):
         edit_header(bad_source, i, 16 + 12, reference)
-    if defect == "duplicate":
-        append_message(bad_source, 0)
     bad_read = sparse_source(bad_source)
 
     def read_bytes(url: str, *, region: str, start: int, end: int) -> bytes:
@@ -313,9 +311,78 @@ def test_invalid_source_does_not_block_healthy_partial_sibling(
     assert {
         "header": "Truncated GRIB header range",
         "terminator": "Missing final GRIB terminator",
-        "duplicate": "Duplicate GRIB field",
     }[defect] in caplog.text
     discover.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("region_job_class", "config", "fixture_name"),
+    [
+        (NoaaRtmaAnalysisVirtualRegionJob, CONFIG, "rtma/fixtures/20170502.json"),
+        (
+            NoaaUrmaAnalysisVirtualRegionJob,
+            NoaaUrmaAnalysisVirtualTemplateConfig(),
+            "urma/fixtures/urma_20181203T12.json",
+        ),
+        (
+            NoaaRtmaRuAnalysisVirtualRegionJob,
+            NoaaRtmaRuAnalysisVirtualTemplateConfig(),
+            "rtma_ru/fixtures/20200728t0000.json",
+        ),
+    ],
+    ids=["rtma", "urma", "rtma-ru"],
+)
+def test_repeated_field_keeps_the_first_copy_and_the_rest_of_the_file(
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    region_job_class: type[NoaaRtmaAnalysisVirtualRegionJob],
+    config: NoaaRtmaAnalysisVirtualTemplateConfig,
+    fixture_name: str,
+) -> None:
+    source = json.loads((Path(__file__).parents[2] / fixture_name).read_text())
+    selected = config.data_vars[:2]
+    first_offset = next(
+        m["offset"]
+        for m in source["messages"]
+        if m["element"] == selected[0].internal_attrs.grib_element
+    )
+    append_message(
+        source,
+        next(
+            i
+            for i, m in enumerate(source["messages"])
+            if m["element"] == selected[0].internal_attrs.grib_element
+        ),
+    )
+    time = pd.Timestamp(source["time"])
+    ds = xr.Dataset({selected[0].name: ("time", [0])}, coords={"time": [time]})
+    ds[selected[0].name].encoding["chunks"] = (1,)
+    job = region_job_class(
+        tmp_store=tmp_path,
+        template_ds=xr.DataTree(ds),
+        data_vars=selected,
+        append_dim="time",
+        region=slice(0, 1),
+        reformat_job_name="test",
+    )
+    (coord,) = job.source_file_coords()
+    read = sparse_source(source)
+    monkeypatch.setattr(
+        module,
+        "s3_read_bytes",
+        lambda url, *, region, start, end: read(start, end),
+    )
+
+    refs = job._file_refs_or_skip(coord, source["size"])
+
+    assert sorted(ref.data_var.name for ref in refs) == sorted(
+        var.name for var in selected
+    )
+    (kept,) = [ref for ref in refs if ref.data_var == selected[0]]
+    assert kept.offset == first_offset
+    (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert coord.get_url() in error
 
 
 def test_duplicate_selected_config_identities_remain_invariant(

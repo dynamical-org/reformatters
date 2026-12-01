@@ -211,7 +211,7 @@ def test_invalid_selected_ru_headers_raise(
         job.file_refs(coord, source_fixture["size"])
 
 
-def test_duplicate_checks_and_unsupported_products_apply_only_to_selected_fields(
+def test_unsupported_products_apply_only_to_selected_fields_and_repeats_keep_the_first(
     job: NoaaRtmaRuAnalysisVirtualRegionJob,
     source_fixture: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -229,7 +229,11 @@ def test_duplicate_checks_and_unsupported_products_apply_only_to_selected_fields
         xr.Dataset(coords={"time": [pd.Timestamp(source_fixture["time"])]}),
         CONFIG.data_vars,
     )
-    assert len(job.file_refs(coord, source_fixture["size"])) == len(coord.data_vars)
+    unrepeated = job.file_refs(coord, source_fixture["size"])
+    assert len(unrepeated) == len(coord.data_vars)
     append_message(source_fixture, 0)
-    assert job._file_refs_or_skip(coord, source_fixture["size"]) == []
-    assert "Duplicate GRIB field" in caplog.text
+    refs = job.file_refs(coord, source_fixture["size"])
+    assert len(refs) == len(unrepeated) + 1
+    assert job._first_ref_per_cell(coord, refs) == unrepeated
+    (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert coord.get_url() in error

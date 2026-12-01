@@ -152,13 +152,12 @@ def test_missing_wave_after_onset_keeps_usable_refs(
     assert len(refs) == (0 if wave_only else len(VARS) - 1)
 
 
-def test_duplicate_source_field_skips_whole_file(
+def test_duplicate_source_field_keeps_the_first_copy(
     job: NoaaUrmaAnalysisVirtualRegionJob,
     source_fixture: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    append_message(source_fixture, 0)
     read = sparse_source(source_fixture)
     monkeypatch.setattr(
         shared, "s3_read_bytes", lambda url, *, region, start, end: read(start, end)
@@ -166,5 +165,10 @@ def test_duplicate_source_field_skips_whole_file(
     (coord,) = job.generate_source_file_coords(
         xr.Dataset(coords={"time": [pd.Timestamp(source_fixture["time"])]}), VARS
     )
-    assert job._file_refs_or_skip(coord, source_fixture["size"]) == []
-    assert "Duplicate GRIB field" in caplog.text
+    unrepeated = job.file_refs(coord, source_fixture["size"])
+    append_message(source_fixture, 0)
+    refs = job.file_refs(coord, source_fixture["size"])
+    assert len(refs) == len(unrepeated) + 1
+    assert job._first_ref_per_cell(coord, refs) == unrepeated
+    (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert coord.get_url() in error
