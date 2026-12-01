@@ -198,18 +198,21 @@ def test_duplicate_unselected_fields_do_not_reject_selected_fields(
     assert len(messages) == 13
 
 
-def test_duplicate_field_raises(source_fixture: dict[str, Any]) -> None:
+def test_duplicate_field_yields_each_copy_in_file_order(
+    source_fixture: dict[str, Any],
+) -> None:
     first = bytes.fromhex(source_fixture["messages"][0]["header"])
     edit_header(source_fixture, 1, 118, first[118:152])
-    with pytest.raises(AssertionError, match="Duplicate GRIB field"):
-        list(
-            scan_analysis_messages(
-                sparse_source(source_fixture),
-                source_fixture["size"],
-                pd.Timestamp(source_fixture["time"]),
-                SELECTED,
-            )
+    messages = list(
+        scan_analysis_messages(
+            sparse_source(source_fixture),
+            source_fixture["size"],
+            pd.Timestamp(source_fixture["time"]),
+            SELECTED,
         )
+    )
+    assert messages[0].identity == messages[1].identity
+    assert messages[0].offset < messages[1].offset
 
 
 def test_missing_terminator_raises(source_fixture: dict[str, Any]) -> None:

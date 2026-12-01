@@ -227,14 +227,11 @@ class EcmwfAifsEnsForecastVirtualRegionJob(
                 assert key not in lookup, f"Duplicate source selector {key}"
                 lookup[key] = var, loc
         refs = []
-        matched: set[tuple[int, str, str, int | None]] = set()
         for number, param, levtype, level, offset, length in entries:
             key = (number, param, levtype, level)
             match = lookup.get(key)
             if match is None:
                 continue
-            assert key not in matched, f"Duplicate source selector {key}"
-            matched.add(key)
             var, loc = match
             refs.append(
                 VirtualRef(
