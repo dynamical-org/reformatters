@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from gribberish import parse_grib_message_metadata  # ty: ignore[unresolved-import]
+from gribberish import parse_grib_message_metadata  # ty: ignore[missing-module-member]
 
 from reformatters.common.logging import get_logger
 

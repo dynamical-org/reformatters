@@ -43,7 +43,7 @@ def test_operational_kubernetes_resources_is_one_unsuspended_archive_cron() -> N
 def test_cron_command_matches_a_registered_cli_command() -> None:
     archiver = EcmwfIfsEns46DayGribArchiver()
     command_names = {
-        (command.name or command.callback.__name__).replace("_", "-")  # ty: ignore[unresolved-attribute]
+        (command.name or command.callback.__name__).replace("_", "-")  # ty: ignore[missing-attribute]
         for command in archiver.get_cli().registered_commands
     }
     for cron_job in archiver.operational_kubernetes_resources("test-image"):

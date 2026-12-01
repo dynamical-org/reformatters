@@ -472,7 +472,8 @@ def test_region_job_read_data_mars_applies_scale_factor(
     gh_var = item(
         v for v in template_config.data_vars if v.name == "geopotential_height_500hpa"
     )
-    expected_factor = gh_var.internal_attrs.mars.scale_factor  # ty: ignore[unresolved-attribute]
+    assert gh_var.internal_attrs.mars is not None
+    expected_factor = gh_var.internal_attrs.mars.scale_factor
     assert expected_factor is not None
 
     source_file_coord = MarsSourceFileCoord(
