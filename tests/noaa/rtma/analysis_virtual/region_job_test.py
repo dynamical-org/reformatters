@@ -114,9 +114,8 @@ def test_listing_leaves_source_gaps_without_requiring_index(
     coords = list(
         job.generate_source_file_coords(job.template_ds.dataset, CONFIG.data_vars)
     )
-    listing = Mock(
-        return_value={coords[0].get_url().removeprefix(module.SOURCE_PREFIX): 1234}
-    )
+    key = coords[0].get_url().removeprefix(module.SOURCE_PREFIX)
+    listing = Mock(return_value={key: {"path": key, "size": 1234, "e_tag": None}})
     monkeypatch.setattr(
         "reformatters.common.virtual_source_listing._list_objects", listing
     )

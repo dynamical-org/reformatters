@@ -67,6 +67,7 @@ class EcmwfIfsEnsForecastVirtualDataset(
         return (
             validation.CheckCurrentData(max_delay=self.max_delay),
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualSourceUnchanged(),
             # Bounds decoded memory: each sampled field is up to 52 MB at 0.1 degree.
             validation.CheckVirtualDecodeHealth(
                 sampled_leads=3, sampled_levels=2, max_workers=2

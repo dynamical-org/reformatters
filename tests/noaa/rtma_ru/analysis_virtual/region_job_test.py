@@ -87,10 +87,9 @@ def test_listing_leaves_missing_quarter_hours_without_index(
 ) -> None:
     coords = list(job.source_file_coords())
     available = [c for i, c in enumerate(coords) if i not in (2, 5)]
+    keys = [c.get_url().removeprefix(shared.SOURCE_PREFIX) for c in available]
     listing = Mock(
-        return_value={
-            c.get_url().removeprefix(shared.SOURCE_PREFIX): 1234 for c in available
-        }
+        return_value={key: {"path": key, "size": 1234, "e_tag": None} for key in keys}
     )
     monkeypatch.setattr(
         "reformatters.common.virtual_source_listing._list_objects", listing

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+import asyncio
 import itertools
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -25,15 +26,17 @@ import xarray as xr
 import zarr
 import zarr.core.sync
 import zarr.storage
+from icechunk import IcechunkError
 from icechunk.store import IcechunkStore
-from zarr.abc.store import Store
+from zarr.abc.store import RangeByteRequest, Store
+from zarr.core.buffer import default_buffer_prototype
 from zarr.core.metadata import ArrayV3Metadata
 
 from reformatters.common import iterating
 from reformatters.common.config_models import split_var_path
 from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
-from reformatters.common.retry import retry
+from reformatters.common.retry import exponential_backoff_time, retry
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
@@ -1053,6 +1056,153 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
         return any(selected)
 
 
+# Icechunk's error when a reference's pinned ETag no longer matches its source object.
+SOURCE_REPLACED_MESSAGE = (
+    "the checksum of the object owning the virtual chunk has changed"
+)
+_MAX_LISTED_FILES_PER_POSITION = 5
+
+
+class SourceReplacedError(Exception):
+    """A virtual reference's source object changed after the reference was written."""
+
+
+def _is_source_replaced(error: Exception) -> bool:
+    return isinstance(error, IcechunkError) and SOURCE_REPLACED_MESSAGE in str(error)
+
+
+class CheckVirtualSourceUnchanged(Validator):
+    """Read the first byte of every present source file's representative reference
+    in the window and assert it starts a GRIB message.
+
+    A reference pinned to its source object's ETag (see `pin_source_etag_prefixes`
+    on VirtualRegionJob) refuses to read once the provider replaces that object, but
+    existence probes still see it and the decode-health sample reads only the newest
+    position. One single-byte ranged read per file, no decode, covers every file in
+    the window. Requiring the GRIB "G" also catches most unpinned references that now
+    point mid-message; a byte at a random offset passes about 1 time in 256.
+    """
+
+    max_concurrency: int = 64
+
+    requires_virtual_dataset: ClassVar[bool] = True
+
+    def check(self, context: ValidationContext) -> ValidationResult:
+        region_job = context.virtual_region_job()
+        store = context.store
+        assert isinstance(store, IcechunkStore)
+        append_dim = region_job.append_dim
+        candidates = region_job.source_file_coords()
+        keyed = [
+            (coord, key)
+            for coord, key in zip(
+                candidates,
+                region_job.representative_chunk_keys(candidates, store),
+                strict=True,
+            )
+            if key is not None
+        ]
+        outcomes = asyncio.run(
+            _first_bytes(store, [key for _, key in keyed], self.max_concurrency)
+        )
+
+        problems: dict[str, list[tuple[Any, str]]] = {
+            "replaced": [],
+            "unreadable": [],
+            "not GRIB": [],
+        }
+        present = 0
+        for (coord, _), outcome in zip(keyed, outcomes, strict=True):
+            if outcome is None:
+                continue
+            present += 1
+            position = coord.out_loc()[append_dim]
+            if isinstance(outcome, SourceReplacedError):
+                problems["replaced"].append((position, coord.get_url()))
+            elif isinstance(outcome, Exception):
+                problems["unreadable"].append(
+                    (
+                        position,
+                        f"{coord.get_url()} ({type(outcome).__name__}: {outcome})",
+                    )
+                )
+            elif outcome != b"G":
+                problems["not GRIB"].append(
+                    (position, f"{coord.get_url()} (first byte {outcome!r})")
+                )
+
+        positions = {coord.out_loc()[append_dim] for coord, _ in keyed}
+        if not any(problems.values()):
+            return ValidationResult(
+                passed=True,
+                checked_count=present,
+                message=(
+                    f"Read the first byte of {present} present source files across "
+                    f"{len(positions)} {append_dim} positions; all start a GRIB message"
+                ),
+            )
+        lines = []
+        for kind, entries in problems.items():
+            for group in iterating.group_by(sorted(entries), lambda e: e[0]):
+                described = [item for _, item in group]
+                more = len(described) - _MAX_LISTED_FILES_PER_POSITION
+                lines.append(
+                    f"- {kind}: {append_dim}={group[0][0]}, {len(described)} files: "
+                    + ", ".join(described[:_MAX_LISTED_FILES_PER_POSITION])
+                    + (f" and {more} more" if more > 0 else "")
+                )
+        replaced_inits = sorted({position for position, _ in problems["replaced"]})
+        return ValidationResult(
+            passed=False,
+            checked_count=present,
+            message=(
+                f"{sum(map(len, problems.values()))} of {present} present source files "
+                "cannot be read as ingested:\n"
+                + "\n".join(lines)
+                + (
+                    "\nThe provider replaced files after ingest. Confirm each "
+                    "file's index is at least as new as its data, then re-ingest "
+                    "with an overwrite backfill: --overwrite-chunks "
+                    + " ".join(
+                        f"--filter-contains {pd.Timestamp(p).isoformat()}"
+                        for p in replaced_inits
+                    )
+                    if replaced_inits
+                    else ""
+                )
+            ),
+        )
+
+
+async def _first_bytes(
+    store: IcechunkStore,
+    keys: Sequence[str],
+    max_concurrency: int,
+    max_attempts: int = 3,
+) -> list[bytes | Exception | None]:
+    """Each key's first byte, None for a key with no reference, or the read's error.
+    A replaced source fails at once; other errors are retried."""
+    semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def first_byte(key: str) -> bytes | Exception | None:
+        for attempt in range(max_attempts):
+            try:
+                async with semaphore:
+                    buffer = await store.get(
+                        key, default_buffer_prototype(), RangeByteRequest(0, 1)
+                    )
+                return None if buffer is None else buffer.to_bytes()
+            except Exception as e:  # noqa: BLE001 - every read failure is reported
+                if _is_source_replaced(e):
+                    return SourceReplacedError(str(e))
+                if attempt == max_attempts - 1:
+                    return e
+                await asyncio.sleep(exponential_backoff_time(attempt))
+        raise AssertionError("unreachable")
+
+    return await asyncio.gather(*(first_byte(key) for key in keys))
+
+
 class CheckVirtualDecodeHealth(Validator):
     """Decode the references that are present and assert they are readable.
 
@@ -1245,8 +1395,9 @@ class CheckVirtualDecodeHealth(Validator):
                 # Retried so a transient object store failure is not reported as
                 # a decode failure; a genuine decode error still fails fast.
                 values = retry(
-                    lambda da=da: da.copy(deep=True).load().values,
+                    partial(_load_values, da),
                     max_attempts=3,
+                    non_retryable_exceptions=(SourceReplacedError,),
                 )
             except Exception as e:  # noqa: BLE001 - any decode failure is a validation failure
                 results.append(
@@ -1378,3 +1529,12 @@ class CheckVirtualDecodeHealth(Validator):
                     np.linspace(0, size - 1, self.sampled_levels).round().astype(int)
                 )
         return da.isel(isel) if isel else da
+
+
+def _load_values(da: xr.DataArray) -> np.ndarray[Any, Any]:
+    try:
+        return da.copy(deep=True).load().values
+    except Exception as e:
+        if _is_source_replaced(e):
+            raise SourceReplacedError(str(e)) from e
+        raise

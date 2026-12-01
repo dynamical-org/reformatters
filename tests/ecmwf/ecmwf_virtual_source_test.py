@@ -53,6 +53,7 @@ def test_explicit_caller_cutoff_preserves_aifs_and_ifs_policies(
         store: obstore.store.ObjectStore,
         location_prefix: str,
         require_index: bool,
+        listed_etags: object = None,
     ) -> list[tuple[EcmwfAifsSingleForecastVirtualSourceFileCoord, int]]:
         assert require_index
         calls.append(location_prefix)

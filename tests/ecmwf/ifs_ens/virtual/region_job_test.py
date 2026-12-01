@@ -28,6 +28,7 @@ from reformatters.ecmwf.ifs_ens.forecast_6_day_0_25_degree_virtual.region_job im
     EcmwfIfsEnsForecast6Day025DegreeVirtualRegionJob,
 )
 from reformatters.ecmwf.ifs_ens.virtual_region_job import (
+    EcmwfIfsEnsForecastVirtualRegionJob,
     EcmwfIfsEnsForecastVirtualSourceFileCoord,
 )
 from reformatters.ecmwf.ifs_ens.virtual_template_config import (
@@ -74,6 +75,17 @@ def source_coord(
         ),
         pressure_levels=available_pressure_levels(pd.Timestamp(init)),
     )
+
+
+LISTED_ETAG = '"0123456789abcdef0123456789abcdef"'
+
+
+def record_listing(
+    job: EcmwfIfsEnsForecastVirtualRegionJob,
+    coord: EcmwfIfsEnsForecastVirtualSourceFileCoord,
+) -> None:
+    """Record the ETag discovery would have listed for `coord`'s data object."""
+    job._source_etags[coord.get_url()] = LISTED_ETAG
 
 
 def serve_fixture(
@@ -206,8 +218,10 @@ def test_real_source_inventory(
     serve_fixture(monkeypatch, tmp_path, fixture)
     rows = [json.loads(line) for line in (FIXTURES / fixture).read_text().splitlines()]
     size = max(row["_offset"] + row["_length"] for row in rows)
+    record_listing(job, c)
     refs = job._file_refs_or_skip(c, size)
     assert len(refs) == count
+    assert {r.etag_checksum for r in refs} == {LISTED_ETAG}
     assert len({(r.data_var.path, tuple(r.out_loc.values())) for r in refs}) == count
     assert all(r.out_loc["ensemble_member"] in c.ensemble_members for r in refs)
 
@@ -221,6 +235,7 @@ def test_partial_control_block_keeps_healthy_perturbed_refs(
         coordinates("2024-09-18T18", [0]), CONFIG.data_vars
     )
     serve_fixture(monkeypatch, tmp_path, fixture)
+    record_listing(job, c)
     refs = job._file_refs_or_skip(c, 10_000_000_000)
     assert sum(r.out_loc["ensemble_member"] != 0 for r in refs) == 218
     assert sum(r.out_loc["ensemble_member"] == 0 for r in refs) == 81
@@ -247,6 +262,7 @@ def test_fallback_cutoff(
         store: obstore.store.ObjectStore,
         location_prefix: str,
         require_index: bool,
+        listed_etags: object = None,
     ) -> list[tuple[EcmwfIfsEnsForecastVirtualSourceFileCoord, int]]:
         calls.append(location_prefix)
         assert require_index
@@ -322,6 +338,7 @@ def test_real_fine_resolution_inventory(
     )
     fixture = f"20261106_0p1_{family}_{lead}_{family}-{'ef' if family == 'enfo' else 'fc'}-{level_family}.index"
     serve_fixture(monkeypatch, tmp_path, fixture)
+    record_listing(job, coord)
     assert len(job._file_refs_or_skip(coord, 100_000_000_000)) == count
 
 
@@ -360,6 +377,42 @@ def test_s3_refs_keep_source_and_legacy_soil_selectors(
     assert {r.out_loc["ensemble_member"] for r in refs} == {0, 1, 50}
 
 
+@pytest.mark.parametrize("source", ["gcs", "s3"])
+def test_only_gcs_refs_are_pinned_to_the_listed_etag(
+    template: xr.DataTree,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source: str,
+) -> None:
+    job = make_job(template)
+    c = source_coord([get_var("temperature_2m")], init="2024-04-01")
+
+    def listing(
+        pending: list[EcmwfIfsEnsForecastVirtualSourceFileCoord],
+        *,
+        location_prefix: str,
+        listed_etags: dict[str, str | None],
+        **kwargs: object,
+    ) -> list[tuple[EcmwfIfsEnsForecastVirtualSourceFileCoord, int]]:
+        if not location_prefix.startswith({"gcs": "gs://", "s3": "s3://"}[source]):
+            return []
+        for coord in pending:
+            listed_etags[coord.get_url()] = LISTED_ETAG
+        return [(coord, 10_000_000_000) for coord in pending]
+
+    monkeypatch.setattr(source_module, "discover_available_by_obstore_listing", listing)
+    ((found, size),) = job.discover_available([c])
+    assert found.source == source
+    serve_fixture(monkeypatch, tmp_path, "20240401_00_24_enfo_0p25.index")
+
+    refs = job._file_refs_or_skip(found, size)
+
+    assert refs
+    assert {r.etag_checksum for r in refs} == (
+        {LISTED_ETAG} if source == "gcs" else {None}
+    )
+
+
 @pytest.mark.parametrize(
     ("processing_mode", "sizes"), [("backfill", [2, 1]), ("update", [3])]
 )
@@ -378,6 +431,8 @@ def test_backfill_bounds_reference_batches_without_splitting_update_sweeps(
     def discover(
         _self: object, pending: list[EcmwfIfsEnsForecastVirtualSourceFileCoord]
     ) -> list[tuple[EcmwfIfsEnsForecastVirtualSourceFileCoord, int]]:
+        for coord in pending:
+            record_listing(job, coord)
         return [(coord, 100) for coord in pending]
 
     def file_refs(
@@ -647,6 +702,7 @@ def test_repeated_or_absent_message_keeps_the_rest_of_the_file(
         for line in original.splitlines()
     )
     index.write_text(original)
+    record_listing(job, c)
     unmodified = job._file_refs_or_skip(c, size)
     (sf_var,) = [
         var

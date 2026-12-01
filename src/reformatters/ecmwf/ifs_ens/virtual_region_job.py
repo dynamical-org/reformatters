@@ -97,6 +97,7 @@ class EcmwfIfsEnsForecastVirtualRegionJob(
     resolution: ClassVar[Literal["0p25", "0p1"]]
     s3_fallback_before: ClassVar[Timestamp | None]
     operational_update_window: ClassVar[Timedelta]
+    pin_source_etag_prefixes: ClassVar[tuple[str, ...]] = (GCS_LOCATION_PREFIX,)
     # A backfill otherwise holds a worker's whole slice of refs in memory for one commit.
     # At up to ~8,850 refs per file this stays under docs/backfill.md's per-commit cap.
     backfill_files_per_batch: ClassVar[int] = 400
@@ -176,7 +177,9 @@ class EcmwfIfsEnsForecastVirtualRegionJob(
         self, pending: list[EcmwfIfsEnsForecastVirtualSourceFileCoord]
     ) -> list[tuple[EcmwfIfsEnsForecastVirtualSourceFileCoord, int]]:
         return discover_ecmwf_available(
-            pending, s3_fallback_before=self.s3_fallback_before
+            pending,
+            s3_fallback_before=self.s3_fallback_before,
+            listed_etags=self._source_etags,
         )
 
     def representative_var(
