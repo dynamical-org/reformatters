@@ -31,9 +31,9 @@ def scan_analysis_messages(
     *,
     bitmapped: frozenset[FieldIdentity] = frozenset(),
 ) -> Iterator[AnalysisMessage]:
-    """Validate a GRIB chain and yield selected, independently decodable analyses."""
+    """Validate a GRIB chain and yield selected, independently decodable analyses,
+    in file order, including each repeat of a selected field."""
     assert file_size > 0, "Empty GRIB file"
-    seen: set[FieldIdentity] = set()
     offset = 0
     while offset < file_size:
         start = max(0, offset - 4)
@@ -65,8 +65,6 @@ def scan_analysis_messages(
             _signed(product[24:28]) * 10.0 ** -_signed(product[23:24]),
         )
         if identity in selected:
-            assert identity not in seen, f"Duplicate GRIB field {identity}"
-            seen.add(identity)
             _validate_identification(sections[1], expected_time)
             _validate_grid(sections[3])
             _validate_payload(

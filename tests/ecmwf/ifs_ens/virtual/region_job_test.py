@@ -463,7 +463,8 @@ def test_duplicate_alias_selector_keeps_the_first(
     refs = job.file_refs(coord, 10_000_000_000)
     assert len(refs) == 2
     assert job._first_ref_per_cell(coord, refs) == refs[:1]
-    assert "Using the first of several source messages" in caplog.text
+    (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert coord.get_url() in error
 
 
 def test_real_index_with_out_of_bounds_unrequested_rows_skips_file(
@@ -621,18 +622,15 @@ def test_repeated_or_absent_message_keeps_the_rest_of_the_file(
     caplog: pytest.LogCaptureFixture,
     relabel: bool,
 ) -> None:
-    fixture = "20261106_0p25_oper_24_oper-fc.index"
-    lines = (FIXTURES / fixture).read_text().splitlines()
+    original = (FIXTURES / "20261106_0p25_oper_24_oper-fc.index").read_text()
+    lines = original.splitlines()
     if relabel:
         lines = [line.replace('"param":"sf"', '"param":"sd"') for line in lines]
     else:
         lines = [line for line in lines if '"param":"sf"' not in line]
-    (tmp_path / "edited.index").write_text("\n".join(lines) + "\n")
-    monkeypatch.setattr(
-        module,
-        "gcs_download_to_disk",
-        lambda *args, **kwargs: tmp_path / "edited.index",
-    )
+    edited = "\n".join(lines) + "\n"
+    index = tmp_path / "test.index"
+    monkeypatch.setattr(module, "gcs_download_to_disk", lambda *args, **kwargs: index)
     job = make_job(template)
     c = next(
         c
@@ -641,29 +639,25 @@ def test_repeated_or_absent_message_keeps_the_rest_of_the_file(
         )
         if c.family == "oper"
     )
-    rows = [json.loads(line) for line in lines]
-    size = max(row["_offset"] + row["_length"] for row in rows)
-
-    refs = job._file_refs_or_skip(c, size)
-
-    assert len(refs) == 190
-    (sd_var,) = [
-        var
-        for var in CONFIG.data_vars
-        if var.source_selector(c.init_time, c.lead_time)[0] == "sd"
-    ]
+    size = max(
+        json.loads(line)["_offset"] + json.loads(line)["_length"]
+        for line in original.splitlines()
+    )
+    index.write_text(original)
+    unmodified = job._file_refs_or_skip(c, size)
     (sf_var,) = [
         var
         for var in CONFIG.data_vars
         if var.source_selector(c.init_time, c.lead_time)[0] == "sf"
     ]
-    (sd_ref,) = [r for r in refs if r.data_var.path == sd_var.path]
-    assert sd_ref.offset == next(row["_offset"] for row in rows if row["param"] == "sd")
-    assert not [r for r in refs if r.data_var.path == sf_var.path]
-    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+
+    index.write_text(edited)
+    refs = job._file_refs_or_skip(c, size)
+
+    assert refs == [r for r in unmodified if r.data_var.path != sf_var.path]
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
     if relabel:
         (error,) = errors
-        assert error.startswith("Using the first of several source messages")
-        assert c.get_url() in error
+        assert c.get_url() in error.getMessage()
     else:
         assert errors == []

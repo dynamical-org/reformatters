@@ -173,7 +173,8 @@ def test_duplicate_source_selector_keeps_the_first(
     refs = job._file_refs_or_skip(coord, row["_offset"] + row["_length"])
     assert len(refs) == 1
     assert refs[0].offset == row["_offset"]
-    assert "Using the first of several source messages" in caplog.text
+    (error,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert coord.get_url() in error
 
 
 @pytest.mark.parametrize("members", [(0,), (1, 50), (50,)])
