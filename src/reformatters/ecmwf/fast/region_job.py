@@ -87,6 +87,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     retain_failed_files: ClassVar[bool] = True
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
     update_download_concurrency: ClassVar[int] = 5
+    failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("5min")
     _listed_etags: dict[str, tuple[int, str | None]] = PrivateAttr(default_factory=dict)
     _last_modified: dict[str, datetime] = PrivateAttr(default_factory=dict)
 
@@ -196,7 +197,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             stop.set()
             poller.join()
 
-    def _poll_ready_files(  # noqa: PLR0912
+    def _poll_ready_files(  # noqa: PLR0912, PLR0915
         self,
         remaining: Sequence[EcmwfFastSourceFileCoord],
         publish: Callable[
@@ -210,6 +211,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     ) -> None:
         pending = list(remaining)
         futures: dict[Future[list[VirtualRef]], EcmwfFastSourceFileCoord] = {}
+        retry_at: dict[str, float] = {}
         next_sweep = next_sweep_log = time.monotonic()
         first_sweep = True
         pool = ThreadPoolExecutor(self.update_download_concurrency)
@@ -243,6 +245,12 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     if refs or not self.retain_failed_files
                 }
                 pending = [coord for coord in pending if id(coord) not in removed]
+                retry_at |= {
+                    coord.key: time.monotonic()
+                    + self.failed_file_retry_interval.total_seconds()
+                    for coord, refs in completed
+                    if not refs
+                }
                 if batch:
                     publish(batch)
                 if not pending or cutoff:
@@ -255,6 +263,10 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     return
                 if not cutoff and (first_sweep or time.monotonic() >= next_sweep):
                     sweep_start = time.monotonic()
+                    for key in [k for k, at in retry_at.items() if at <= sweep_start]:
+                        del retry_at[key]
+                        # Forgetting the observation lets discovery offer it unchanged.
+                        self._last_modified.pop(key, None)
                     in_flight = {id(coord) for coord in futures.values()}
                     available = self.discover_available(
                         [coord for coord in pending if id(coord) not in in_flight]
@@ -279,6 +291,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                             received_at=received_at,
                             bytes=size,
                         )
+                        retry_at.pop(coord.key, None)
                         futures[pool.submit(self._ready_file_refs, coord, size)] = coord
                     next_sweep = sweep_start + self.tick_interval.total_seconds()
                     first_sweep = False

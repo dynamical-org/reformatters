@@ -593,14 +593,20 @@ def test_changed_last_modified_retries_same_size_file_during_update(
     assert len(list(final.all_virtual_chunk_locations())) == 2 * len(job.data_vars)
 
 
+@pytest.mark.parametrize("retry_interval", ["5min", "0s"])
 @pytest.mark.parametrize("failure", ["contract", "transient"])
-def test_unchanged_failures_wait_for_deadline_and_fresh_instance_retries(
+def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance_retries(
     polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
     monkeypatch: pytest.MonkeyPatch,
     source_getter: MagicMock,
     failure: str,
+    retry_interval: str,
 ) -> None:
     job, repo = polling_job
+    monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
+    monkeypatch.setattr(
+        type(job), "failed_file_retry_interval", pd.Timedelta(retry_interval)
+    )
     coord = job.source_file_coords()[0]
     now = LAST_MODIFIED.tz_localize(None)
     deadline = now + pd.Timedelta("3s")
@@ -625,13 +631,44 @@ def test_unchanged_failures_wait_for_deadline_and_fresh_instance_retries(
     assert job.process_virtual(repo, [], "main", [coord]) is False
     assert ticks == 3
     expected_attempts = 1 if failure == "contract" else 2
-    assert source_getter.call_count == expected_attempts
+    offers = 1 if retry_interval == "5min" else ticks
+    assert source_getter.call_count == offers * expected_attempts
     assert repo.readonly_session("main").snapshot_id == before
 
     fresh = type(job).model_validate(job.model_dump())
     assert fresh.discover_available([coord]) == [(coord, 100)]
     assert fresh._file_refs_or_skip(coord, 100) == []
-    assert source_getter.call_count == 2 * expected_attempts
+    assert source_getter.call_count == (offers + 1) * expected_attempts
+
+
+def test_failed_file_is_offered_again_and_ingested_in_the_same_run(
+    polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
+    monkeypatch: pytest.MonkeyPatch,
+    source_getter: MagicMock,
+) -> None:
+    job, repo = polling_job
+    monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
+    monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta(0))
+    job = job.model_copy(
+        update={"poll_deadline": pd.Timestamp.now() + pd.Timedelta("30s")}
+    )
+    coord = job.source_file_coords()[0]
+    payload = source_bytes(job.model)
+    source_getter.side_effect = [
+        GenericError("request or response body error"),
+        GenericError("request or response body error"),
+        source_response(payload),
+    ]
+    monkeypatch.setattr(
+        region_job,
+        "list_prefix_or_defer",
+        lambda prefix, client: [(coord.key, len(payload), LAST_MODIFIED, '"test"')],
+    )
+    assert job.process_virtual(repo, [], "main", [coord]) is True
+    assert source_getter.call_count == 3
+    final = repo.readonly_session("main")
+    assert job.filter_already_present([coord], final.store) == []
+    assert len(list(final.all_virtual_chunk_locations())) == len(job.data_vars)
 
 
 def test_worker_driver_version_state_does_not_leak_to_independent_runs(
