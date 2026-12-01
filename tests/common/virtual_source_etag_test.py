@@ -384,7 +384,7 @@ def test_stamps_the_listed_etag_only_on_unpinned_refs_to_the_coords_object(
     assert [ref.etag_checksum for ref in refs] == ['"listed"', '"kept"', None]
 
 
-@pytest.mark.parametrize("etag", [None, 'W/"weak"'])
+@pytest.mark.parametrize("etag", [None, 'W/"weak"', pytest.param("", id="empty")])
 def test_skips_a_file_with_no_strong_listed_etag(
     source_dir: Path,
     monkeypatch: pytest.MonkeyPatch,

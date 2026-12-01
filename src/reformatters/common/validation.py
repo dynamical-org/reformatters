@@ -1135,8 +1135,9 @@ class CheckVirtualSourceUnchanged(Validator):
                 passed=True,
                 checked_count=present,
                 message=(
-                    f"Read the first byte of {present} present source files across "
-                    f"{len(positions)} {append_dim} positions; all start a GRIB message"
+                    "Read the first byte of one representative reference for each of "
+                    f"{present} present source files across {len(positions)} "
+                    f"{append_dim} positions. All reads returned the expected GRIB start byte."
                     if present
                     else f"No present source files in the {append_dim} window to read"
                 ),

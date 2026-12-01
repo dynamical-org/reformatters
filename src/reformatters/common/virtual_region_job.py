@@ -419,7 +419,7 @@ class VirtualRegionJob(
         if not url.startswith(self.pin_source_etag_prefixes):
             return refs
         etag = self._source_etags.get(url)
-        if etag is None or etag.startswith("W/"):
+        if not etag or etag.startswith("W/"):
             log.error(
                 f"Skipping {url}: no strong ETag listed for it to pin its refs to "
                 f"(got {etag!r})"
