@@ -10,7 +10,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    # Must exceed pyproject's [tool.uv] exclude-newer, or uv rejects the version dependabot picks and the package is skipped.
+    # A day beyond pyproject's [tool.uv] exclude-newer, so uv can lock the versions dependabot picks.
     cooldown:
       default-days: 6
     ignore:
