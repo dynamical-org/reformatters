@@ -1073,17 +1073,11 @@ def _is_source_replaced(error: Exception) -> bool:
 
 class CheckVirtualSourceUnchanged(Validator):
     """Read the first byte of every present source file's representative reference
-    in the window and assert it starts a GRIB message.
-
-    A reference pinned to its source object's ETag (see `pin_source_etag_prefixes`
-    on VirtualRegionJob) refuses to read once the provider replaces that object, but
-    existence probes still see it and the decode-health sample reads only the newest
-    position. One single-byte ranged read per file, no decode, covers every file in
-    the window. Requiring the GRIB "G" also catches most unpinned references that now
-    point mid-message; a byte at a random offset passes about 1 time in 256.
+    in the window and fail if a read raises or the byte is not the "G" that starts a
+    GRIB message. See "Operational validation" in docs/virtual_datasets.md.
     """
 
-    max_concurrency: int = 64
+    max_concurrency: int = pydantic.Field(default=64, ge=1)
 
     requires_virtual_dataset: ClassVar[bool] = True
 
@@ -1131,7 +1125,11 @@ class CheckVirtualSourceUnchanged(Validator):
                     (position, f"{coord.get_url()} (first byte {outcome!r})")
                 )
 
-        positions = {coord.out_loc()[append_dim] for coord, _ in keyed}
+        positions = {
+            coord.out_loc()[append_dim]
+            for (coord, _), outcome in zip(keyed, outcomes, strict=True)
+            if outcome is not None
+        }
         if not any(problems.values()):
             return ValidationResult(
                 passed=True,
@@ -1139,6 +1137,8 @@ class CheckVirtualSourceUnchanged(Validator):
                 message=(
                     f"Read the first byte of {present} present source files across "
                     f"{len(positions)} {append_dim} positions; all start a GRIB message"
+                    if present
+                    else f"No present source files in the {append_dim} window to read"
                 ),
             )
         lines = []
@@ -1161,12 +1161,15 @@ class CheckVirtualSourceUnchanged(Validator):
                 + "\n".join(lines)
                 + (
                     "\nThe provider replaced files after ingest. Confirm each "
-                    "file's index is at least as new as its data, then re-ingest "
+                    "file's index describes its replacement data, then re-ingest "
                     "with an overwrite backfill: --overwrite-chunks "
                     + " ".join(
                         f"--filter-contains {pd.Timestamp(p).isoformat()}"
                         for p in replaced_inits
                     )
+                    + ". An overwrite rewrites only the cells the new index lists, "
+                    "so afterwards check that every variable at those positions "
+                    "reads."
                     if replaced_inits
                     else ""
                 )

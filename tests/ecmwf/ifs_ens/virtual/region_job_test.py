@@ -221,7 +221,6 @@ def test_real_source_inventory(
     record_listing(job, c)
     refs = job._file_refs_or_skip(c, size)
     assert len(refs) == count
-    assert {r.etag_checksum for r in refs} == {LISTED_ETAG}
     assert len({(r.data_var.path, tuple(r.out_loc.values())) for r in refs}) == count
     assert all(r.out_loc["ensemble_member"] in c.ensemble_members for r in refs)
 

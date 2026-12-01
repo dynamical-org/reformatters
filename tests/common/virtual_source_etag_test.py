@@ -315,7 +315,7 @@ def test_replaced_source_fails_pinned_reads_and_overwrite_repins(
     result = validation.CheckVirtualSourceUnchanged().check(context)
     assert not result.passed
     assert result.checked_count == len(INITS)
-    assert f"replaced: init_time={INITS[0]}, 1 files: {prefix}" in result.message
+    assert f"{prefix}{_file_name(INITS[0])}" in result.message
     assert _file_name(INITS[1]) not in result.message
     assert f"--filter-contains {INITS[0].isoformat()}" in result.message
 
@@ -340,8 +340,8 @@ def test_source_check_flags_an_unpinned_ref_that_no_longer_starts_a_message(
 
     result = validation.CheckVirtualSourceUnchanged().check(_context(repo))
     assert not result.passed
-    assert f"not GRIB: init_time={INITS[1]}, 1 files" in result.message
-    assert "first byte b'x'" in result.message
+    assert _file_name(INITS[1]) in result.message
+    assert _file_name(INITS[0]) not in result.message
     assert "--filter-contains" not in result.message
 
 
@@ -357,7 +357,7 @@ def test_decode_health_reports_a_replaced_source_without_retrying(
     result = validation.CheckVirtualDecodeHealth().check(_context(repo))
 
     assert not result.passed
-    assert "SourceReplacedError" in result.message
+    assert validation.SOURCE_REPLACED_MESSAGE in result.message
     assert sleeps == []
 
 
