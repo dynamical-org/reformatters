@@ -593,7 +593,10 @@ def test_changed_last_modified_retries_same_size_file_during_update(
     assert len(list(final.all_virtual_chunk_locations())) == 2 * len(job.data_vars)
 
 
-@pytest.mark.parametrize("retry_interval", ["2min", "0s"])
+@pytest.mark.parametrize(
+    ("retry_interval", "retry_margin", "retried"),
+    [("2min", "0s", False), ("0s", "0s", True), ("0s", "10s", False)],
+)
 @pytest.mark.parametrize("failure", ["contract", "transient"])
 def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance_retries(
     polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
@@ -601,11 +604,16 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     source_getter: MagicMock,
     failure: str,
     retry_interval: str,
+    retry_margin: str,
+    retried: bool,
 ) -> None:
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
     monkeypatch.setattr(
         type(job), "failed_file_retry_interval", pd.Timedelta(retry_interval)
+    )
+    monkeypatch.setattr(
+        type(job), "failed_file_retry_margin", pd.Timedelta(retry_margin)
     )
     coord = job.source_file_coords()[0]
     now = LAST_MODIFIED.tz_localize(None)
@@ -631,7 +639,7 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     assert job.process_virtual(repo, [], "main", [coord]) is False
     assert ticks == 3
     expected_attempts = 1 if failure == "contract" else 2
-    offers = 1 if retry_interval == "2min" else ticks
+    offers = ticks if retried else 1
     assert source_getter.call_count == offers * expected_attempts
     assert repo.readonly_session("main").snapshot_id == before
 
@@ -649,6 +657,7 @@ def test_failed_file_is_offered_again_and_ingested_in_the_same_run(
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
     monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta(0))
+    monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
     job = job.model_copy(
         update={"poll_deadline": pd.Timestamp.now() + pd.Timedelta("30s")}
     )
@@ -681,6 +690,7 @@ def test_partial_file_is_never_offered_again_in_the_run(
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
     monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta(0))
+    monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
     coord = job.source_file_coords()[0]
     payload = (grib1 if job.model == "ifs" else grib2)(partial_param, 0)
     source_getter.side_effect = lambda store, key, **kwargs: source_response(payload)
@@ -707,6 +717,42 @@ def test_partial_file_is_never_offered_again_in_the_run(
         [] if covers_probe else [coord]
     )
     assert len(list(final.all_virtual_chunk_locations())) == int(covers_probe)
+
+
+def test_changed_file_after_failure_drops_its_pending_retry(
+    polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
+    monkeypatch: pytest.MonkeyPatch,
+    source_getter: MagicMock,
+) -> None:
+    job, repo = polling_job
+    monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
+    monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta("500ms"))
+    monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
+    coord = job.source_file_coords()[0]
+    partial = (grib1 if job.model == "ifs" else grib2)("tp", 0)
+    now = LAST_MODIFIED.tz_localize(None)
+    job = job.model_copy(update={"poll_deadline": now + pd.Timedelta("5s")})
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, *a, **kw: now))
+    ticks = 0
+
+    def payload() -> bytes:
+        return b"bad!" + bytes(96) if ticks == 1 else partial
+
+    source_getter.side_effect = lambda store, key, **kwargs: source_response(payload())
+
+    def listed(
+        prefix: str, client: object
+    ) -> list[tuple[str, int, datetime, str | None]]:
+        nonlocal ticks, now
+        ticks += 1
+        now += pd.Timedelta("1s")
+        modified = LAST_MODIFIED + pd.Timedelta(seconds=int(ticks > 1))
+        return [(coord.key, len(payload()), modified, '"test"')]
+
+    monkeypatch.setattr(region_job, "list_prefix_or_defer", listed)
+    assert job.process_virtual(repo, [], "main", [coord]) is False
+    assert ticks == 5
+    assert source_getter.call_count == 2
 
 
 def test_worker_driver_version_state_does_not_leak_to_independent_runs(

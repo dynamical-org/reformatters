@@ -88,6 +88,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
     update_download_concurrency: ClassVar[int] = 5
     failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("2min")
+    failed_file_retry_margin: ClassVar[Timedelta] = pd.Timedelta("10min")
     _listed_etags: dict[str, tuple[int, str | None]] = PrivateAttr(default_factory=dict)
     _last_modified: dict[str, datetime] = PrivateAttr(default_factory=dict)
 
@@ -266,7 +267,15 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     return
                 if not cutoff and (first_sweep or time.monotonic() >= next_sweep):
                     sweep_start = time.monotonic()
-                    if due := {k for k, at in retry_at.items() if at <= sweep_start}:
+                    # A retry can stall for minutes, so none starts where it would hold
+                    # the poll past its deadline.
+                    retry_open = (
+                        pd.Timestamp.now()
+                        < self.poll_deadline - self.failed_file_retry_margin
+                    )
+                    if retry_open and (
+                        due := {k for k, at in retry_at.items() if at <= sweep_start}
+                    ):
                         retry_at = {k: at for k, at in retry_at.items() if k not in due}
                         # Forgetting the observation lets discovery offer it unchanged.
                         self._last_modified = {
