@@ -1,16 +1,17 @@
 import math
 import os
 import signal
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
-from typing import Literal, NoReturn
+from typing import Any, Literal, NoReturn, cast
 
 import sentry_sdk
 import sentry_sdk.crons
 from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
-from sentry_sdk.utils import AnnotatedValue
+from sentry_sdk.types import Event, Hint
+from sentry_sdk.utils import AnnotatedValue, json_dumps
 
 from reformatters.common.config import Config
 from reformatters.common.iterating import digest
@@ -18,6 +19,9 @@ from reformatters.common.kubernetes import CronJob
 from reformatters.common.logging import get_logger
 
 log = get_logger(__name__)
+
+# Sentry rejects events over 1 MiB; trimming targets a size safely below that.
+SENTRY_EVENT_BUDGET_BYTES = 900 * 1024
 
 
 class CredentialScrubber(EventScrubber):
@@ -59,6 +63,48 @@ class CredentialScrubber(EventScrubber):
                         AnnotatedValue.substituted_because_contains_sensitive_data()
                     )
         super().scrub_dict(d)
+
+
+def trim_oversized_event(event: Event, _hint: Hint) -> Event:
+    """Best effort to fit SENTRY_EVENT_BUDGET_BYTES: remove stack frame locals and
+    their annotations, largest frame first, until the event fits or no locals remain.
+    Events already within the budget are returned unchanged."""
+    if len(json_dumps(event)) <= SENTRY_EVENT_BUDGET_BYTES:
+        return event
+    frames = sorted(
+        _frames_with_locals(cast("dict[str, Any]", event)),
+        key=lambda pair: len(json_dumps([pair[0]["vars"], pair[1].get("vars")])),
+        reverse=True,
+    )
+    for frame, frame_meta in frames:
+        del frame["vars"]
+        frame_meta.pop("vars", None)
+        if len(json_dumps(event)) <= SENTRY_EVENT_BUDGET_BYTES:
+            break
+    return event
+
+
+def _frames_with_locals(
+    event: dict[str, Any],
+) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+    """Yield each stack frame that has locals, paired with its node in the event's
+    `_meta` annotations, or a new empty dict when it has none."""
+    meta = event.get("_meta") or {}
+    stacktraces = [(event.get("stacktrace"), meta.get("stacktrace"))]
+    for key in ("exception", "threads"):
+        values_meta = (meta.get(key) or {}).get("values") or {}
+        stacktraces += [
+            (
+                (value or {}).get("stacktrace"),
+                (values_meta.get(str(i)) or {}).get("stacktrace"),
+            )
+            for i, value in enumerate((event.get(key) or {}).get("values") or [])
+        ]
+    for stacktrace, stacktrace_meta in stacktraces:
+        frames_meta = (stacktrace_meta or {}).get("frames") or {}
+        for i, frame in enumerate((stacktrace or {}).get("frames") or []):
+            if frame and "vars" in frame:
+                yield frame, frames_meta.get(str(i)) or {}
 
 
 def log_peak_memory() -> None:
