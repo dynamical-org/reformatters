@@ -409,12 +409,18 @@ def test_operational_deploy_preserves_trigger_and_target_isolation() -> None:
         assert checkout_refs == ([] if name == "notify-main-red" else [expected])
 
 
-def test_main_red_notification_runs_on_skipped_deploys_except_cancelled() -> None:
+def test_main_red_notification_runs_on_red_code_quality_or_failed_deploy() -> None:
     jobs = load_workflow("deploy-operational-updates.yml")["jobs"]
     notify = jobs["notify-main-red"]
-    assert notify["if"] == jobs["prepare"]["if"].replace(
-        "conclusion == 'success'",
-        "conclusion != 'success' && github.event.workflow_run.conclusion != 'cancelled'",
+    assert notify["needs"] == ["prepare", "build", "deploy"]
+    main_push = jobs["prepare"]["if"].removeprefix(
+        "github.event.workflow_run.conclusion == 'success' && "
+    )
+    assert " ".join(notify["if"].split()) == (
+        f"!cancelled() && {main_push} && "
+        "((github.event.workflow_run.conclusion != 'success' && "
+        "github.event.workflow_run.conclusion != 'cancelled') || "
+        "contains(needs.*.result, 'failure'))"
     )
     assert notify["permissions"] == {}
     assert "environment" not in notify
@@ -422,7 +428,12 @@ def test_main_red_notification_runs_on_skipped_deploys_except_cancelled() -> Non
 
 
 def run_main_red_notification(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, webhook: str, curl_exit: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    webhook: str,
+    curl_exit: int,
+    conclusion: str = "timed_out",
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     (step,) = load_workflow("deploy-operational-updates.yml")["jobs"][
         "notify-main-red"
@@ -442,8 +453,9 @@ def run_main_red_notification(
         "REPO": REPOSITORY,
         "SHA": SHA,
         "COMMIT_MESSAGE": "Fix <!here> & `$(false)`\n\nDetails",
-        "CONCLUSION": "timed_out",
-        "RUN_URL": "https://github.com/dynamical/reformatters/actions/runs/1",
+        "CONCLUSION": conclusion,
+        "CODE_QUALITY_URL": "https://github.com/dynamical/reformatters/actions/runs/1",
+        "DEPLOY_URL": "https://github.com/dynamical/reformatters/actions/runs/2",
     }.items():
         monkeypatch.setenv(key, value)
     result = subprocess.run(  # noqa: S603
@@ -475,6 +487,24 @@ def test_main_red_notification_posts_escaped_summary(
     }
     assert summary in message["text"]
     assert "Details" not in payload
+
+
+def test_main_red_notification_names_a_failed_deploy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, calls = run_main_red_notification(
+        tmp_path,
+        monkeypatch,
+        webhook="https://hooks.example/x",
+        curl_exit=0,
+        conclusion="success",
+    )
+    assert result.returncode == 0, result.stderr
+    message = json.loads(calls.read_text().split("\n", 1)[1])
+    assert message["blocks"][0]["text"]["text"] == (
+        ":red_circle: <https://github.com/dynamical/reformatters/actions/runs/2"
+        "|Production deploy failed> on `main` in `dynamical/reformatters`."
+    )
 
 
 def test_main_red_notification_skips_without_webhook(
