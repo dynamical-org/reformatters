@@ -19,6 +19,68 @@ permissions:
   contents: read
 
 jobs:
+  notify-main-red:
+    name: Notify Slack that main is red
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      # Event values go through env, never string-interpolated into the script.
+      - name: Post to Slack
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_OPS_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$SLACK_WEBHOOK" ]]; then
+            echo "::notice::SLACK_OPS_WEBHOOK secret is not set; skipping the Slack notification"
+            exit 0
+          fi
+
+          jq -n \
+            --arg repo "$REPO" --arg sha "${SHA:0:7}" \
+            --arg subject "${COMMIT_MESSAGE%%$'\n'*}" \
+            --arg conclusion "$CONCLUSION" --arg url "$RUN_URL" \
+            'def clip($n): if length > $n then .[0:($n - 1)] + "…" else . end;
+             def escape: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+             ($subject | clip(300) | escape) as $subject |
+             ("Code Quality " + $conclusion + " on main in " + $repo
+              + ": production deploy skipped") as $headline |
+             {
+               text: ([$headline, $sha + " " + $subject, $url] | join("\n")),
+               mrkdwn: false,
+               parse: "none",
+               link_names: false,
+               unfurl_links: false,
+               unfurl_media: false,
+               blocks: [
+                 {type: "section",
+                  text: {type: "mrkdwn", verbatim: true,
+                         text: (":red_circle: <" + $url + "|Code Quality " + $conclusion
+                                + "> on `main` in `" + $repo
+                                + "`. The production deploy was skipped.")}},
+                 {type: "section",
+                  text: {type: "plain_text", emoji: false,
+                         text: ($sha + " " + $subject)}}
+               ]
+             }' \
+            | curl --silent --fail --connect-timeout 10 --max-time 30 \
+                --output /dev/null -X POST -H 'Content-type: application/json' \
+                --data @- "$SLACK_WEBHOOK" || {
+                  echo '::error::Slack notification failed'
+                  exit 1
+                }
+
   prepare:
     name: Resolve active targets
     if: >-
