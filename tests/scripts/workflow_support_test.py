@@ -399,13 +399,133 @@ def test_operational_deploy_preserves_trigger_and_target_isolation() -> None:
         "head_branch == 'main'",
     ):
         assert predicate in jobs["prepare"]["if"]
-    for job in jobs.values():
-        checkout = next(
-            step
+    for name, job in jobs.items():
+        checkout_refs = [
+            step["with"]["ref"]
             for step in job["steps"]
             if step.get("uses", "").startswith("actions/checkout@")
-        )
-        assert checkout["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
+        ]
+        expected = "${{ github.event.workflow_run.head_sha }}"
+        assert checkout_refs == ([] if name == "notify-main-red" else [expected])
+
+
+def test_main_red_notification_runs_on_red_code_quality_or_failed_deploy() -> None:
+    jobs = load_workflow("deploy-operational-updates.yml")["jobs"]
+    notify = jobs["notify-main-red"]
+    assert notify["needs"] == ["prepare", "build", "deploy"]
+    main_push = jobs["prepare"]["if"].removeprefix(
+        "github.event.workflow_run.conclusion == 'success' && "
+    )
+    assert " ".join(notify["if"].split()) == (
+        f"!cancelled() && {main_push} && "
+        "((github.event.workflow_run.conclusion != 'success' && "
+        "github.event.workflow_run.conclusion != 'cancelled') || "
+        "contains(needs.*.result, 'failure'))"
+    )
+    assert notify["permissions"] == {}
+    assert "environment" not in notify
+    assert not any("uses" in step for step in notify["steps"])
+
+
+def run_main_red_notification(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    webhook: str,
+    curl_exit: int,
+    conclusion: str = "timed_out",
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    (step,) = load_workflow("deploy-operational-updates.yml")["jobs"][
+        "notify-main-red"
+    ]["steps"]
+    script = tmp_path / "notify.sh"
+    script.write_text(step["run"])
+    curl = tmp_path / "curl"
+    curl.write_text(
+        f'#!/bin/bash\nprintf "%s\\n" "${{@: -1}}" > "$CALLS"\ncat >> "$CALLS"\nexit {curl_exit}\n'
+    )
+    curl.chmod(0o755)
+    calls = tmp_path / "calls"
+    for key, value in {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "CALLS": str(calls),
+        "SLACK_WEBHOOK": webhook,
+        "REPO": REPOSITORY,
+        "SHA": SHA,
+        "COMMIT_MESSAGE": "Fix <!here> & `$(false)`\n\nDetails",
+        "CONCLUSION": conclusion,
+        "CODE_QUALITY_URL": "https://github.com/dynamical/reformatters/actions/runs/1",
+        "DEPLOY_URL": "https://github.com/dynamical/reformatters/actions/runs/2",
+    }.items():
+        monkeypatch.setenv(key, value)
+    result = subprocess.run(  # noqa: S603
+        ["/bin/bash", str(script)], capture_output=True, text=True, check=False
+    )
+    return result, calls
+
+
+def test_main_red_notification_posts_escaped_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, calls = run_main_red_notification(
+        tmp_path, monkeypatch, webhook="https://hooks.example/x", curl_exit=0
+    )
+    assert result.returncode == 0, result.stderr
+    url, payload = calls.read_text().split("\n", 1)
+    assert url == "https://hooks.example/x"
+    message = json.loads(payload)
+    assert message["blocks"][0]["text"]["text"] == (
+        ":red_circle: <https://github.com/dynamical/reformatters/actions/runs/1"
+        "|Code Quality timed_out> on `main` in `dynamical/reformatters`."
+        " The production deploy was skipped."
+    )
+    summary = "aaaaaaa Fix &lt;!here&gt; &amp; `$(false)`"
+    assert message["blocks"][1]["text"] == {
+        "type": "plain_text",
+        "emoji": False,
+        "text": summary,
+    }
+    assert summary in message["text"]
+    assert "Details" not in payload
+
+
+def test_main_red_notification_names_a_failed_deploy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, calls = run_main_red_notification(
+        tmp_path,
+        monkeypatch,
+        webhook="https://hooks.example/x",
+        curl_exit=0,
+        conclusion="success",
+    )
+    assert result.returncode == 0, result.stderr
+    message = json.loads(calls.read_text().split("\n", 1)[1])
+    assert message["blocks"][0]["text"]["text"] == (
+        ":red_circle: <https://github.com/dynamical/reformatters/actions/runs/2"
+        "|Production deploy failed> on `main` in `dynamical/reformatters`."
+    )
+
+
+def test_main_red_notification_skips_without_webhook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, calls = run_main_red_notification(
+        tmp_path, monkeypatch, webhook="", curl_exit=0
+    )
+    assert result.returncode == 0, result.stderr
+    assert "SLACK_OPS_WEBHOOK secret is not set" in result.stdout
+    assert not calls.exists()
+
+
+def test_main_red_notification_fails_when_post_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, _ = run_main_red_notification(
+        tmp_path, monkeypatch, webhook="https://hooks.example/x", curl_exit=22
+    )
+    assert result.returncode == 1
+    assert "::error::Slack notification failed" in result.stdout
 
 
 @pytest.mark.parametrize("failure", ["identity", "push", "digest", None])
