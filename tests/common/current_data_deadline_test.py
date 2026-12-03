@@ -45,7 +45,13 @@ _FRESHNESS_DEADLINES = [
     ("ecmwf-ifs-ens-forecast-15-day-0-25-degree", "2026-09-27 00:00", "8h40m"),
     ("ecmwf-ifs-ens-15-day-deprecated-zarr-v3", "2026-09-27 00:00", "9h20m"),
     ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "2026-09-23 00:00", "58h05m"),
+    ("ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", "2026-09-23 00:00", "58h05m"),
     ("ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree", "2026-09-23 00:00", "58h05m"),
+    (
+        "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
+        "2026-09-23 00:00",
+        "58h05m",
+    ),
     ("ecmwf-aifs-single-forecast", "2026-09-26 18:00", "5h39m"),
     ("ecmwf-aifs-single-forecast-virtual", "2026-09-27 00:00", "6h14m"),
     ("ecmwf-ifs-ens-forecast-0-25-degree-fast", "2026-11-04 00:00", "5h36m"),
@@ -285,7 +291,9 @@ def test_hrrr48_backstop_requires_missing_init_at_fire_plus_startup(
         ("noaa-gefs-forecast-35-day", "7h15m", "58s", (0,)),
         ("ecmwf-aifs-single-forecast", "5h39m", "84s", (0, 6, 12, 18)),
         ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "58h05m", "51s", (0,)),
+        ("ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", "58h05m", "51s", (0,)),
         ("ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree", "58h05m", "46s", (0,)),
+        ("ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree", "58h05m", "46s", (0,)),
     ],
 )
 def test_trigger_family_backstop_requires_the_due_init(

@@ -18,17 +18,17 @@ from reformatters.common.deaccumulation import (
     PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
     RADIATION_INVALID_BELOW_THRESHOLD,
 )
-from reformatters.common.types import Dim, Dims, Timedelta, Timestamp
+from reformatters.common.types import Dim, Dims, Timedelta
 from reformatters.common.zarr import (
     BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE,
     BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.common_template_config import (
-    EcmwfIfsEns46DayCommonTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.common_template_config import (
+    EcmwfIfsSubs46DayCommonTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
-    EcmwfIfsEns46DayInternalAttrs,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
+    EcmwfIfsSubs46DayInternalAttrs,
     SubStepReduction,
 )
 
@@ -39,10 +39,10 @@ PRESSURE_LEVELS = [1000, 925, 850, 700, 500, 300, 200, 100, 50, 10]
 SIX_HOURLY_WINDOW_OFFSETS = tuple(pd.Timedelta(hours=hours) for hours in (18, 12, 6, 0))
 
 
-class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
-    EcmwfIfsEns46DayCommonTemplateConfig
+class EcmwfIfsSubsForecast46Day15DegreeTemplateConfig(
+    EcmwfIfsSubs46DayCommonTemplateConfig
 ):
-    """The 24 hourly variables of the ECMWF IFS ENS sub-seasonal-range forecast."""
+    """The 24 hourly variables of the ECMWF IFS SUBS sub-seasonal-range forecast."""
 
     dims: Dims = {
         ROOT: (
@@ -62,18 +62,17 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
         ),
     }
 
-    append_dim_start: Timestamp = pd.Timestamp("2026-01-01T00:00")
     lead_time_frequency: Timedelta = pd.Timedelta("24h")
 
     @computed_field
     @property
     def dataset_attributes(self) -> DatasetAttributes:
         return DatasetAttributes(
-            dataset_id="ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-            dataset_version="0.2.0",
-            name="ECMWF IFS ENS forecast, 46 day, daily, 1.5 degree",
+            dataset_id="ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
+            dataset_version="0.1.0",
+            name="ECMWF IFS SUBS forecast, 46 day, daily, 1.5 degree",
             description="Sub-seasonal-range ensemble weather forecasts from the ECMWF Integrated Forecasting System (IFS).",
-            attribution="ECMWF IFS ENS sub-seasonal-range forecast data processed by dynamical.org from the ECMWF Data Store.",
+            attribution="ECMWF IFS SUBS forecast data processed by dynamical.org from the ECMWF Data Store.",
             license="CC-BY-4.0",
             spatial_domain="Global",
             spatial_resolution="1.5 degrees (~165km)",
@@ -119,7 +118,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
 
     @computed_field
     @property
-    def data_vars(self) -> Sequence[EcmwfIfsEns46DayDataVar]:
+    def data_vars(self) -> Sequence[EcmwfIfsSubs46DayDataVar]:
         # Roughly ~10.0MB uncompressed
         root_chunks: dict[Dim, int] = {
             "init_time": 1,
@@ -155,7 +154,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
         )
 
         return [
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="pressure_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -165,7 +164,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="Pa",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_pressure",
                     grib_element="PRES",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -173,7 +172,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=11,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="pressure_reduced_to_mean_sea_level",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -183,7 +182,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="Pa",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="mean_sea_level_pressure",
                     grib_element="PRES",
                     grib_description='0[-] MSL="Mean sea level"',
@@ -191,7 +190,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=11,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="wind_u_10m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -201,7 +200,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="m s-1",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="10_m_u_component_of_wind",
                     grib_element="UGRD",
                     grib_description='10[m] HTGL="Specified height level above ground"',
@@ -209,7 +208,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=6,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="wind_v_10m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -219,7 +218,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="m s-1",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="10_m_v_component_of_wind",
                     grib_element="VGRD",
                     grib_description='10[m] HTGL="Specified height level above ground"',
@@ -227,7 +226,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=6,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="precipitation_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -238,7 +237,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average precipitation rate over the previous 24 hours. Units equivalent to mm/s.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="total_precipitation",
                     grib_element="TPRATE",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -250,7 +249,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="precipitation_convective_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -261,7 +260,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average convective precipitation rate over the previous 24 hours. Units equivalent to mm/s. Can slightly exceed precipitation_surface, as can rates derived by differencing the ECMWF source accumulations.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="convective_precipitation",
                     grib_element="CPRAT",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -273,7 +272,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="snowfall_water_equivalent_rate_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -284,7 +283,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average snowfall water equivalent rate over the previous 24 hours. Units equivalent to mm/s.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="snow_fall_water_equivalent",
                     grib_element="TSRWE",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -296,7 +295,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="runoff_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -307,7 +306,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface runoff rate over the previous 24 hours. Units equivalent to mm/s. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_runoff",
                     grib_element="SFCWRO",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -320,7 +319,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="runoff_water_equivalent_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -331,7 +330,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average runoff water equivalent rate (surface plus subsurface) over the previous 24 hours. Units equivalent to mm/s. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="water_runoff_and_drainage",
                     grib_element="WROD",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -344,7 +343,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=PRECIPITATION_RATE_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="downward_short_wave_radiation_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -355,7 +354,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface downward short-wave radiation flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_solar_radiation_downwards",
                     grib_element="DSWRF",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -367,7 +366,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=RADIATION_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="downward_long_wave_radiation_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -378,7 +377,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface downward long-wave radiation flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_thermal_radiation_downwards",
                     grib_element="DLWRF",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -390,7 +389,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=RADIATION_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="net_short_wave_radiation_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -401,7 +400,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface net short-wave radiation flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_net_solar_radiation",
                     grib_element="NSWRF",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -413,7 +412,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     deaccumulation_invalid_below_threshold_rate=RADIATION_INVALID_BELOW_THRESHOLD,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="net_long_wave_radiation_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -424,7 +423,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface net long-wave radiation flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_net_thermal_radiation",
                     grib_element="NLWRF",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -436,7 +435,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="net_long_wave_radiation_flux_top_of_atmosphere",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -447,7 +446,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average top net long-wave radiation flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="top_net_thermal_radiation",
                     grib_element="NLWRF",
                     grib_description='0[-] NTAT="Nominal top of atmosphere"',
@@ -459,7 +458,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="downward_latent_heat_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -470,7 +469,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface downward latent heat flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_latent_heat_flux",
                     grib_element="LHTFL",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -482,7 +481,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="downward_sensible_heat_flux_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -493,7 +492,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average surface downward sensible heat flux over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="surface_sensible_heat_flux",
                     grib_element="SHTFL",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -505,7 +504,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="eastward_turbulent_surface_stress",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -516,7 +515,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average eastward turbulent surface stress over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="eastward_turbulent_surface_stress",
                     grib_element="ETSS",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -528,7 +527,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="northward_turbulent_surface_stress",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -539,7 +538,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Average northward turbulent surface stress over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="northward_turbulent_surface_stress",
                     grib_element="NTSS",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -551,7 +550,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     hour_0_values_override=True,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="average_temperature_2m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -562,7 +561,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean temperature at 2 metres over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="2_m_temperature",
                     grib_element="TMP",
                     grib_description='2[m] HTGL="Specified height level above ground"',
@@ -571,7 +570,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     add_offset=-273.15,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="maximum_temperature_2m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -582,7 +581,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="max",
                     comment="Maximum temperature at 2 metres over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="maximum_2_m_temperature_in_the_last_6_hours",
                     grib_element="TMP",
                     grib_description='2[m] HTGL="Specified height level above ground"',
@@ -594,7 +593,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     ),
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="minimum_temperature_2m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -605,7 +604,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="min",
                     comment="Minimum temperature at 2 metres over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="minimum_2_m_temperature_in_the_last_6_hours",
                     grib_element="TMP",
                     grib_description='2[m] HTGL="Specified height level above ground"',
@@ -617,7 +616,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     ),
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="average_dew_point_temperature_2m",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -628,7 +627,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean 2 metre dewpoint temperature over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="2_m_dewpoint_temperature",
                     grib_element="DPT",
                     grib_description='2[m] HTGL="Specified height level above ground"',
@@ -637,7 +636,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     add_offset=-273.15,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="skin_temperature_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -648,7 +647,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean skin temperature over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="skin_temperature",
                     grib_element="SKINT",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -657,7 +656,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     add_offset=-273.15,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="sea_surface_temperature",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -668,7 +667,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean sea surface temperature over the previous 24 hours. Sea points only; land points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="sea_surface_temperature",
                     grib_element="WTMP",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -678,7 +677,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="sea_ice_area_fraction",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -689,7 +688,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean sea ice area fraction over the previous 24 hours. Sea points only; land points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="sea_ice_area_fraction",
                     grib_element="ICEC",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -698,7 +697,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="soil_temperature_0_20cm",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -709,7 +708,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean soil temperature 0-20 cm over the previous 24 hours. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="soil_temperature_top_20_cm",
                     grib_element="TSOIL",
                     grib_description='0-0.2[m] DBLL="Depth below land surface"',
@@ -719,7 +718,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="soil_temperature_0_100cm",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -730,7 +729,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean soil temperature 0-100 cm over the previous 24 hours. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="soil_temperature_top_100_cm",
                     grib_element="TSOIL",
                     grib_description='0-1[m] DBLL="Depth below land surface"',
@@ -740,7 +739,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="soil_moisture_0_20cm",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -750,7 +749,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean soil moisture 0-20 cm over the previous 24 hours. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="soil_moisture_top_20_cm",
                     grib_element="SOILM",
                     grib_description='0-0.2[m] DBLL="Depth below land surface"',
@@ -759,7 +758,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="soil_moisture_0_100cm",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -769,7 +768,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean soil moisture 0-100 cm over the previous 24 hours. Land points only; sea points are missing.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="soil_moisture_top_100_cm",
                     grib_element="SOILM",
                     grib_description='0-1[m] DBLL="Depth below land surface"',
@@ -778,7 +777,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="snow_water_equivalent_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -789,7 +788,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean snow depth water equivalent over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="snow_depth_water_equivalent",
                     grib_element="SDWE",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -798,7 +797,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     scale_factor=0.001,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="snow_density_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -809,7 +808,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean snow density over the previous 24 hours. Missing where the surface carries no snowpack, including snow-free land.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="snow_density",
                     grib_element="SDEN",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -818,7 +817,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="snow_albedo_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -828,7 +827,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean snow albedo over the previous 24 hours. Missing where the surface carries no snowpack, including snow-free land.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="snow_albedo",
                     grib_element="SALBD",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -837,7 +836,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     source_fill_value=9999.0,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="total_cloud_cover_atmosphere",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -848,7 +847,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean total cloud cover over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="total_cloud_cover",
                     grib_element="TCDC",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -856,7 +855,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=7,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="average_convective_available_potential_energy_surface",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -867,7 +866,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean convective available potential energy over the previous 24 hours. At each time ECMWF takes the largest CAPE among air parcels lifted from model levels below 350 hPa.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="convective_available_potential_energy",
                     grib_element="CAPE",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -875,7 +874,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=7,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="total_column_water_atmosphere",
                 encoding=encoding_float32_default,
                 attrs=DataVarAttrs(
@@ -886,7 +885,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="avg",
                     comment="Mean total column water over the previous 24 hours.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="total_column_water",
                     grib_element="TCWAT",
                     grib_description='0[-] SFC="Ground or water surface"',
@@ -894,7 +893,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=7,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="temperature",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -905,7 +904,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="degree_Celsius",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="temperature",
                     grib_element="TMP",
                     grib_description="",
@@ -914,7 +913,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     add_offset=-273.15,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="specific_humidity",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -926,7 +925,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     step_type="instant",
                     comment="The source provides no 10, 50 or 100 hPa levels for this variable; those levels are always NaN.",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="specific_humidity",
                     grib_element="SPFH",
                     grib_description="",
@@ -934,7 +933,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=7,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="wind_u",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -945,7 +944,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="m s-1",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="u_component_of_wind",
                     grib_element="UGRD",
                     grib_description="",
@@ -953,7 +952,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=6,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="wind_v",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -964,7 +963,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="m s-1",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="v_component_of_wind",
                     grib_element="VGRD",
                     grib_description="",
@@ -972,7 +971,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=6,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="geopotential_height",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -983,7 +982,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="m",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="geopotential_height",
                     grib_element="HGT",
                     grib_description="",
@@ -991,7 +990,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     keep_mantissa_bits=11,
                 ),
             ),
-            EcmwfIfsEns46DayDataVar(
+            EcmwfIfsSubs46DayDataVar(
                 name="vertical_velocity",
                 group="pressure_level",
                 encoding=encoding_float32_pressure_level,
@@ -1002,7 +1001,7 @@ class EcmwfIfsEnsForecast46Day15DegreeTemplateConfig(
                     units="Pa s-1",
                     step_type="instant",
                 ),
-                internal_attrs=EcmwfIfsEns46DayInternalAttrs(
+                internal_attrs=EcmwfIfsSubs46DayInternalAttrs(
                     ecds_variable="vertical_velocity",
                     grib_element="VVEL",
                     grib_description="",

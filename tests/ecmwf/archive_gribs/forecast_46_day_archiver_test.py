@@ -164,8 +164,8 @@ def test_archiver_is_not_a_dataset_and_defines_no_reformat_crons() -> None:
 @pytest.mark.parametrize(
     ("prod", "destination", "readiness", "expected_triggers"),
     [
-        (True, ARCHIVE_RCLONE_ROOT, [True, True], 2),
-        (True, ARCHIVE_RCLONE_ROOT, [True, False], 2),
+        (True, ARCHIVE_RCLONE_ROOT, [True, True], 4),
+        (True, ARCHIVE_RCLONE_ROOT, [True, False], 4),
         (True, ARCHIVE_RCLONE_ROOT, [False, True], 0),
         (True, ARCHIVE_RCLONE_ROOT, [], 0),
         (False, ARCHIVE_RCLONE_ROOT, [True], 0),
@@ -217,6 +217,8 @@ def test_archive_triggers_after_completion(
             assert {call.args[0] for call in first_calls} == {
                 "ecmwf-ifs-ens-46-day-daily-update",
                 "ecmwf-ifs-ens-46-day-6-hourly-update",
+                "ecmwf-ifs-subs-46-day-daily-update",
+                "ecmwf-ifs-subs-46-day-6-hourly-update",
             }
             for call in first_calls:
                 assert len(call.args[1]) <= 52

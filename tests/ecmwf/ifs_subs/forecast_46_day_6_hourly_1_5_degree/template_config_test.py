@@ -1,13 +1,14 @@
+import numpy as np
 import pandas as pd
 
 from reformatters.common.config_models import ROOT
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.template_config import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.template_config import (
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig,
 )
 
 
 def test_template_has_the_native_six_hourly_axis_and_variables() -> None:
-    config = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
+    config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
 
     assert config.dims == {
         ROOT: (
@@ -31,7 +32,7 @@ def test_template_has_the_native_six_hourly_axis_and_variables() -> None:
 
 
 def test_template_shards_one_full_forecast_per_initialization() -> None:
-    config = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
+    config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
 
     for data_var in config.data_vars:
         assert data_var.encoding.chunks == (1, 93, 51, 32, 30)
@@ -39,7 +40,7 @@ def test_template_shards_one_full_forecast_per_initialization() -> None:
 
 
 def test_precipitation_is_a_six_hour_rate_from_a_running_total() -> None:
-    config = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
+    config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
     precipitation = next(
         data_var
         for data_var in config.data_vars
@@ -56,7 +57,7 @@ def test_precipitation_is_a_six_hour_rate_from_a_running_total() -> None:
 
 
 def test_extremes_are_native_six_hour_windows() -> None:
-    config = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
+    config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
     extremes = [
         data_var
         for data_var in config.data_vars
@@ -73,15 +74,23 @@ def test_extremes_are_native_six_hour_windows() -> None:
     assert all(not data_var.has_hour_0_values() for data_var in extremes)
 
 
-def test_dataset_metadata_identifies_the_six_hourly_product() -> None:
-    config = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
-    attrs = config.dataset_attributes
+def test_six_hourly_template_starts_at_the_first_archive_initialization() -> None:
+    config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
+    end = pd.Timestamp("2023-06-29", tz="UTC").tz_localize(None)
+    template = config.get_template(end)
 
-    assert attrs.dataset_id == ("ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree")
-    assert attrs.name == "ECMWF IFS ENS forecast, 46 day, 6 hourly, 1.5 degree"
-    assert attrs.forecast_resolution == "6 hourly"
-    assert attrs.dataset_version == "0.1.0"
-    assert config.append_dim_start == pd.Timestamp("2026-01-01T00:00")
     assert (
-        attrs.time_domain == "Forecasts initialized 2026-01-01 00:00:00 UTC to Present"
+        template.attrs["dataset_id"]
+        == "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree"
+    )
+    assert (
+        template.attrs["name"]
+        == "ECMWF IFS SUBS forecast, 46 day, 6 hourly, 1.5 degree"
+    )
+    assert template.attrs["forecast_resolution"] == "6 hourly"
+    assert template.attrs["dataset_version"] == "0.1.0"
+    np.testing.assert_array_equal(template["init_time"], [np.datetime64("2023-06-28")])
+    assert (
+        template.attrs["time_domain"]
+        == "Forecasts initialized 2023-06-28 00:00:00 UTC to Present"
     )

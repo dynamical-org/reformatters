@@ -6,16 +6,16 @@ from pydantic import computed_field
 
 from reformatters.common.config_models import ROOT, DatasetAttributes, Encoding
 from reformatters.common.pydantic import replace
-from reformatters.common.types import Dim, Dims, Timedelta, Timestamp
+from reformatters.common.types import Dim, Dims, Timedelta
 from reformatters.common.zarr import BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.common_template_config import (
-    EcmwfIfsEns46DayCommonTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.common_template_config import (
+    EcmwfIfsSubs46DayCommonTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.template_config import (
-    EcmwfIfsEnsForecast46Day15DegreeTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.template_config import (
+    EcmwfIfsSubsForecast46Day15DegreeTemplateConfig,
 )
 
 DATA_VAR_NAMES = (
@@ -33,8 +33,8 @@ SIX_HOURLY_COMMENTS = {
 }
 
 
-class EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig(
-    EcmwfIfsEns46DayCommonTemplateConfig
+class EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig(
+    EcmwfIfsSubs46DayCommonTemplateConfig
 ):
     dims: Dims = {
         ROOT: (
@@ -46,18 +46,17 @@ class EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig(
         )
     }
 
-    append_dim_start: Timestamp = pd.Timestamp("2026-01-01T00:00")
     lead_time_frequency: Timedelta = pd.Timedelta("6h")
 
     @computed_field
     @property
     def dataset_attributes(self) -> DatasetAttributes:
         return DatasetAttributes(
-            dataset_id="ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
+            dataset_id="ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
             dataset_version="0.1.0",
-            name="ECMWF IFS ENS forecast, 46 day, 6 hourly, 1.5 degree",
+            name="ECMWF IFS SUBS forecast, 46 day, 6 hourly, 1.5 degree",
             description="Sub-seasonal-range ensemble weather forecasts from the ECMWF Integrated Forecasting System (IFS).",
-            attribution="ECMWF IFS ENS sub-seasonal-range forecast data processed by dynamical.org from the ECMWF Data Store.",
+            attribution="ECMWF IFS SUBS forecast data processed by dynamical.org from the ECMWF Data Store.",
             license="CC-BY-4.0",
             spatial_domain="Global",
             spatial_resolution="1.5 degrees (~165km)",
@@ -69,7 +68,7 @@ class EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig(
 
     @computed_field
     @property
-    def data_vars(self) -> Sequence[EcmwfIfsEns46DayDataVar]:
+    def data_vars(self) -> Sequence[EcmwfIfsSubs46DayDataVar]:
         # ~17.4MB uncompressed, ~3.5MB compressed
         chunks: dict[Dim, int] = {
             "init_time": 1,
@@ -96,7 +95,7 @@ class EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig(
         )
         daily_data_vars = {
             data_var.name: data_var
-            for data_var in EcmwfIfsEnsForecast46Day15DegreeTemplateConfig().data_vars
+            for data_var in EcmwfIfsSubsForecast46Day15DegreeTemplateConfig().data_vars
         }
 
         data_vars = []

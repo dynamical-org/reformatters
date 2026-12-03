@@ -19,7 +19,9 @@ from tests.common.current_data_deadline_test import _check_at_time
 _ADOPTIONS = {
     "ecmwf-ifs-ens-forecast-15-day-0-25-degree": ("5 8 * * *", "8h40m", 24),
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
+    "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": ("5 10 * * *", "58h5m", 24),
+    "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-aifs-single-forecast": ("39 5,11,17,23 * * *", "5h39m", 6),
     "ecmwf-aifs-ens-forecast": ("59 5,11,17,23 * * *", "5h59m", 6),
     "dwd-icon-eu-forecast-5-day": ("52 3,9,15,21 * * *", "3h52m", 6),
@@ -43,7 +45,9 @@ _DERIVED_ENDS = {
     "noaa-gfs-analysis": "2026-10-26T19:00",
     "noaa-gefs-analysis": "2026-10-26T21:00",
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": "2026-10-25",
+    "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree": "2026-10-25",
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
+    "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-aifs-ens-forecast": "2026-10-26T08:50",
 }
 
@@ -136,7 +140,9 @@ def test_materialized_builders_use_reference_not_wall_clock(
         ("eccc-hrdps-forecast", "4h30m"),
         ("dwd-icon-eu-forecast-5-day", "3h52m"),
         ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "58h5m"),
+        ("ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", "58h5m"),
         ("ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree", "58h5m"),
+        ("ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree", "58h5m"),
     ],
 )
 def test_adopted_forecast_currency_requires_init_at_its_full_fire(

@@ -8,11 +8,11 @@ from reformatters.common.types import DatetimeLike
 from reformatters.ecmwf.archive_gribs.forecast_46_day_archiver import (
     MATERIALIZED_PRODUCT_ECDS_VARIABLES,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.region_job import (
-    EcmwfIfsEns46DayRegionJob,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job import (
+    EcmwfIfsSubs46DayRegionJob,
 )
 from tests.chunk_utils import patch_write_shards_containing, shrink_chunks_and_shards
 from tests.common.dynamical_dataset_test import (
@@ -22,20 +22,20 @@ from tests.common.dynamical_dataset_test import (
 
 
 @pytest.fixture
-def dataset() -> EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset:
-    return EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset(
+def dataset() -> EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset:
+    return EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset(
         primary_storage_config=NOOP_STORAGE_CONFIG
     )
 
 
 def test_dataset_reuses_the_shared_region_job(
-    dataset: EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+    dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
-    assert dataset.region_job_class is EcmwfIfsEns46DayRegionJob
+    assert dataset.region_job_class is EcmwfIfsSubs46DayRegionJob
 
 
 def test_dataset_variables_are_archived_at_native_resolution(
-    dataset: EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+    dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
     assert {
         data_var.internal_attrs.ecds_variable
@@ -43,18 +43,21 @@ def test_dataset_variables_are_archived_at_native_resolution(
     } == set(MATERIALIZED_PRODUCT_ECDS_VARIABLES["6-hourly"])
 
 
-def test_operational_cron_jobs_are_enabled_with_the_same_backstop(
-    dataset: EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+def test_six_hourly_cron_is_suspended_until_the_store_is_ready(
+    dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
     (update,) = dataset.operational_kubernetes_resources("test-image-tag")
 
-    assert update.name == "ecmwf-ifs-ens-46-day-6-hourly-update"
-    assert update.schedule == "5 10 * * *"
-    assert update.suspend is False
+    manifest = update.as_kubernetes_object()
+    name = manifest["metadata"]["name"]
+    assert name == "ecmwf-ifs-subs-46-day-6-hourly-update"
+    assert len(name) <= 52
+    assert manifest["spec"]["schedule"] == "5 10 * * *"
+    assert manifest["spec"]["suspend"] is True
 
 
 def test_validators_cover_current_data_and_recent_nans(
-    dataset: EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+    dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
     current, recent_nans = dataset.validators()
 
@@ -121,7 +124,7 @@ def assert_point_values(ds: xr.Dataset, init_times: list[np.datetime64]) -> None
 @pytest.mark.slow
 def test_backfill_local_and_operational_update(
     monkeypatch: pytest.MonkeyPatch,
-    dataset: EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
+    dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
     orig_get_template = dataset.template_config.get_template
 

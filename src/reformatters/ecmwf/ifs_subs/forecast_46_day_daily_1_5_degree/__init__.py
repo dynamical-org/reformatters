@@ -1,3 +1,3 @@
 from .dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day15DegreeDataset as EcmwfIfsEnsForecast46Day15DegreeDataset,
+    EcmwfIfsSubsForecast46Day15DegreeDataset as EcmwfIfsSubsForecast46Day15DegreeDataset,
 )

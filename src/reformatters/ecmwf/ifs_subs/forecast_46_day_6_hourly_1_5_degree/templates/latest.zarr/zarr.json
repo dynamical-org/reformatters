@@ -1,14 +1,14 @@
 {
   "attributes": {
-    "dataset_id": "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
+    "dataset_id": "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
     "dataset_version": "0.1.0",
-    "name": "ECMWF IFS ENS forecast, 46 day, 6 hourly, 1.5 degree",
+    "name": "ECMWF IFS SUBS forecast, 46 day, 6 hourly, 1.5 degree",
     "description": "Sub-seasonal-range ensemble weather forecasts from the ECMWF Integrated Forecasting System (IFS).",
-    "attribution": "ECMWF IFS ENS sub-seasonal-range forecast data processed by dynamical.org from the ECMWF Data Store.",
+    "attribution": "ECMWF IFS SUBS forecast data processed by dynamical.org from the ECMWF Data Store.",
     "license": "CC-BY-4.0",
     "spatial_domain": "Global",
     "spatial_resolution": "1.5 degrees (~165km)",
-    "time_domain": "Forecasts initialized 2026-01-01 00:00:00 UTC to Present",
+    "time_domain": "Forecasts initialized 2023-06-28 00:00:00 UTC to Present",
     "time_resolution": "Forecasts initialized every 24 hours",
     "forecast_domain": "Forecast lead time 0-1104 hours (0-46 days) ahead",
     "forecast_resolution": "6 hourly"
@@ -81,7 +81,7 @@
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              5110
+              6205
             ]
           }
         },
@@ -136,7 +136,7 @@
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              5110
+              6205
             ]
           }
         },
@@ -191,7 +191,7 @@
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              5110
+              6205
             ]
           }
         },
@@ -224,7 +224,7 @@
           "long_name": "Forecast initialization time",
           "standard_name": "forecast_reference_time",
           "statistics_approximate": {
-            "min": "2026-01-01T00:00:00",
+            "min": "2023-06-28T00:00:00",
             "max": "Present"
           },
           "units": "seconds since 1970-01-01",
@@ -743,7 +743,7 @@
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              5110,
+              6205,
               185
             ]
           }
@@ -777,7 +777,7 @@
           "long_name": "Valid time",
           "standard_name": "time",
           "statistics_approximate": {
-            "min": "2026-01-01T00:00:00",
+            "min": "2023-06-28T00:00:00",
             "max": "Present + 46 days"
           },
           "units": "seconds since 1970-01-01",

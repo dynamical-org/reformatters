@@ -1,51 +1,63 @@
 """Read and transform real ECMWF 46-day messages of the 2026-08-10T00Z initialization."""
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
+from urllib.parse import urlparse
 
 import numpy as np
+import obstore
 import pandas as pd
 import pytest
 import rasterio
 import xarray as xr
+from obstore.exceptions import PermissionDeniedError
 from rasterio.env import Env
 from zarr.storage import MemoryStore
 
+from reformatters.common import download
 from reformatters.common.iterating import item
+from reformatters.common.template_utils import write_metadata
 from reformatters.common.types import Group
-from reformatters.ecmwf.archive_gribs.forecast_46_day_archiver import ECDS_VARIABLES
+from reformatters.ecmwf.archive_gribs.archive import format_init_time
+from reformatters.ecmwf.archive_gribs.forecast_46_day_archiver import (
+    ARCHIVE_BASE_URL,
+    ECDS_VARIABLES,
+)
+from reformatters.ecmwf.archive_gribs.grib_inventory import INDEX_SUFFIX, write_index
 from reformatters.ecmwf.archive_gribs.request_shards import (
     DAILY_LEAD_TIMES,
     initialization_selections,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.common_template_config import (
-    EcmwfIfsEns46DayCommonTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.template_config import (
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.common_template_config import (
+    EcmwfIfsSubs46DayCommonTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.region_job import (
-    EcmwfIfsEns46DayRegionJob,
-    EcmwfIfsEns46DaySourceFileCoord,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
+)
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job import (
+    EcmwfIfsSubs46DayRegionJob,
+    EcmwfIfsSubs46DaySourceFileCoord,
     _deaccumulate_signed_inplace,
     _sub_step_lead_times,
     selections_by_variable,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.template_config import (
-    EcmwfIfsEnsForecast46Day15DegreeTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.template_config import (
+    EcmwfIfsSubsForecast46Day15DegreeTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.template_config import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig,
-)
-from tests.ecmwf.s2s_fixtures import blob_record, extract_messages
+from tests.chunk_utils import shrink_chunks_and_shards
+from tests.ecmwf.s2s_fixtures import CONTROL_BLOB, blob_record, extract_messages
 
 INIT_TIME = pd.Timestamp("2026-08-10T00:00")
-DAILY_CONFIG = EcmwfIfsEnsForecast46Day15DegreeTemplateConfig()
+DAILY_CONFIG = EcmwfIfsSubsForecast46Day15DegreeTemplateConfig()
 
 
 @pytest.mark.parametrize(
     "config",
-    [DAILY_CONFIG, EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()],
+    [DAILY_CONFIG, EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()],
     ids=["daily", "6-hourly"],
 )
 @pytest.mark.parametrize(
@@ -86,7 +98,7 @@ DAILY_CONFIG = EcmwfIfsEnsForecast46Day15DegreeTemplateConfig()
 def test_operational_jobs_include_only_expected_inits_and_stored_redo(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    config: EcmwfIfsEns46DayCommonTemplateConfig,
+    config: EcmwfIfsSubs46DayCommonTemplateConfig,
     now: str | pd.Timestamp,
     stored_init: str,
     expected_end: str,
@@ -96,7 +108,7 @@ def test_operational_jobs_include_only_expected_inits_and_stored_redo(
     existing = xr.Dataset(coords={"init_time": pd.date_range(stored_init, periods=1)})
     monkeypatch.setattr(xr, "open_zarr", Mock(return_value=existing))
 
-    jobs, template = EcmwfIfsEns46DayRegionJob.operational_update_jobs(
+    jobs, template = EcmwfIfsSubs46DayRegionJob.operational_update_jobs(
         primary_store=MemoryStore(),
         tmp_store=tmp_path / "tmp.zarr",
         get_template_fn=config.get_template,
@@ -133,16 +145,95 @@ def expected_read_shape(group: Group, level_count: int) -> tuple[int, ...]:
     return tuple(sizes[dim] for dim in DAILY_CONFIG.dims[group] if dim not in SLOT_DIMS)
 
 
-def daily_var(name: str) -> EcmwfIfsEns46DayDataVar:
+def daily_var(name: str) -> EcmwfIfsSubs46DayDataVar:
     return item(v for v in DAILY_CONFIG.data_vars if v.name == name)
 
 
+@pytest.mark.parametrize("index_error", [FileNotFoundError, PermissionDeniedError])
+def test_missing_perturbed_temperature_index_only_leaves_its_cells_nan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, index_error: type[Exception]
+) -> None:
+    init = pd.Timestamp("2024-12-31", tz="UTC").tz_localize(None)
+    surface = daily_var("average_temperature_2m")
+    pressure = daily_var("temperature")
+    tree = DAILY_CONFIG.get_template(init + pd.Timedelta(days=1))
+    template = shrink_chunks_and_shards(
+        xr.DataTree.from_dict(
+            {
+                "/": tree.to_dataset()[[surface.name]],
+                "pressure_level": tree["pressure_level"].to_dataset()[[pressure.name]],
+            }
+        ).sel(
+            init_time=[init],
+            lead_time=[pd.Timedelta(hours=24)],
+            ensemble_member=[0, 1],
+            pressure_level=[500],
+        )
+    )
+
+    archive = obstore.store.MemoryStore()
+    root = f"{urlparse(ARCHIVE_BASE_URL).path}/{format_init_time(init)}"
+    selections = selections_by_variable()
+    missing = selections["temperature", "perturbed_forecast"]
+    missing_index = f"{root}/{missing.file_name}{INDEX_SUFFIX}"
+    for variable, level, member in (
+        ("2_m_temperature", "", 0),
+        ("2_m_temperature", "", 1),
+        ("temperature", "500_hpa", 0),
+    ):
+        forecast_type = "control_forecast" if member == 0 else "perturbed_forecast"
+        selection = selections[variable, forecast_type]
+        path = f"{root}/{selection.file_name}"
+        index = tmp_path / f"{selection.file_name}{INDEX_SUFFIX}"
+        record = replace(blob_record(variable, level, 24), ensemble_member=member)
+        write_index([record], index)
+        obstore.put(archive, path, CONTROL_BLOB.read_bytes())
+        obstore.put(archive, f"{path}{INDEX_SUFFIX}", index.read_bytes())
+    get = obstore.get
+
+    def get_index(store: obstore.store.MemoryStore, path: str) -> object:
+        if path == missing_index:
+            raise index_error(path)
+        return get(store, path)
+
+    monkeypatch.setattr(obstore, "get", get_index)
+    monkeypatch.setattr(download, "http_store", Mock(return_value=archive))
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path / "downloads")
+
+    tmp_store = tmp_path / "tmp.zarr"
+    primary = MemoryStore()
+    write_metadata(template, tmp_store)
+    write_metadata(template, primary, mode="w-")
+    job = EcmwfIfsSubs46DayRegionJob(
+        tmp_store=tmp_store,
+        template_ds=template,
+        data_vars=[surface, pressure],
+        append_dim=DAILY_CONFIG.append_dim,
+        region=slice(0, 1),
+        reformat_job_name="missing-index-test",
+    )
+    job.process(primary, [])
+
+    written_surface = xr.open_zarr(primary, chunks=None)[surface.name]
+    written_pressure = xr.open_zarr(primary, group="pressure_level", chunks=None)[
+        pressure.name
+    ]
+    assert np.isfinite(written_surface.values).all()
+    np.testing.assert_allclose(written_surface.sel(latitude=0, longitude=0), 23.5)
+    assert np.isfinite(written_pressure.sel(ensemble_member=0).values).all()
+    assert (
+        written_pressure.sel(ensemble_member=0, latitude=0, longitude=0).item()
+        == -3.03125
+    )
+    assert np.isnan(written_pressure.sel(ensemble_member=1).values).all()
+
+
 def region_job(
-    data_var: EcmwfIfsEns46DayDataVar,
+    data_var: EcmwfIfsSubs46DayDataVar,
     tmp_path: Path,
     template_ds: xr.DataTree | None = None,
-) -> EcmwfIfsEns46DayRegionJob:
-    return EcmwfIfsEns46DayRegionJob(
+) -> EcmwfIfsSubs46DayRegionJob:
+    return EcmwfIfsSubs46DayRegionJob(
         tmp_store=tmp_path / "tmp.zarr",
         template_ds=(
             DAILY_CONFIG.get_template(
@@ -159,15 +250,15 @@ def region_job(
 
 
 def source_file_coord(
-    data_var: EcmwfIfsEns46DayDataVar,
+    data_var: EcmwfIfsSubs46DayDataVar,
     lead_hours: int,
     downloaded_path: Path,
     levels: tuple[str | None, ...] = (),
-) -> EcmwfIfsEns46DaySourceFileCoord:
+) -> EcmwfIfsSubs46DaySourceFileCoord:
     ecds_variable = data_var.internal_attrs.ecds_variable
     reduction = data_var.internal_attrs.sub_step_reduction
     lead_time = pd.Timedelta(hours=lead_hours)
-    return EcmwfIfsEns46DaySourceFileCoord(
+    return EcmwfIfsSubs46DaySourceFileCoord(
         init_time=INIT_TIME,
         lead_time=lead_time,
         ensemble_member=0,
@@ -247,7 +338,7 @@ def test_rejects_a_message_of_the_wrong_variable(tmp_path: Path) -> None:
 
 
 def data_array(
-    data_var: EcmwfIfsEns46DayDataVar,
+    data_var: EcmwfIfsSubs46DayDataVar,
     values: np.ndarray,
     lead_times: pd.TimedeltaIndex,  # type: ignore[type-arg]
 ) -> xr.DataArray:

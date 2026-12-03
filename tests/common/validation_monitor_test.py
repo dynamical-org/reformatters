@@ -55,7 +55,9 @@ def _validation_monitor_config(
     [
         ("noaa-gefs-forecast-35-day", "30 5 * * *", 131),
         ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "0 3 * * *", 443),
+        ("ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", "0 3 * * *", 443),
         ("ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree", "0 3 * * *", 443),
+        ("ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree", "0 3 * * *", 443),
         ("noaa-gfs-forecast", "44 5,11,17,23 * * *", 370),
         ("ecmwf-ifs-ens-forecast-15-day-0-25-degree", "5 8 * * *", 370),
     ],
@@ -98,7 +100,17 @@ _IFS_46_DAY_ARCHIVER_FIRE = next(
             timedelta(minutes=4),
         ),
         (
+            "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
+            _IFS_46_DAY_ARCHIVER_FIRE,
+            timedelta(minutes=4),
+        ),
+        (
             "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
+            _IFS_46_DAY_ARCHIVER_FIRE,
+            timedelta(minutes=4),
+        ),
+        (
+            "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
             _IFS_46_DAY_ARCHIVER_FIRE,
             timedelta(minutes=4),
         ),

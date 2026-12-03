@@ -17,7 +17,7 @@ class SubStepReduction(FrozenBaseModel):
     offsets: tuple[Timedelta, ...]
 
 
-class EcmwfIfsEns46DayInternalAttrs(BaseInternalAttrs):
+class EcmwfIfsSubs46DayInternalAttrs(BaseInternalAttrs):
     """Variable specific attributes used internally to drive processing. Not written to the dataset."""
 
     # The ECDS `variable` this data variable is retrieved as.
@@ -41,5 +41,5 @@ class EcmwfIfsEns46DayInternalAttrs(BaseInternalAttrs):
     sub_step_reduction: SubStepReduction | None = None
 
 
-class EcmwfIfsEns46DayDataVar(DataVar[EcmwfIfsEns46DayInternalAttrs]):
+class EcmwfIfsSubs46DayDataVar(DataVar[EcmwfIfsSubs46DayInternalAttrs]):
     pass

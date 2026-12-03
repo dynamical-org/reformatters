@@ -5,27 +5,27 @@ import pandas as pd
 import xarray as xr
 
 from reformatters.common.iterating import item
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.template_config import (
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.region_job import (
-    EcmwfIfsEns46DayRegionJob,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.template_config import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job import (
+    EcmwfIfsSubs46DayRegionJob,
 )
 
-CONFIG = EcmwfIfsEnsForecast46Day6Hourly15DegreeTemplateConfig()
+CONFIG = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
 
 
-def data_var(name: str) -> EcmwfIfsEns46DayDataVar:
+def data_var(name: str) -> EcmwfIfsSubs46DayDataVar:
     return item(data_var for data_var in CONFIG.data_vars if data_var.name == name)
 
 
 def region_job(
-    selected_data_var: EcmwfIfsEns46DayDataVar, tmp_path: Path
-) -> EcmwfIfsEns46DayRegionJob:
-    return EcmwfIfsEns46DayRegionJob(
+    selected_data_var: EcmwfIfsSubs46DayDataVar, tmp_path: Path
+) -> EcmwfIfsSubs46DayRegionJob:
+    return EcmwfIfsSubs46DayRegionJob(
         tmp_store=tmp_path / "tmp.zarr",
         template_ds=CONFIG.get_template(
             CONFIG.append_dim_start + CONFIG.append_dim_frequency
@@ -67,7 +67,7 @@ def test_precipitation_deaccumulates_each_six_hour_interval(tmp_path: Path) -> N
 
 
 def test_variables_resolve_to_the_two_native_archive_blob_groups() -> None:
-    groups = EcmwfIfsEns46DayRegionJob.source_file_var_groups(CONFIG.data_vars)
+    groups = EcmwfIfsSubs46DayRegionJob.source_file_var_groups(CONFIG.data_vars)
 
     assert {frozenset(data_var.name for data_var in group) for group in groups} == {
         frozenset({"precipitation_surface", "wind_u_10m", "wind_v_10m"}),

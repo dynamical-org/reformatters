@@ -1,4 +1,4 @@
-"""Reformat ECMWF IFS ENS 46-day GRIBs from dynamical's archive into zarr.
+"""Reformat ECMWF IFS SUBS 46-day GRIBs from dynamical's archive into zarr.
 
 The archive is the authoritative source: ECDS has no addressable objects, so
 reading at reformat time would put its request queue into the write path. Every archived
@@ -58,8 +58,8 @@ from reformatters.ecmwf.archive_gribs.request_shards import (
     EcdsSelection,
     initialization_selections,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
     SubStepReduction,
 )
 
@@ -86,7 +86,7 @@ def selections_by_variable() -> Mapping[tuple[str, str], EcdsSelection]:
     }
 
 
-class EcmwfIfsEns46DaySourceFileCoord(InitLeadSourceFileCoord):
+class EcmwfIfsSubs46DaySourceFileCoord(InitLeadSourceFileCoord):
     """The messages of one archived blob that fill one (init, lead, member) slot.
 
     `levels` is the variable's ECDS level values in output order, `None` where the
@@ -128,8 +128,8 @@ class EcmwfIfsEns46DaySourceFileCoord(InitLeadSourceFileCoord):
         return self.sub_step_lead_times or (self.lead_time,)
 
 
-class EcmwfIfsEns46DayRegionJob(
-    MaterializedRegionJob[EcmwfIfsEns46DayDataVar, EcmwfIfsEns46DaySourceFileCoord]
+class EcmwfIfsSubs46DayRegionJob(
+    MaterializedRegionJob[EcmwfIfsSubs46DayDataVar, EcmwfIfsSubs46DaySourceFileCoord]
 ):
     # A pressure level variable's region array is ten times a surface variable's, so
     # one variable per job keeps every job's shared memory buffer to that one array.
@@ -138,11 +138,11 @@ class EcmwfIfsEns46DayRegionJob(
     @classmethod
     def source_file_var_groups(
         cls,
-        data_vars: Sequence[EcmwfIfsEns46DayDataVar],
-    ) -> Sequence[Sequence[EcmwfIfsEns46DayDataVar]]:
+        data_vars: Sequence[EcmwfIfsSubs46DayDataVar],
+    ) -> Sequence[Sequence[EcmwfIfsSubs46DayDataVar]]:
         """Group variables by the archived blob they were retrieved in."""
         selections = selections_by_variable()
-        groups: defaultdict[str, list[EcmwfIfsEns46DayDataVar]] = defaultdict(list)
+        groups: defaultdict[str, list[EcmwfIfsSubs46DayDataVar]] = defaultdict(list)
         for data_var in data_vars:
             selection = selections[
                 (data_var.internal_attrs.ecds_variable, "perturbed_forecast")
@@ -153,8 +153,8 @@ class EcmwfIfsEns46DayRegionJob(
     def generate_source_file_coords(
         self,
         processing_region_ds: xr.Dataset,
-        data_var_group: Sequence[EcmwfIfsEns46DayDataVar],
-    ) -> Sequence[EcmwfIfsEns46DaySourceFileCoord]:
+        data_var_group: Sequence[EcmwfIfsSubs46DayDataVar],
+    ) -> Sequence[EcmwfIfsSubs46DaySourceFileCoord]:
         data_var = item(data_var_group)
         ecds_variable = data_var.internal_attrs.ecds_variable
         selections = selections_by_variable()
@@ -163,7 +163,7 @@ class EcmwfIfsEns46DayRegionJob(
         reduction = data_var.internal_attrs.sub_step_reduction
 
         return [
-            EcmwfIfsEns46DaySourceFileCoord(
+            EcmwfIfsSubs46DaySourceFileCoord(
                 init_time=init_time,
                 lead_time=lead_time,
                 ensemble_member=int(ensemble_member),
@@ -180,7 +180,7 @@ class EcmwfIfsEns46DayRegionJob(
             if data_var.has_hour_0_values() or lead_time != pd.Timedelta(0)
         ]
 
-    def download_file(self, coord: EcmwfIfsEns46DaySourceFileCoord) -> Path:
+    def download_file(self, coord: EcmwfIfsSubs46DaySourceFileCoord) -> Path:
         index_path = http_download_to_disk(
             coord.get_index_url(), self.dataset_id, disk_cache=True
         )
@@ -195,8 +195,8 @@ class EcmwfIfsEns46DayRegionJob(
 
     def read_data(
         self,
-        coord: EcmwfIfsEns46DaySourceFileCoord,
-        data_var: EcmwfIfsEns46DayDataVar,
+        coord: EcmwfIfsSubs46DaySourceFileCoord,
+        data_var: EcmwfIfsSubs46DayDataVar,
     ) -> ArrayFloat32:
         # Disable GDAL's unit normalization on read. Instead,
         # apply_data_transformations uses a variable's scale_factor and add_offset.
@@ -242,7 +242,7 @@ class EcmwfIfsEns46DayRegionJob(
         return values
 
     def apply_data_transformations(
-        self, data_array: xr.DataArray, data_var: EcmwfIfsEns46DayDataVar
+        self, data_array: xr.DataArray, data_var: EcmwfIfsSubs46DayDataVar
     ) -> None:
         internal_attrs = data_var.internal_attrs
         if internal_attrs.scale_factor is not None:
@@ -274,12 +274,12 @@ class EcmwfIfsEns46DayRegionJob(
         tmp_store: Path,
         get_template_fn: Callable[[DatetimeLike], xr.DataTree],
         append_dim: AppendDim,
-        all_data_vars: Sequence[EcmwfIfsEns46DayDataVar],
+        all_data_vars: Sequence[EcmwfIfsSubs46DayDataVar],
         reformat_job_name: str,
         *,
         job_reference_time: pd.Timestamp,
     ) -> tuple[
-        Sequence[RegionJob[EcmwfIfsEns46DayDataVar, EcmwfIfsEns46DaySourceFileCoord]],
+        Sequence[RegionJob[EcmwfIfsSubs46DayDataVar, EcmwfIfsSubs46DaySourceFileCoord]],
         xr.DataTree,
     ]:
         existing_ds = xr.open_zarr(primary_store, chunks=None)
@@ -336,7 +336,7 @@ def _forecast_type(ensemble_member: object) -> str:
 def _output_levels(
     processing_region_ds: xr.Dataset,
     ecds_variable: str,
-    data_var: EcmwfIfsEns46DayDataVar,
+    data_var: EcmwfIfsSubs46DayDataVar,
 ) -> tuple[str | None, ...]:
     if "pressure_level" not in processing_region_ds[data_var.path].dims:
         return ()
@@ -363,7 +363,7 @@ def _index_by_message(
 
 
 def _message_byte_ranges(
-    index_path: Path, coord: EcmwfIfsEns46DaySourceFileCoord
+    index_path: Path, coord: EcmwfIfsSubs46DaySourceFileCoord
 ) -> tuple[list[int], list[int]]:
     index = _index_by_message(index_path)
     starts, ends = [], []
@@ -379,7 +379,7 @@ def _message_byte_ranges(
 
 
 def _validate_grib_metadata(
-    reader: rasterio.DatasetReader, data_var: EcmwfIfsEns46DayDataVar
+    reader: rasterio.DatasetReader, data_var: EcmwfIfsSubs46DayDataVar
 ) -> None:
     internal_attrs = data_var.internal_attrs
     for band in range(1, reader.count + 1):

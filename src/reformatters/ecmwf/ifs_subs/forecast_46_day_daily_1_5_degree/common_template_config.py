@@ -1,4 +1,4 @@
-"""Shared structure of the ECMWF IFS ENS 46-day forecast datasets.
+"""Shared structure of the ECMWF IFS SUBS 46-day forecast datasets.
 
 They carry the same 1.5 degree global grid, the same 101 member ensemble and the same
 46 day forecast horizon; they differ only in their lead time spacing and variables.
@@ -24,8 +24,8 @@ from reformatters.common.zarr import (
     BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE,
     BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.config_models import (
-    EcmwfIfsEns46DayDataVar,
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models import (
+    EcmwfIfsSubs46DayDataVar,
 )
 
 MAXIMUM_LEAD_TIME = pd.Timedelta("1104h")
@@ -34,7 +34,7 @@ LATITUDES = np.arange(90, -90.75, -1.5)
 LONGITUDES = np.arange(-180, 180, 1.5)
 
 
-class EcmwfIfsEns46DayCommonTemplateConfig(TemplateConfig[EcmwfIfsEns46DayDataVar]):
+class EcmwfIfsSubs46DayCommonTemplateConfig(TemplateConfig[EcmwfIfsSubs46DayDataVar]):
     append_dim: AppendDim = "init_time"
     # The daily, 101 member era of the ECMWF sub-seasonal-range forecast archive.
     append_dim_start: Timestamp = pd.Timestamp("2023-06-28T00:00")
