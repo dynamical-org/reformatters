@@ -668,9 +668,9 @@ def test_a_fully_archived_initialization_does_not_wait(
 
 @pytest.mark.parametrize(
     ("release_offset", "expected_triggers"),
-    [("55h", 2), ("56h", 2), ("56h2m", 0)],
+    [("55h", 4), ("56h", 4), ("56h2m", 0)],
 )
-def test_late_publication_is_archived_before_triggering_both_consumers(
+def test_late_publication_is_archived_before_triggering_consumers(
     tmp_path: Path,
     archive_bucket: dict[str, MagicMock],
     clock: FakeClock,
@@ -716,10 +716,12 @@ def test_late_publication_is_archived_before_triggering_both_consumers(
         assert_retrieved(archive_bucket)
         assert [call[0] for call in events.mock_calls] == ["upload"] * (
             2 * len(SELECTIONS)
-        ) + ["submit"] * 2
+        ) + ["submit"] * expected_triggers
         assert {call.args[0] for call in submit.call_args_list} == {
             "ecmwf-ifs-ens-46-day-daily-update",
             "ecmwf-ifs-ens-46-day-6-hourly-update",
+            "ecmwf-ifs-subs-46-day-daily-update",
+            "ecmwf-ifs-subs-46-day-6-hourly-update",
         }
         assert all(call.kwargs == {"kind": "trigger"} for call in submit.call_args_list)
     else:
