@@ -363,8 +363,15 @@ class VirtualRegionJob(
     def _file_refs_or_skip(
         self, coord: SOURCE_FILE_COORD, file_size: int
     ) -> list[VirtualRef]:
+        return self._file_refs_and_built_count(coord, file_size)[0]
+
+    def _file_refs_and_built_count(
+        self, coord: SOURCE_FILE_COORD, file_size: int
+    ) -> tuple[list[VirtualRef], int]:
+        """The refs to commit (empty to skip the file) and how many the file built."""
         # Skip a file we can't build refs for rather than sink the job; AssertionError
         # is our own invariant, so let it propagate.
+        refs: list[VirtualRef] = []
         try:
             refs = self._first_ref_per_cell(coord, self.file_refs(coord, file_size))
             if refs and not self._refs_cover_probe_chunk(coord, refs):
@@ -372,13 +379,13 @@ class VirtualRegionJob(
                     f"Skipping {coord.get_url()}: refs do not cover representative "
                     "chunk used to detect ingestion"
                 )
-                return []
-            return refs
+                return [], len(refs)
+            return refs, len(refs)
         except AssertionError, SourceAccessError:
             raise
         except Exception:
             log.exception(f"Skipping {coord.get_url()}: could not build virtual refs")
-            return []
+            return [], len(refs)
 
     def _first_ref_per_cell(
         self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]

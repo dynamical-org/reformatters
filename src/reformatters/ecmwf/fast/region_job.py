@@ -87,6 +87,8 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     retain_failed_files: ClassVar[bool] = True
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
     update_download_concurrency: ClassVar[int] = 5
+    failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("2min")
+    failed_file_retry_margin: ClassVar[Timedelta] = pd.Timedelta("10min")
     _listed_etags: dict[str, tuple[int, str | None]] = PrivateAttr(default_factory=dict)
     _last_modified: dict[str, datetime] = PrivateAttr(default_factory=dict)
 
@@ -196,7 +198,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             stop.set()
             poller.join()
 
-    def _poll_ready_files(  # noqa: PLR0912
+    def _poll_ready_files(  # noqa: PLR0912, PLR0915
         self,
         remaining: Sequence[EcmwfFastSourceFileCoord],
         publish: Callable[
@@ -209,7 +211,10 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
         stop: Event,
     ) -> None:
         pending = list(remaining)
-        futures: dict[Future[list[VirtualRef]], EcmwfFastSourceFileCoord] = {}
+        futures: dict[
+            Future[tuple[list[VirtualRef], int]], EcmwfFastSourceFileCoord
+        ] = {}
+        retry_at: dict[str, float] = {}
         next_sweep = next_sweep_log = time.monotonic()
         first_sweep = True
         pool = ThreadPoolExecutor(self.update_download_concurrency)
@@ -232,17 +237,24 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                             if future.done():
                                 future.result()
                 completed = [
-                    (futures.pop(future), future.result())
+                    (futures.pop(future), *future.result())
                     for future in list(futures)
                     if future.done()
                 ]
-                batch = [(coord, refs) for coord, refs in completed if refs]
+                batch = [(coord, refs) for coord, refs, _ in completed if refs]
                 removed = {
                     id(coord)
-                    for coord, refs in completed
+                    for coord, refs, _ in completed
                     if refs or not self.retain_failed_files
                 }
                 pending = [coord for coord in pending if id(coord) not in removed]
+                # A file that built some refs is partial, so a retry would read the same.
+                retry_at |= {
+                    coord.key: time.monotonic()
+                    + self.failed_file_retry_interval.total_seconds()
+                    for coord, _, built_count in completed
+                    if built_count == 0
+                }
                 if batch:
                     publish(batch)
                 if not pending or cutoff:
@@ -255,6 +267,20 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     return
                 if not cutoff and (first_sweep or time.monotonic() >= next_sweep):
                     sweep_start = time.monotonic()
+                    # A retry can stall for minutes, so none starts where it would hold
+                    # the poll past its deadline.
+                    retry_open = (
+                        pd.Timestamp.now() + self.failed_file_retry_margin
+                        < self.poll_deadline
+                    )
+                    if retry_open and (
+                        due := {k for k, at in retry_at.items() if at <= sweep_start}
+                    ):
+                        retry_at = {k: at for k, at in retry_at.items() if k not in due}
+                        # Forgetting the observation lets discovery offer it unchanged.
+                        self._last_modified = {
+                            k: v for k, v in self._last_modified.items() if k not in due
+                        }
                     in_flight = {id(coord) for coord in futures.values()}
                     available = self.discover_available(
                         [coord for coord in pending if id(coord) not in in_flight]
@@ -279,6 +305,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                             received_at=received_at,
                             bytes=size,
                         )
+                        retry_at.pop(coord.key, None)
                         futures[pool.submit(self._ready_file_refs, coord, size)] = coord
                     next_sweep = sweep_start + self.tick_interval.total_seconds()
                     first_sweep = False
@@ -302,15 +329,15 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
 
     def _ready_file_refs(
         self, coord: EcmwfFastSourceFileCoord, file_size: int
-    ) -> list[VirtualRef]:
-        refs = self._file_refs_or_skip(coord, file_size)
+    ) -> tuple[list[VirtualRef], int]:
+        refs, built_count = self._file_refs_and_built_count(coord, file_size)
         log_virtual_event(
             "ready",
             file=coord.get_url(),
             ready_at=pd.Timestamp.now(tz="UTC").isoformat(),
             ref_count=len(refs),
         )
-        return refs
+        return refs, built_count
 
     def file_refs(
         self, coord: EcmwfFastSourceFileCoord, file_size: int
