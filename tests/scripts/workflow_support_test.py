@@ -409,11 +409,12 @@ def test_operational_deploy_preserves_trigger_and_target_isolation() -> None:
         assert checkout_refs == ([] if name == "notify-main-red" else [expected])
 
 
-def test_main_red_notification_runs_exactly_when_the_deploy_does_not() -> None:
+def test_main_red_notification_runs_on_skipped_deploys_except_cancelled() -> None:
     jobs = load_workflow("deploy-operational-updates.yml")["jobs"]
     notify = jobs["notify-main-red"]
     assert notify["if"] == jobs["prepare"]["if"].replace(
-        "conclusion == 'success'", "conclusion != 'success'"
+        "conclusion == 'success'",
+        "conclusion != 'success' && github.event.workflow_run.conclusion != 'cancelled'",
     )
     assert notify["permissions"] == {}
     assert "environment" not in notify

@@ -15,7 +15,8 @@ Kubernetes admission job. Its gate job runs even if one of them fails or is
 cancelled, and passes only when both the matrix result and the admission
 result are `success`. Production deploys
 require a successful Code Quality workflow for a main-branch push. Any other
-conclusion on a main-branch push skips the deploy and posts to the Slack
+conclusion on a main-branch push skips the deploy, and any conclusion other
+than `cancelled` (usually a newer push superseding the run) also posts to the Slack
 incoming webhook in the `SLACK_OPS_WEBHOOK` secret; without that secret the
 notification is skipped.
 Staging uses two test partitions (`tests/noaa` and the rest), and its deploy
