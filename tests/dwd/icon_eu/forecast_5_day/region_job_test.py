@@ -498,31 +498,6 @@ def _parallel_download_and_read_all(
 
 
 @pytest.mark.slow
-def test_download_from_dwd_and_read_all_variables() -> None:
-    """Download a real ICON-EU GRIB file from DWD and read all template variables."""
-    template_config = DwdIconEuForecast5DayTemplateConfig()
-    # DWD only keeps a ~24h rolling window on their HTTPS server. Pick the most recent
-    # init that should be complete (ICON-EU is fully available ~4h after the 00/06/12/18 UTC run).
-    init_time = (pd.Timestamp.now() - pd.Timedelta(hours=5)).floor("6h")
-
-    region_job = DwdIconEuForecast5DayRegionJob.model_construct(
-        tmp_store=Mock(),
-        template_ds=template_config.get_template(init_time + pd.Timedelta(days=1)),
-        data_vars=template_config.data_vars,
-        append_dim=template_config.append_dim,
-        region=slice(0, 1),
-        reformat_job_name="test",
-    )
-
-    _parallel_download_and_read_all(
-        region_job,
-        init_time,
-        pd.Timedelta(hours=1),
-        template_config.data_vars,
-    )
-
-
-@pytest.mark.slow
 def test_download_from_dynamical_source_coop_archive_and_read_all_variables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
