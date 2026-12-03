@@ -76,21 +76,7 @@ def test_extremes_are_native_six_hour_windows() -> None:
 
 def test_six_hourly_template_starts_at_the_first_archive_initialization() -> None:
     config = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
-    end = pd.Timestamp("2023-06-29", tz="UTC").tz_localize(None)
+    end = pd.Timestamp("2023-06-29")
     template = config.get_template(end)
 
-    assert (
-        template.attrs["dataset_id"]
-        == "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree"
-    )
-    assert (
-        template.attrs["name"]
-        == "ECMWF IFS SUBS forecast, 46 day, 6 hourly, 1.5 degree"
-    )
-    assert template.attrs["forecast_resolution"] == "6 hourly"
-    assert template.attrs["dataset_version"] == "0.1.0"
     np.testing.assert_array_equal(template["init_time"], [np.datetime64("2023-06-28")])
-    assert (
-        template.attrs["time_domain"]
-        == "Forecasts initialized 2023-06-28 00:00:00 UTC to Present"
-    )

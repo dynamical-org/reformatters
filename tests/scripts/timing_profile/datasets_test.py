@@ -28,6 +28,26 @@ from scripts.timing_profile.sources import Listing, TimestampSource, listing_pre
 
 
 @pytest.mark.parametrize(
+    "dataset_id",
+    [
+        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
+        "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
+        "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
+        "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
+    ],
+)
+def test_ifs_46_day_timing_waits_for_archive_completion(
+    dataset_id: str, tmp_path: Path
+) -> None:
+    dataset = next(ds for ds in DYNAMICAL_DATASETS if ds.dataset_id == dataset_id)
+    anchor = pd.Timestamp("2026-11-01")
+    source = TimestampSource(tmp_path, 1)
+    (unit,) = expected_units(dataset, anchor, anchor + pd.Timedelta(days=1), source)
+    source.close()
+    assert unit.tier == "archive complete"
+
+
+@pytest.mark.parametrize(
     ("dataset_id", "prefix", "filename", "frequency"),
     [
         (

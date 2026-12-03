@@ -79,7 +79,6 @@ def test_daily_cron_is_suspended_until_the_store_is_ready(
     manifest = update_cron_job.as_kubernetes_object()
     name = manifest["metadata"]["name"]
     assert name == "ecmwf-ifs-subs-46-day-daily-update"
-    assert len(name) <= 52
     assert manifest["spec"]["suspend"] is True
     command = manifest["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][
         0

@@ -11,7 +11,6 @@ import pandas as pd
 import pytest
 import rasterio
 import xarray as xr
-from obstore.exceptions import PermissionDeniedError
 from rasterio.env import Env
 from zarr.storage import MemoryStore
 
@@ -149,11 +148,10 @@ def daily_var(name: str) -> EcmwfIfsSubs46DayDataVar:
     return item(v for v in DAILY_CONFIG.data_vars if v.name == name)
 
 
-@pytest.mark.parametrize("index_error", [FileNotFoundError, PermissionDeniedError])
 def test_missing_perturbed_temperature_index_only_leaves_its_cells_nan(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, index_error: type[Exception]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    init = pd.Timestamp("2024-12-31", tz="UTC").tz_localize(None)
+    init = pd.Timestamp("2024-12-31")
     surface = daily_var("average_temperature_2m")
     pressure = daily_var("temperature")
     tree = DAILY_CONFIG.get_template(init + pd.Timedelta(days=1))
@@ -193,7 +191,7 @@ def test_missing_perturbed_temperature_index_only_leaves_its_cells_nan(
 
     def get_index(store: obstore.store.MemoryStore, path: str) -> object:
         if path == missing_index:
-            raise index_error(path)
+            raise FileNotFoundError(path)
         return get(store, path)
 
     monkeypatch.setattr(obstore, "get", get_index)

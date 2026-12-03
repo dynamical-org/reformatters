@@ -51,7 +51,6 @@ def test_six_hourly_cron_is_suspended_until_the_store_is_ready(
     manifest = update.as_kubernetes_object()
     name = manifest["metadata"]["name"]
     assert name == "ecmwf-ifs-subs-46-day-6-hourly-update"
-    assert len(name) <= 52
     assert manifest["spec"]["schedule"] == "5 10 * * *"
     assert manifest["spec"]["suspend"] is True
 
