@@ -85,8 +85,15 @@ def derive_forecast_coordinates(
 def forecast_coordinate_configs(
     init_times: pd.DatetimeIndex,
     append_dim_coordinate_chunk_size: int,
+    final_init_time: pd.Timestamp | None = None,
 ) -> Sequence[Coordinate]:
     dim_coords = forecast_dimension_coordinates(init_times)
+    if final_init_time is None:
+        init_time_max = "Present"
+        valid_time_max = "Present + 5 days"
+    else:
+        init_time_max = final_init_time.isoformat()
+        valid_time_max = (final_init_time + dim_coords["lead_time"].max()).isoformat()
     return [
         Coordinate(
             name="init_time",
@@ -104,7 +111,7 @@ def forecast_coordinate_configs(
                 standard_name="forecast_reference_time",
                 units="seconds since 1970-01-01 00:00:00",
                 statistics_approximate=StatisticsApproximate(
-                    min=dim_coords["init_time"].min().isoformat(), max="Present"
+                    min=dim_coords["init_time"].min().isoformat(), max=init_time_max
                 ),
             ),
         ),
@@ -148,7 +155,7 @@ def forecast_coordinate_configs(
                 units="seconds since 1970-01-01 00:00:00",
                 statistics_approximate=StatisticsApproximate(
                     min=init_times.min().isoformat(),
-                    max="Present + 5 days",
+                    max=valid_time_max,
                 ),
             ),
         ),

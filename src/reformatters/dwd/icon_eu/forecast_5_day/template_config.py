@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -37,6 +37,7 @@ class DwdIconEuForecast5DayTemplateConfig(TemplateConfig[DwdIconEuDataVar]):
     append_dim: AppendDim = "init_time"
     append_dim_start: Timestamp = pd.Timestamp("2026-02-10T00:00")
     append_dim_frequency: Timedelta = pd.Timedelta("6h")
+    final_init_time: ClassVar[Timestamp] = pd.Timestamp("2026-12-03T00:00")
 
     @computed_field
     @property
@@ -47,13 +48,15 @@ class DwdIconEuForecast5DayTemplateConfig(TemplateConfig[DwdIconEuDataVar]):
             name="DWD ICON-EU forecast, 5 day",
             description=(
                 "High-resolution weather forecasts for Europe from the ICON-EU model operated by"
-                " Deutscher Wetterdienst (DWD)."
+                " Deutscher Wetterdienst (DWD). This dataset is no longer updated because DWD"
+                " stopped producing the regular latitude-longitude grid; forecasts continue in"
+                " dwd-icon-eu-forecast-5-day-icosahedral."
             ),
             attribution="DWD ICON-EU data processed by dynamical.org.",
             license="CC-BY-4.0",
             spatial_domain="Europe",
             spatial_resolution="0.0625 degrees (~7km)",
-            time_domain=f"Forecasts initialized {self.append_dim_start} UTC to Present",
+            time_domain=f"Forecasts initialized {self.append_dim_start} UTC to {self.final_init_time} UTC",
             time_resolution=f"Forecasts initialized every {self.append_dim_frequency.total_seconds() / 3600:.0f} hours",
             forecast_domain="Forecast lead time 0-120 hours (0-5 days) ahead",
             forecast_resolution="Forecast step 0-78 hours: hourly, 81-120 hours: 3 hourly",
@@ -93,7 +96,9 @@ class DwdIconEuForecast5DayTemplateConfig(TemplateConfig[DwdIconEuDataVar]):
 
         return [
             *forecast_coordinate_configs(
-                dim_coords["init_time"], append_dim_coordinate_chunk_size
+                dim_coords["init_time"],
+                append_dim_coordinate_chunk_size,
+                final_init_time=self.final_init_time,
             ),
             Coordinate(
                 name="latitude",
