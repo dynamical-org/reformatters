@@ -45,6 +45,9 @@ class DwdIconEuForecast5DayDataset(
             secret_names=self.store_factory.k8s_secret_names(),
             workers_total=workers,
             parallelism=workers,
+            # DWD stopped producing the regular lat/lon ICON-EU grid, so this dataset no longer updates.
+            # It stays accessible for its longer history; dwd-icon-eu-forecast-5-day-icosahedral is live updating.
+            suspend=True,
         )
 
         return [operational_update_cron_job]

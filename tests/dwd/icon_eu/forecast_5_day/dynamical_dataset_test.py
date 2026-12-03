@@ -199,6 +199,7 @@ def test_operational_kubernetes_resources(
     assert update_cron_job.name == f"{dataset.dataset_id}-update"
     assert update_cron_job.schedule.endswith(" * * *")
     assert len(update_cron_job.secret_names) > 0
+    assert update_cron_job.suspend
 
 
 def test_validators(dataset: DwdIconEuForecast5DayDataset) -> None:
