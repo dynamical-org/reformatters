@@ -741,8 +741,13 @@ def test_first_validation_failure_is_quiet_only_after_repass_submission(
     pilot.process.side_effect = lambda **kwargs: pilot.write(job, "finalized")
     submit = Mock(return_value=True)
     monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+    validation_retries = (
+        0 if isinstance(failure, validation.OperationalValidationError) else 2
+    )
 
     def backoff(seconds: int) -> None:
+        if seconds == 5:
+            return
         assert seconds == 30
         assert pilot.state(job) == "finalized"
         assert [call.kwargs["status"] for call in checkins.call_args_list] == [
@@ -764,15 +769,15 @@ def test_first_validation_failure_is_quiet_only_after_repass_submission(
         kubernetes.retry_job_name(name, max_retries=16)[1],
         skip_if_next_run_within_deadline=False,
     )
-    assert pilot.sleep.call_count == 10
+    assert pilot.sleep.call_count == 10 + validation_retries
     assert len(checkins.call_args_list) == 2
     events.assert_not_called()
     warnings = [
         record for record in caplog.records if record.levelno >= logging.WARNING
     ]
-    assert len(warnings) == 1
-    assert warnings[0].levelno == logging.WARNING
-    assert str(failure) in warnings[0].getMessage()
+    assert len(warnings) == 1 + validation_retries
+    assert all(record.levelno == logging.WARNING for record in warnings)
+    assert str(failure) in warnings[-1].getMessage()
 
 
 @pytest.mark.parametrize("name", ["job", "job-t202610260600z", "job-r1", "job-r2"])

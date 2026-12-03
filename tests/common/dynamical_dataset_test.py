@@ -382,6 +382,7 @@ def test_post_publication_errors_fail_job_without_restarting_finalized_worker(
     monkeypatch.setattr(Config, "env", Env.prod)
     monkeypatch.setenv("CRON_JOB_NAME", "example-update")
     monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+    monkeypatch.setattr("reformatters.common.dynamical_dataset.time.sleep", Mock())
 
     with pytest.raises(typer.Exit) as exc_info:
         ExampleDataset()._validate_after_update("update-123")
@@ -391,11 +392,46 @@ def test_post_publication_errors_fail_job_without_restarting_finalized_worker(
     errors = [record.exc_info[1] for record in caplog.records if record.exc_info]
     if validation_crashes:
         submit.assert_not_called()
-        assert errors == [failure]
+        assert errors == [failure] * 3
     else:
         submit.assert_called_once()
         assert errors == [failure, submission_error]
         assert caplog.records[-1].getMessage() == "Could not submit update-123-r1"
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "expected_attempts"),
+    [
+        ([RuntimeError("store read failed"), None], 2),
+        ([RuntimeError("store read failed")] * 3, 3),
+        ([validation.OperationalValidationError("missing data")], 1),
+    ],
+    ids=["read-error-then-pass", "read-error-every-attempt", "failed-checks"],
+)
+def test_validation_retries_errors_other_than_failed_checks(
+    monkeypatch: pytest.MonkeyPatch,
+    outcomes: list[Exception | None],
+    expected_attempts: int,
+) -> None:
+    validate = Mock(side_effect=outcomes)
+    monkeypatch.setattr(ExampleDataset, "_validate_dataset", validate)
+    monkeypatch.setattr("reformatters.common.dynamical_dataset.time.sleep", Mock())
+    monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+    monkeypatch.setenv("CRON_JOB_NAME", "stage-example-v2-update")
+    events: list[tuple[str, str]] = []
+    operational.register_run_monitor(_recording_monitor(events))
+    dataset = ExampleDataset()
+
+    if outcomes[-1] is None:
+        dataset._validate_after_update("update-123")
+        assert events[-1] == ("ok", "example-dataset-validate")
+    else:
+        with pytest.raises(typer.Exit) as exc_info:
+            dataset._validate_after_update("update-123")
+        assert exc_info.value.exit_code == kubernetes.VALIDATION_FAILURE_EXIT_CODE
+        assert exc_info.value.__cause__ is outcomes[-1]
+        assert events[-1] == ("error", "example-dataset-validate")
+    assert validate.call_count == expected_attempts
 
 
 @pytest.mark.parametrize("command", ["update", "validate"])

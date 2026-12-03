@@ -323,7 +323,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         if materialized_job is None or kubernetes.retry_number(reformat_job_name) > 0:
             try:
                 with self._validation_monitor(reformat_job_name):
-                    self._validate_dataset(
+                    self._validate_dataset_with_retries(
                         reformat_job_name, job_fire_time=job_fire_time
                     )
             except Exception as error:
@@ -350,7 +350,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 log.exception("Operational validation failed for %s", reformat_job_name)
 
         try:
-            self._validate_dataset(reformat_job_name, job_fire_time=job_fire_time)
+            self._validate_dataset_with_retries(
+                reformat_job_name, job_fire_time=job_fire_time
+            )
         except Exception as error:
             log.warning(
                 "Operational validation failed for %s: %s",
@@ -369,6 +371,28 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 report(error)
             raise typer.Exit(kubernetes.VALIDATION_FAILURE_EXIT_CODE) from error
         report()
+
+    def _validate_dataset_with_retries(
+        self, reformat_job_name: str, *, job_fire_time: Timestamp | None
+    ) -> None:
+        """Retry validation errors other than failed checks, such as store read errors."""
+        attempts = 3
+        for attempt in range(1, attempts + 1):
+            try:
+                self._validate_dataset(reformat_job_name, job_fire_time=job_fire_time)
+                return
+            except validation.OperationalValidationError:
+                raise
+            except Exception:
+                if attempt == attempts:
+                    raise
+                log.warning(
+                    "Validation attempt %d of %d raised, retrying",
+                    attempt,
+                    attempts,
+                    exc_info=True,
+                )
+                time.sleep(5)
 
     def _submit_validation_retry(
         self,

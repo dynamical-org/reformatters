@@ -230,17 +230,20 @@ def test_virtual_update_validates_once_after_polling_and_retries_only_without_al
     monkeypatch.setenv("CRON_JOB_NAME", f"{dataset.dataset_id}-update")
     submit = Mock()
     monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+    monkeypatch.setattr("reformatters.common.dynamical_dataset.time.sleep", Mock())
+    attempts = 3 if validation_crashes else 1
 
     with pytest.raises(typer.Exit) as exc_info:
         dataset.update("update-123")
 
     assert exc_info.value.exit_code == kubernetes.VALIDATION_FAILURE_EXIT_CODE
     assert exc_info.value.__cause__ is failure
-    assert events == ["polling ended", "validate"]
-    checks.assert_called_once_with(
+    assert events == ["polling ended", *["validate"] * attempts]
+    checks.assert_called_with(
         "update-123",
         job_fire_time=planning.call_args.kwargs["job_fire_time"],
     )
+    assert checks.call_count == attempts
     if retry_expected and not validation_crashes:
         submit.assert_called_once_with(
             f"{dataset.dataset_id}-update",
