@@ -48,9 +48,7 @@ class DwdIconEuForecast5DayTemplateConfig(TemplateConfig[DwdIconEuDataVar]):
             name="DWD ICON-EU forecast, 5 day",
             description=(
                 "High-resolution weather forecasts for Europe from the ICON-EU model operated by"
-                " Deutscher Wetterdienst (DWD). This dataset is no longer updated because DWD"
-                " stopped producing the regular latitude-longitude grid; forecasts continue in"
-                " dwd-icon-eu-forecast-5-day-icosahedral."
+                " Deutscher Wetterdienst (DWD)."
             ),
             attribution="DWD ICON-EU data processed by dynamical.org.",
             license="CC-BY-4.0",
