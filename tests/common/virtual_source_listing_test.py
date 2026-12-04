@@ -29,9 +29,14 @@ class _Coord(SourceFileCoord):
 def _fake_listing(monkeypatch: pytest.MonkeyPatch, listed: dict[str, int]) -> list[str]:
     seen_prefixes: list[str] = []
 
-    def fake(store: obstore.store.ObjectStore, prefixes: list[str]) -> dict[str, int]:
+    def fake(
+        store: obstore.store.ObjectStore, prefixes: list[str]
+    ) -> dict[str, dict[str, object]]:
         seen_prefixes.extend(prefixes)
-        return listed
+        return {
+            path: {"path": path, "size": size, "e_tag": f'"etag-{path}"'}
+            for path, size in listed.items()
+        }
 
     monkeypatch.setattr(virtual_source_listing, "_list_objects", fake)
     return seen_prefixes
@@ -156,7 +161,8 @@ def test_discovery_against_real_memory_store() -> None:
     obstore.put(store, "dir/data_only.grib2", b"y" * 50)
     obstore.put(store, "other/extra.grib2", b"z" * 7)
 
-    assert virtual_source_listing._list_objects(store, ["dir/", "other/"]) == {
+    listed = virtual_source_listing._list_objects(store, ["dir/", "other/"])
+    assert {path: meta["size"] for path, meta in listed.items()} == {
         "dir/both.grib2": 9000,
         "dir/both.index": 200,
         "dir/data_only.grib2": 50,
@@ -186,3 +192,27 @@ def test_discovery_against_real_memory_store() -> None:
         ("both", 9000),
         ("data_only", 50),
     }
+
+
+def test_listed_etags_records_each_ready_data_object(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    both, index_only, data_only = (
+        _Coord(key="both"),
+        _Coord(key="index_only"),
+        _Coord(key="data_only"),
+    )
+    _fake_listing(monkeypatch, _LISTING)
+    listed_etags: dict[str, str | None] = {}
+
+    discover_available_by_obstore_listing(
+        [both, index_only, data_only],
+        store=obstore.store.MemoryStore(),
+        location_prefix=_PREFIX,
+        require_index=True,
+        listed_etags=listed_etags,
+    )
+
+    # Only the ready file, keyed by its full URL, with the data object's (not the
+    # index's) ETag exactly as listed.
+    assert listed_etags == {both.get_url(): '"etag-dir/both.grib2"'}

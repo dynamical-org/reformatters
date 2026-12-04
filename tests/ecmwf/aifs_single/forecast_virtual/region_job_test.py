@@ -133,6 +133,7 @@ def _fake_listing(
         store: obstore.store.ObjectStore,
         location_prefix: str,
         require_index: bool,
+        listed_etags: object = None,
     ) -> list[tuple[EcmwfAifsSingleForecastVirtualSourceFileCoord, int]]:
         assert require_index is True
         assert all(coord.get_url().startswith(location_prefix) for coord in pending)
@@ -491,6 +492,7 @@ def test_update_loop_offers_only_unresolved_gcs_coords_on_later_ticks(
         store: obstore.store.ObjectStore,
         location_prefix: str,
         require_index: bool,
+        listed_etags: object = None,
     ) -> list[tuple[EcmwfAifsSingleForecastVirtualSourceFileCoord, int]]:
         listings.append((location_prefix, [c.get_url() for c in pending]))
         gcs_calls = sum(prefix.startswith("gs://") for prefix, _ in listings)

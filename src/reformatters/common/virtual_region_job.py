@@ -16,6 +16,7 @@ import xarray as xr
 import zarr
 from icechunk import VirtualChunkSpec
 from icechunk.store import IcechunkStore
+from pydantic import PrivateAttr
 from xarray.coding.times import decode_cf_datetime
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
@@ -100,6 +101,16 @@ class VirtualRegionJob(
 
     # The recent span of the append dim each operational update fire re-sweeps.
     operational_update_window: ClassVar[Timedelta]
+
+    # Source location prefixes whose refs carry the data object's listed ETag, so a
+    # read fails once the provider replaces the object. A file under one of these
+    # prefixes is skipped when discover_available recorded no strong ETag for it.
+    # See "Source ETag pins" in docs/virtual_datasets.md.
+    pin_source_etag_prefixes: ClassVar[tuple[str, ...]] = ()
+
+    # Filled by discover_available (pass it as discover_available_by_obstore_listing's
+    # listed_etags) for files under pin_source_etag_prefixes.
+    _source_etags: dict[str, str | None] = PrivateAttr(default_factory=dict)
 
     # ----- Overridable methods -----
     # A dataset implements file_refs and generate_source_file_coords (from
@@ -241,6 +252,22 @@ class VirtualRegionJob(
         """
         if self.rolling_positions is not None:
             return self.for_store(store).filter_already_present(candidates, store)
+        keys = self.representative_chunk_keys(candidates, store)
+        present = _exists_many(store, [key for key in keys if key is not None])
+        return [
+            coord
+            for coord, key in zip(candidates, keys, strict=True)
+            if key is None or not present[key]
+        ]
+
+    def representative_chunk_keys(
+        self,
+        candidates: Sequence[SOURCE_FILE_COORD],
+        store: IcechunkStore,
+    ) -> list[str | None]:
+        """Each candidate's representative chunk key in `store`, or None when a label
+        of its probe cell is not in the job's template."""
+        assert self.rolling_positions is None, "resolve keys on for_store(store)"
         group = zarr.open_group(store, mode="r")
         rep_vars = [self.representative_var(coord) for coord in candidates]
         indices = self._resolve_chunk_keys(
@@ -256,15 +283,10 @@ class VirtualRegionJob(
             var_path: _chunk_key_encoder(group, var_path)
             for var_path in {var.path for var in rep_vars}
         }
-        keyed: list[tuple[SOURCE_FILE_COORD, str | None]] = []
-        for coord, var, index in zip(candidates, rep_vars, indices, strict=True):
-            if index is None:
-                keyed.append((coord, None))
-                continue
-            keyed.append((coord, encode_key[var.path](index)))
-
-        present = _exists_many(store, [key for _, key in keyed if key is not None])
-        return [coord for coord, key in keyed if key is None or not present[key]]
+        return [
+            None if index is None else encode_key[var.path](index)
+            for var, index in zip(rep_vars, indices, strict=True)
+        ]
 
     def for_store(self, store: IcechunkStore) -> Self:
         if self.rolling_positions is None:
@@ -373,7 +395,10 @@ class VirtualRegionJob(
         # is our own invariant, so let it propagate.
         refs: list[VirtualRef] = []
         try:
-            refs = self._first_ref_per_cell(coord, self.file_refs(coord, file_size))
+            refs = self._pin_source_etag(
+                coord,
+                self._first_ref_per_cell(coord, self.file_refs(coord, file_size)),
+            )
             if refs and not self._refs_cover_probe_chunk(coord, refs):
                 log.error(
                     f"Skipping {coord.get_url()}: refs do not cover representative "
@@ -386,6 +411,26 @@ class VirtualRegionJob(
         except Exception:
             log.exception(f"Skipping {coord.get_url()}: could not build virtual refs")
             return [], len(refs)
+
+    def _pin_source_etag(
+        self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]
+    ) -> list[VirtualRef]:
+        url = coord.get_url()
+        if not url.startswith(self.pin_source_etag_prefixes):
+            return refs
+        etag = self._source_etags.get(url)
+        if etag is None or etag.startswith("W/"):
+            log.error(
+                f"Skipping {url}: no strong ETag listed for it to pin its refs to "
+                f"(got {etag!r})"
+            )
+            return []
+        return [
+            ref._replace(etag_checksum=etag)
+            if ref.location == url and ref.etag_checksum is None
+            else ref
+            for ref in refs
+        ]
 
     def _first_ref_per_cell(
         self, coord: SOURCE_FILE_COORD, refs: list[VirtualRef]

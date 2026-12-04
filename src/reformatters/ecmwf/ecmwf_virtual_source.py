@@ -1,3 +1,5 @@
+from collections.abc import MutableMapping
+
 import icechunk
 import pandas as pd
 from pydantic import PrivateAttr
@@ -45,6 +47,7 @@ def discover_ecmwf_available[COORD: EcmwfVirtualSourceFileCoord](
     pending: list[COORD],
     *,
     s3_fallback_before: pd.Timestamp | None,
+    listed_etags: MutableMapping[str, str | None] | None = None,
 ) -> list[tuple[COORD, int]]:
     assert all(coord.source == "gcs" for coord in pending)
     available = discover_available_by_obstore_listing(
@@ -52,6 +55,7 @@ def discover_ecmwf_available[COORD: EcmwfVirtualSourceFileCoord](
         store=gcs_store(GCS_LOCATION_PREFIX),
         location_prefix=GCS_LOCATION_PREFIX,
         require_index=True,
+        listed_etags=listed_etags,
     )
     if s3_fallback_before is None:
         return available
@@ -73,6 +77,7 @@ def discover_ecmwf_available[COORD: EcmwfVirtualSourceFileCoord](
             store=s3_store(S3_LOCATION_PREFIX, region=S3_REGION),
             location_prefix=S3_LOCATION_PREFIX,
             require_index=True,
+            listed_etags=listed_etags,
         )
         for probe, size in on_s3:
             coord = originals[id(probe)]

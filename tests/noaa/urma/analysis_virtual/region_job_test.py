@@ -66,7 +66,8 @@ def test_listing_uses_urma_without_index(
     job: NoaaUrmaAnalysisVirtualRegionJob, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     coords = list(job.source_file_coords())
-    listing = Mock(return_value={coords[0].get_url().removeprefix(SOURCE_PREFIX): 1234})
+    key = coords[0].get_url().removeprefix(SOURCE_PREFIX)
+    listing = Mock(return_value={key: {"path": key, "size": 1234, "e_tag": None}})
     monkeypatch.setattr(
         "reformatters.common.virtual_source_listing._list_objects", listing
     )
