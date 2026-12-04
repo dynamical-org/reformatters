@@ -202,7 +202,7 @@ class EcmwfIfsSubs46DayRegionJob(
         # apply_data_transformations uses a variable's scale_factor and add_offset.
         with (
             Env(GRIB_NORMALIZE_UNITS="NO"),
-            rasterio.open(coord.downloaded_path) as reader,
+            rasterio.open(coord.downloaded_path, driver="GRIB") as reader,
         ):
             expected_messages = len(coord.source_lead_times) * len(
                 coord.present_levels or (None,)
