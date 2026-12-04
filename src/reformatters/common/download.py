@@ -302,7 +302,7 @@ def s3_store(
     connect_timeout: str | None = None,
     read_timeout: str | None = None,
     timeout: str | None = None,
-    max_retries: int | None = None,
+    retry_timeout: timedelta | None = None,
 ) -> obstore.store.S3Store:
     """An S3 store, anonymous by default. Pass credentials and `endpoint` for a signed
     store on an S3-compatible service such as R2."""
@@ -341,8 +341,8 @@ def s3_store(
             ),
         },
         retry_config=_RETRY_CONFIG
-        if max_retries is None
-        else {**_RETRY_CONFIG, "max_retries": max_retries},
+        if retry_timeout is None
+        else {**_RETRY_CONFIG, "retry_timeout": retry_timeout},
     )
 
 
@@ -502,7 +502,7 @@ def s3_store_from_secret(
     connect_timeout: str | None = None,
     read_timeout: str | None = None,
     timeout: str | None = None,
-    max_retries: int | None = None,
+    retry_timeout: timedelta | None = None,
 ) -> obstore.store.S3Store:
     return s3_store(
         bucket_url,
@@ -512,7 +512,7 @@ def s3_store_from_secret(
         connect_timeout=connect_timeout,
         read_timeout=read_timeout,
         timeout=timeout,
-        max_retries=max_retries,
+        retry_timeout=retry_timeout,
         virtual_hosted_style_request=False if endpoint is not None else None,
         **load_s3_credentials(k8s_secret_name),
     )
