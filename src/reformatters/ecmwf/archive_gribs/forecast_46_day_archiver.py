@@ -128,6 +128,10 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
         MaterializedUpdateTrigger(
             target_cronjob="ecmwf-ifs-ens-46-day-6-hourly-update"
         ),
+        MaterializedUpdateTrigger(target_cronjob="ecmwf-ifs-subs-46-day-daily-update"),
+        MaterializedUpdateTrigger(
+            target_cronjob="ecmwf-ifs-subs-46-day-6-hourly-update"
+        ),
     )
 
     @property

@@ -2,10 +2,9 @@ import pytest
 
 from tests.common import datasets_cf_compliance_test as compliance
 
-UNRESOLVED_CLOUD_COVER_EXCEPTION = (
-    "total_cloud_cover_atmosphere",
-    "step_type",
+UNRESOLVED_CLOUD_COVER_DATASETS = (
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
+    "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
 )
 
 
@@ -14,7 +13,10 @@ def _cloud_cover_metadata() -> dict[
 ]:
     return {
         "total_cloud_cover_atmosphere": {
-            "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": {"step_type": "avg"},
+            **{
+                dataset_id: {"step_type": "avg"}
+                for dataset_id in UNRESOLVED_CLOUD_COVER_DATASETS
+            },
             "conforming-dataset": {"step_type": "instant"},
         }
     }
@@ -41,14 +43,16 @@ def test_check_consistency_rejects_new_divergence() -> None:
     assert "new-divergence" in conflicts[0]
 
 
+@pytest.mark.parametrize("dataset_id", UNRESOLVED_CLOUD_COVER_DATASETS)
 def test_unresolved_cloud_cover_exception_is_live(
     monkeypatch: pytest.MonkeyPatch,
+    dataset_id: str,
 ) -> None:
     monkeypatch.setattr(
         compliance,
         "CROSS_DATASET_CONSISTENCY_EXCEPTIONS",
         compliance.CROSS_DATASET_CONSISTENCY_EXCEPTIONS
-        - {UNRESOLVED_CLOUD_COVER_EXCEPTION},
+        - {("total_cloud_cover_atmosphere", "step_type", dataset_id)},
     )
 
     with pytest.raises(

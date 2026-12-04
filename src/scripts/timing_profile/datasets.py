@@ -28,6 +28,12 @@ from reformatters.ecmwf.archive_gribs.request_shards import initialization_selec
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree.source_file_coord import (
     OpenDataSourceFileCoord,
 )
+from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.region_job import (
+    EcmwfIfsEns46DayRegionJob,
+)
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job import (
+    EcmwfIfsSubs46DayRegionJob,
+)
 from reformatters.google.weathernext_virtual.region_job import (
     WeatherNextVirtualRegionJob,
 )
@@ -53,6 +59,8 @@ from reformatters.ucsb_chc.chirps.region_job import (
 )
 
 from .sources import TimestampSource, canonical_url
+
+IFS_46_DAY_REGION_JOBS = (EcmwfIfsEns46DayRegionJob, EcmwfIfsSubs46DayRegionJob)
 
 
 @dataclass(frozen=True)
@@ -129,7 +137,7 @@ def archive_units(
     label_offset: pd.Timedelta,
     source: TimestampSource,
 ) -> Iterator[Unit]:
-    if "ifs-ens-forecast-46-day" in dataset.dataset_id:
+    if issubclass(dataset.region_job_class, IFS_46_DAY_REGION_JOBS):
         files = [
             selection.file_name
             for selection in initialization_selections(ECDS_VARIABLES)
@@ -212,9 +220,13 @@ def expected_units(
         else pd.Timedelta(0)
     )
     anchors = pd.date_range(start.ceil(spacing), end, freq=spacing, inclusive="left")
-    if "ifs-ens-forecast-46-day" in dataset_id or issubclass(
+    if issubclass(
         dataset.region_job_class,
-        (NoaaNdviCdrAnalysisRegionJob, UcsbChcChirpsAnalysisMaterializedRegionJob),
+        (
+            *IFS_46_DAY_REGION_JOBS,
+            NoaaNdviCdrAnalysisRegionJob,
+            UcsbChcChirpsAnalysisMaterializedRegionJob,
+        ),
     ):
         yield from archive_units(dataset, anchors, label_offset, source)
         return

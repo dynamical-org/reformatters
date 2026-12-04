@@ -52,6 +52,12 @@ from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.dynamical_dataset imp
 from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
     EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
 )
+from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
+)
+from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.dynamical_dataset import (
+    EcmwfIfsSubsForecast46Day15DegreeDataset,
+)
 from reformatters.google.weathernext2.forecast_historical_virtual import (
     GoogleWeathernext2ForecastHistoricalVirtualDataset,
 )
@@ -198,6 +204,12 @@ class EcmwfIfsEnsIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
     """ECMWF IFS Ens in Icechunk on AWS Open Data."""
 
     base_path: str = "s3://dynamical-ecmwf-ifs-ens"
+    k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
+    format: DatasetFormat = DatasetFormat.ICECHUNK
+
+
+class EcmwfIfsSubsIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
+    base_path: str = "s3://dynamical-ecmwf-ifs-subs"
     k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
     format: DatasetFormat = DatasetFormat.ICECHUNK
 
@@ -416,6 +428,12 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     ),
     EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset(
         primary_storage_config=EcmwfIfsEnsIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    EcmwfIfsSubsForecast46Day15DegreeDataset(
+        primary_storage_config=EcmwfIfsSubsIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset(
+        primary_storage_config=EcmwfIfsSubsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     EcmwfAifsSingleForecastDataset(
         primary_storage_config=EcmwfAifsSingleIcechunkAwsOpenDataDatasetStorageConfig(),
