@@ -38,7 +38,7 @@ class EcmwfIfsSubsForecast46Day15DegreeDataset(
             name="ecmwf-ifs-subs-46-day-daily-update",
             # Backstop schedule. Also triggered ASAP by ecmwf-ifs-ens-46-day-gribs.
             schedule="5 10 * * *",
-            suspend=True,
+            suspend=False,
             concurrency_policy="Allow",
             pod_active_deadline=timedelta(hours=6),
             active_deadline=timedelta(hours=6),

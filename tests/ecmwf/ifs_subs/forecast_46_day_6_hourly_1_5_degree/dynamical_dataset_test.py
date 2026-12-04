@@ -43,7 +43,7 @@ def test_dataset_variables_are_archived_at_native_resolution(
     } == set(MATERIALIZED_PRODUCT_ECDS_VARIABLES["6-hourly"])
 
 
-def test_six_hourly_cron_is_suspended_until_the_store_is_ready(
+def test_six_hourly_cron_is_enabled(
     dataset: EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 ) -> None:
     (update,) = dataset.operational_kubernetes_resources("test-image-tag")
@@ -52,7 +52,7 @@ def test_six_hourly_cron_is_suspended_until_the_store_is_ready(
     name = manifest["metadata"]["name"]
     assert name == "ecmwf-ifs-subs-46-day-6-hourly-update"
     assert manifest["spec"]["schedule"] == "5 10 * * *"
-    assert manifest["spec"]["suspend"] is True
+    assert manifest["spec"]["suspend"] is False
 
 
 def test_validators_cover_current_data_and_recent_nans(
