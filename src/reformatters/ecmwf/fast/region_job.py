@@ -10,7 +10,7 @@ from concurrent.futures import (
 )
 from contextvars import copy_context
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
@@ -60,10 +60,10 @@ log = get_logger(__name__)
 
 TARGET_RANGE_CHUNK = 64 * 1024**2
 SLOW_RANGE_SECONDS = 8.0
-# Each read of a range is one request with no internal retries, so its timeout bounds
-# it end to end.
-RANGE_READ_TIMEOUTS = ("15 seconds", "15 seconds", "60 seconds")
-RANGE_RETRY_PAUSE_SECONDS = 1.0
+# An update reads each range once on a client that re-requests a range from the byte it
+# reached after a 3 s pause or a 15 s request, until the range's retry budget is used.
+RANGE_REQUEST_TIMEOUT = "15 seconds"
+RANGE_RETRY_BUDGET = timedelta(minutes=2)
 
 
 class _RangeTiming(NamedTuple):
@@ -79,7 +79,6 @@ class _RangeTiming(NamedTuple):
     error_type: str | None
     cause_type: str | None
     body_bytes_per_s: float | None
-    range_attempt: int
 
 
 @dataclass
@@ -92,13 +91,18 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     model: ClassVar[FastModel]
     retain_failed_files: ClassVar[bool] = True
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
-    update_download_concurrency: ClassVar[int] = 5
+    update_download_concurrency: ClassVar[int] = 7
     # A file's nth failure waits the nth interval; the last one repeats.
     failed_file_retry_intervals: ClassVar[tuple[Timedelta, ...]] = (
         pd.Timedelta("30s"),
+        pd.Timedelta("30s"),
+        pd.Timedelta("30s"),
+        pd.Timedelta("45s"),
+        pd.Timedelta("45s"),
         pd.Timedelta("45s"),
         pd.Timedelta("1min"),
-        pd.Timedelta("90s"),
+        pd.Timedelta("1min"),
+        pd.Timedelta("1min"),
         pd.Timedelta("2min"),
     )
     failed_file_retry_margin: ClassVar[Timedelta] = pd.Timedelta("10min")
@@ -367,7 +371,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
         assert listed is None or listed[0] == file_size, (
             "File size differs from its discovery observation"
         )
-        # An update reads each range again itself; a backfill reads the file again.
+        # An update's client resumes each range itself; a backfill reads the file again.
         attempts = 2 if self.processing_mode == "backfill" else 1
         for attempt in range(1, attempts + 1):
             started = monotonic()
@@ -432,18 +436,15 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             k8s_secret_name=SOURCE_SECRET,
             endpoint=ENDPOINT,
         )
-        stores = (
-            [
-                source_store(
-                    connect_timeout="3 seconds",
-                    read_timeout="3 seconds",
-                    timeout=timeout,
-                    max_retries=0,
-                )
-                for timeout in RANGE_READ_TIMEOUTS
-            ]
+        store = (
+            source_store(
+                connect_timeout="3 seconds",
+                read_timeout="3 seconds",
+                timeout=RANGE_REQUEST_TIMEOUT,
+                retry_timeout=RANGE_RETRY_BUDGET,
+            )
             if self.processing_mode == "update"
-            else [source_store()]
+            else source_store()
         )
         with source_access():
             last_modified = self._last_modified.get(coord.key)
@@ -470,7 +471,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             try:
                 if self.processing_mode == "update":
                     chunks = _ranged_chunks(
-                        stores,
+                        store,
                         coord.key,
                         file_size,
                         etag,
@@ -479,7 +480,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     reader = StreamReader(chunks)
                     request_seconds = 0.0
                 else:
-                    response = obstore.get(stores[0], coord.key)
+                    response = obstore.get(store, coord.key)
                     request_seconds = monotonic() - request_started
                     if response.meta["size"] != file_size:
                         raise SourceContractError("Source size differs from listing")
@@ -525,15 +526,13 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
 
 
 def _ranged_chunks(
-    stores: Sequence[ObjectStore],
+    store: ObjectStore,
     key: str,
     size: int,
     etag: str | None,
     *,
     timing: _FetchTiming | None = None,
 ) -> Generator[Buffer]:
-    """Each range is read on each of `stores` in turn, pausing between reads, until
-    one read succeeds or fails with an error a new read would not fix."""
     if not etag or etag.startswith("W/"):
         raise SourceContractError("Source listing lacks a strong ETag")
     count = min(10, (size + TARGET_RANGE_CHUNK - 1) // TARGET_RANGE_CHUNK)
@@ -543,24 +542,15 @@ def _ranged_chunks(
     futures: list[Future[None]] = []
     errors: list[BaseException] = []
 
-    fetch = partial(
+    read = partial(
         _fetch_range,
+        store=store,
         key=key,
         size=size,
         etag=etag,
         buffers=buffers,
         timing=timing,
     )
-
-    def read(index: int) -> None:
-        for range_attempt, store in enumerate(stores, start=1):
-            if range_attempt > 1:
-                time.sleep(RANGE_RETRY_PAUSE_SECONDS)
-            try:
-                return fetch(index, store=store, range_attempt=range_attempt)
-            except InterruptedGribStreamError, GenericError:
-                if range_attempt == len(stores):
-                    raise
 
     try:
         with ThreadPoolExecutor(count) as pool:
@@ -602,7 +592,6 @@ def _fetch_range(
     size: int,
     etag: str,
     buffers: list[Buffer],
-    range_attempt: int,
     timing: _FetchTiming,
 ) -> None:
     count = len(buffers)
@@ -663,7 +652,6 @@ def _fetch_range(
             and headers_s is not None
             and body_s > headers_s
             else None,
-            range_attempt,
         )
         timing.ranges.append(result)
         if error_type is not None or result.elapsed_s >= SLOW_RANGE_SECONDS:

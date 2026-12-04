@@ -3,8 +3,9 @@ import json
 import re
 import time
 import weakref
-from collections.abc import Callable
+from collections.abc import Buffer, Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import pairwise
 from pathlib import Path
@@ -21,7 +22,7 @@ from obstore.exceptions import (
     PreconditionError,
     UnauthenticatedError,
 )
-from obstore.store import ObjectStore
+from obstore.store import ObjectStore, S3Store
 
 from reformatters.common.download import SourceAccessError, s3_store
 from reformatters.common.virtual_region_job import VirtualRef
@@ -147,8 +148,7 @@ def test_balanced_range_partition_and_request_cap(
 
     monkeypatch.setattr(region_job.obstore, "get", get)
     assert (
-        len(list(region_job._ranged_chunks((STORE,), "key", size, ETAG)))
-        == expected_count
+        len(list(region_job._ranged_chunks(STORE, "key", size, ETAG))) == expected_count
     )
     assert len(calls) == expected_count
     intervals = sorted(calls)
@@ -199,12 +199,10 @@ def test_all_update_files_use_conditional_ranges(
         "endpoint": region_job.ENDPOINT,
         "connect_timeout": "3 seconds",
         "read_timeout": "3 seconds",
+        "timeout": "15 seconds",
+        "retry_timeout": timedelta(minutes=2),
     }
-    assert [call.kwargs for call in factory.call_args_list] == [
-        {**source, "timeout": "15 seconds", "max_retries": 0},
-        {**source, "timeout": "15 seconds", "max_retries": 0},
-        {**source, "timeout": "60 seconds", "max_retries": 0},
-    ]
+    assert [call.kwargs for call in factory.call_args_list] == [source]
 
 
 @pytest.mark.parametrize("damage", ["range", "size", "etag", "extra", "short"])
@@ -235,7 +233,7 @@ def test_response_contract_and_range_retry(
         InterruptedGribStreamError if damage == "short" else SourceContractError
     ):
         job.file_refs(coord, len(data))
-    assert len(calls) == (12 if damage == "short" else 4)
+    assert len(calls) == 4
     assert all(owner() is None for owner in owners)
 
 
@@ -278,13 +276,8 @@ def test_fetch_attempt_event_measures_the_attempt_without_error_text(
                 None,
                 None,
                 None,
-                range_attempt,
             )
-            for index, range_attempt, elapsed in (
-                (0, 1, 15.0),
-                (0, 2, 1.0),
-                (1, 1, 3.0),
-            )
+            for index, elapsed in ((0, 15.0), (1, 3.0))
         )
         timing.drain_s = 1.5
         raise error
@@ -397,7 +390,7 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
             assert (
                 b"".join(
                     region_job._ranged_chunks(
-                        (STORE,),
+                        STORE,
                         coord.key,
                         len(data),
                         ETAG,
@@ -412,7 +405,7 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
             ):
                 list(
                     region_job._ranged_chunks(
-                        (STORE,),
+                        STORE,
                         coord.key,
                         len(data),
                         ETAG,
@@ -446,7 +439,6 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
     assert timing.drain_s is not None
     if events:
         assert events[0]["event"] == "range_fetch"
-        assert events[0]["range_attempt"] == 1
         assert events[0]["phase"] == failure_phase
         assert events[0]["bytes_received"] == result.bytes_received
     assert all(owner() is None for owner in owners)
@@ -481,7 +473,7 @@ def test_slow_range_details_include_threshold_boundary_and_body_rate(
     monkeypatch.setattr(region_job.obstore, "get", get)
     with caplog.at_level("INFO"):
         assert (
-            b"".join(region_job._ranged_chunks((STORE,), coord.key, len(data), ETAG))
+            b"".join(region_job._ranged_chunks(STORE, coord.key, len(data), ETAG))
             == data
         )
     details = [
@@ -533,9 +525,7 @@ def test_slow_or_failed_range_detail_precedes_sibling_drain(
     monkeypatch.setattr(region_job, "log_virtual_event", event)
     with ThreadPoolExecutor(1) as driver:
         pending = driver.submit(
-            lambda: list(
-                region_job._ranged_chunks((STORE,), coord.key, len(data), ETAG)
-            )
+            lambda: list(region_job._ranged_chunks(STORE, coord.key, len(data), ETAG))
         )
         try:
             assert blocked.wait(5)
@@ -552,83 +542,22 @@ def test_slow_or_failed_range_detail_precedes_sibling_drain(
     assert len(details) == 1
 
 
-def test_failed_range_is_read_again_on_each_store_in_turn(
-    ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    _, coord, data = ranged_job
-    stores = [cast(ObjectStore, object()) for _ in range(3)]
-    reads: list[tuple[int, ObjectStore]] = []
-    owners: list[weakref.ReferenceType[Payload]] = []
-    lock = Lock()
-
-    def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
-        start = options["range"][0]
-        with lock:
-            reads.append((start, store))
-            tries = sum(read_start == start for read_start, _ in reads)
-        response = Response(data, options["range"], owners)
-        if start == 0 and tries == 1:
-            raise GenericError("secret error text")
-        if start == 0 and tries == 2:
-            response.length_change = -1
-        return response
-
-    monkeypatch.setattr(region_job.obstore, "get", get)
-    timing = region_job._FetchTiming()
-    with caplog.at_level("INFO"):
-        assert (
-            b"".join(
-                region_job._ranged_chunks(
-                    stores, coord.key, len(data), ETAG, timing=timing
-                )
-            )
-            == data
-        )
-    assert [store for start, store in reads if start == 0] == stores
-    assert all(store is stores[0] for start, store in reads if start != 0)
-    assert len(reads) == 6
-    attempts = sorted(
-        (result.range_attempt, result.error_type)
-        for result in timing.ranges
-        if result.range_index == 0
-    )
-    assert attempts == [
-        (1, "GenericError"),
-        (2, "InterruptedGribStreamError"),
-        (3, None),
-    ]
-    events = [
-        json.loads(r.getMessage().split("Virtual pipeline ", 1)[1])
-        for r in caplog.records
-    ]
-    assert sorted((e["range_index"], e["range_attempt"]) for e in events) == [
-        (0, 1),
-        (0, 2),
-    ]
-    assert "secret error text" not in caplog.text
-    assert all(owner() is None for owner in owners)
-
-
 @pytest.mark.parametrize(
-    ("error", "reads"),
+    "error",
     [
-        (GenericError("transient"), 3),
-        (InterruptedGribStreamError("transient"), 3),
-        (SourceContractError("contract"), 1),
-        (PreconditionError("changed"), 1),
-        (PermissionDeniedError("denied"), 1),
+        GenericError("transient"),
+        InterruptedGribStreamError("transient"),
+        SourceContractError("contract"),
+        PreconditionError("changed"),
+        PermissionDeniedError("denied"),
     ],
 )
-def test_range_fails_after_its_last_store_or_at_once_on_a_lasting_error(
+def test_range_is_requested_once_and_its_error_reraised(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
     error: Exception,
-    reads: int,
 ) -> None:
     _, coord, data = ranged_job
-    stores = [cast(ObjectStore, object()) for _ in range(3)]
     calls: list[ObjectStore] = []
 
     def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
@@ -638,98 +567,111 @@ def test_range_fails_after_its_last_store_or_at_once_on_a_lasting_error(
     monkeypatch.setattr(region_job, "TARGET_RANGE_CHUNK", len(data))
     monkeypatch.setattr(region_job.obstore, "get", get)
     with pytest.raises(type(error)) as caught:
-        list(region_job._ranged_chunks(stores, coord.key, len(data), ETAG))
+        list(region_job._ranged_chunks(STORE, coord.key, len(data), ETAG))
     assert caught.value is error
-    assert calls == stores[:reads]
+    assert calls == [STORE]
 
 
-def test_update_reads_a_failing_range_at_15_15_then_60_seconds_with_pauses(
-    ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    job, coord, data = ranged_job
-    by_timeout = {
-        timeout: cast(ObjectStore, object()) for timeout in ("15 seconds", "60 seconds")
-    }
-    calls: list[ObjectStore] = []
-    sleeps: list[float] = []
-    owners: list[weakref.ReferenceType[Payload]] = []
-
-    def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
-        if options["range"][0] != 0:
-            return Response(data, options["range"], owners)
-        calls.append(store)
-        if len(calls) < 3:
-            raise GenericError("timed out")
-        return Response(data, options["range"], owners)
-
-    def factory(
-        *args: object, timeout: str, max_retries: int, **kwargs: object
-    ) -> ObjectStore:
-        assert max_retries == 0
-        return by_timeout[timeout]
-
-    monkeypatch.setattr(region_job, "s3_store_from_secret", factory)
-    monkeypatch.setattr(region_job.obstore, "get", get)
-    monkeypatch.setattr(region_job.time, "sleep", sleeps.append)
-    assert job.file_refs(coord, len(data))
-    assert calls == [
-        by_timeout["15 seconds"],
-        by_timeout["15 seconds"],
-        by_timeout["60 seconds"],
-    ]
-    assert sleeps == [region_job.RANGE_RETRY_PAUSE_SECONDS] * 2
-    assert all(owner() is None for owner in owners)
+def _serve(handler: type[BaseHTTPRequestHandler]) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
-def test_store_without_retries_ends_a_trickling_read_at_its_timeout() -> None:
-    requests: list[str | None] = []
+def _resuming_store(server: ThreadingHTTPServer, retry_timeout: timedelta) -> S3Store:
+    return s3_store(
+        "s3://bucket",
+        region="auto",
+        endpoint=f"http://127.0.0.1:{server.server_address[1]}",
+        virtual_hosted_style_request=False,
+        connect_timeout="1 second",
+        read_timeout="1 second",
+        timeout="2 seconds",
+        retry_timeout=retry_timeout,
+    )
+
+
+def test_resuming_store_requests_a_paused_range_again_from_the_byte_it_reached() -> (
+    None
+):
+    data = bytes(range(256)) * 4
+    requests: list[tuple[str, str | None]] = []
     stop = Event()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self) -> None:
-            requests.append(self.headers.get("Range"))
-            self.send_response(200)
-            self.send_header("Content-Length", "100")
+            requests.append((self.headers["Range"], self.headers.get("If-Match")))
+            first, last = (int(n) for n in self.headers["Range"][6:].split("-"))
+            body = data[first : last + 1]
+            self.send_response(206)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Range", f"bytes {first}-{last}/{len(data)}")
             self.send_header("ETag", ETAG)
             self.send_header("Last-Modified", "Thu, 03 Dec 2026 00:00:00 GMT")
             self.end_headers()
-            for _ in range(100):
-                if stop.wait(0.2):
-                    return
-                try:
-                    self.wfile.write(b"x")
+            try:
+                if len(requests) == 1:
+                    self.wfile.write(body[: len(body) // 2])
                     self.wfile.flush()
-                except OSError:
+                    stop.wait(10)
                     return
+                self.wfile.write(body)
+                self.wfile.flush()
+            except OSError:
+                return
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    Thread(target=server.serve_forever, daemon=True).start()
+    server = _serve(Handler)
     try:
-        store = s3_store(
-            "s3://bucket",
-            region="auto",
-            endpoint=f"http://127.0.0.1:{server.server_address[1]}",
-            virtual_hosted_style_request=False,
-            read_timeout="3 seconds",
-            timeout="1 second",
-            max_retries=0,
+        buffers: list[Buffer] = [b"", b""]
+        region_job._fetch_range(
+            1,
+            store=_resuming_store(server, timedelta(seconds=10)),
+            key="key",
+            size=len(data),
+            etag=ETAG,
+            buffers=buffers,
+            timing=region_job._FetchTiming(),
         )
+    finally:
+        stop.set()
+        server.shutdown()
+        server.server_close()
+    assert bytes(buffers[1]) == data[512:]
+    assert requests == [("bytes=512-1023", ETAG), ("bytes=768-1023", ETAG)]
+
+
+def test_resuming_store_ends_a_stalled_range_after_its_retry_budget() -> None:
+    requests: list[float] = []
+    stop = Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            requests.append(time.monotonic())
+            stop.wait(10)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    server = _serve(Handler)
+    try:
+        store = _resuming_store(server, timedelta(seconds=2))
         started = time.monotonic()
         with pytest.raises(GenericError):
-            obstore.get(store, "key").bytes()
+            obstore.get(store, "key", options={"range": (0, 10)}).bytes()
         elapsed = time.monotonic() - started
     finally:
         stop.set()
         server.shutdown()
         server.server_close()
-    assert elapsed < 5
-    assert len(requests) == 1
+    assert len(requests) > 1
+    assert 2 <= elapsed < 5
 
 
 @pytest.mark.parametrize(
@@ -765,7 +707,7 @@ def test_transient_sibling_cannot_mask_part_three_fatal(
         AssertionError if fatal is AssertionError else SourceAccessError
     ):
         job._file_refs_or_skip(coord, len(data))
-    assert sorted(calls) == [0, 0, *sorted(set(calls))]
+    assert sorted(calls) == sorted(set(calls))
     assert all(owner() is None for owner in owners)
 
 
@@ -858,7 +800,7 @@ def test_backfill_streams_at_existing_concurrency(
     assert len(job.file_refs(coord, len(data))) == 9
     get.assert_called_once_with(STORE, coord.key)
     assert cls.download_concurrency == 64
-    assert cls.update_download_concurrency == 5
+    assert cls.update_download_concurrency == 7
 
     assert factory.call_args.kwargs == {
         "region": "auto",
