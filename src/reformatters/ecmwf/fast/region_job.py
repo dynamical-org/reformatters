@@ -1,4 +1,5 @@
 import time
+from collections import Counter
 from collections.abc import Buffer, Callable, Generator, Iterator, Sequence
 from concurrent.futures import (
     FIRST_COMPLETED,
@@ -92,7 +93,12 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     retain_failed_files: ClassVar[bool] = True
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta("24h")
     update_download_concurrency: ClassVar[int] = 5
-    failed_file_retry_interval: ClassVar[Timedelta] = pd.Timedelta("2min")
+    # A file's nth failure waits the nth interval; the last one repeats.
+    failed_file_retry_intervals: ClassVar[tuple[Timedelta, ...]] = (
+        pd.Timedelta("30s"),
+        pd.Timedelta("1min"),
+        pd.Timedelta("2min"),
+    )
     failed_file_retry_margin: ClassVar[Timedelta] = pd.Timedelta("10min")
     _listed_etags: dict[str, tuple[int, str | None]] = PrivateAttr(default_factory=dict)
     _last_modified: dict[str, datetime] = PrivateAttr(default_factory=dict)
@@ -220,6 +226,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             Future[tuple[list[VirtualRef], int]], EcmwfFastSourceFileCoord
         ] = {}
         retry_at: dict[str, float] = {}
+        failures: Counter[str] = Counter()
         next_sweep = next_sweep_log = time.monotonic()
         first_sweep = True
         pool = ThreadPoolExecutor(self.update_download_concurrency)
@@ -254,12 +261,16 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                 }
                 pending = [coord for coord in pending if id(coord) not in removed]
                 # A file that built some refs is partial, so a retry would read the same.
-                retry_at |= {
-                    coord.key: time.monotonic()
-                    + self.failed_file_retry_interval.total_seconds()
-                    for coord, _, built_count in completed
-                    if built_count == 0
-                }
+                for coord, _, built_count in completed:
+                    if built_count == 0:
+                        failures[coord.key] += 1
+                        intervals = self.failed_file_retry_intervals
+                        interval = intervals[
+                            min(failures[coord.key], len(intervals)) - 1
+                        ]
+                        retry_at[coord.key] = (
+                            time.monotonic() + interval.total_seconds()
+                        )
                 if batch:
                     publish(batch)
                 if not pending or cutoff:
