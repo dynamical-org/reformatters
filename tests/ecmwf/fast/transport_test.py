@@ -882,7 +882,7 @@ def test_range_boundary_inside_grib_header(
     "cls",
     [EcmwfIfsEnsForecast025DegreeFastRegionJob, EcmwfAifsEnsForecastFastRegionJob],
 )
-def test_five_file_slots_drain_queued_work_at_cutoff_without_queued_payloads(
+def test_file_slots_drain_queued_work_at_cutoff_without_queued_payloads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cls: type[EcmwfFastRegionJob]
 ) -> None:
     job = make_job(tmp_path, cls).model_copy(
@@ -891,7 +891,8 @@ def test_five_file_slots_drain_queued_work_at_cutoff_without_queued_payloads(
             "poll_deadline": pd.Timestamp.now() - pd.Timedelta("1s"),
         }
     )
-    coords = list(job.source_file_coords())[:12]
+    slots = cls.update_download_concurrency
+    coords = list(job.source_file_coords())[: slots + 7]
     release = Event()
     full = Event()
     state_lock = Lock()
@@ -917,7 +918,7 @@ def test_five_file_slots_drain_queued_work_at_cutoff_without_queued_payloads(
             admitted.append(coord)
             active += 1
             peak = max(peak, active)
-            if active == 5:
+            if active == slots:
                 full.set()
         try:
             assert release.wait(5)
@@ -936,15 +937,15 @@ def test_five_file_slots_drain_queued_work_at_cutoff_without_queued_payloads(
         result = driver.submit(lambda: list(job.process_virtual_refs(coords)))
         try:
             assert full.wait(5)
-            assert len(admitted) == len(owners) == 5
-            assert sum(owner() is not None for owner in owners) == 5
+            assert len(admitted) == len(owners) == slots
+            assert sum(owner() is not None for owner in owners) == slots
         finally:
             release.set()
         batches = result.result(timeout=5)
     assert len(batches) == 1
     assert {id(coord) for coord, _ in batches[0]} == {id(coord) for coord in coords}
-    assert len(admitted) == 12
-    assert peak == 5
+    assert len(admitted) == len(coords)
+    assert peak == slots
     assert len(sweeps) == 1
     assert all(owner() is None for owner in owners)
 
