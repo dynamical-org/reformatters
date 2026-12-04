@@ -198,12 +198,11 @@ def test_all_update_files_use_conditional_ranges(
         "k8s_secret_name": region_job.SOURCE_SECRET,
         "endpoint": region_job.ENDPOINT,
         "connect_timeout": "3 seconds",
-        "read_timeout": "3 seconds",
+        "max_retries": 0,
     }
     assert [call.kwargs for call in factory.call_args_list] == [
-        {**source, "timeout": "15 seconds", "max_retries": 0},
-        {**source, "timeout": "15 seconds", "max_retries": 0},
-        {**source, "timeout": "60 seconds", "max_retries": 0},
+        {**source, "read_timeout": timeout, "timeout": timeout}
+        for timeout in ("15 seconds", "15 seconds", "60 seconds")
     ]
 
 
@@ -729,6 +728,48 @@ def test_store_without_retries_ends_a_trickling_read_at_its_timeout() -> None:
         server.shutdown()
         server.server_close()
     assert elapsed < 5
+    assert len(requests) == 1
+
+
+def test_store_without_retries_reads_through_a_pause_shorter_than_its_timeout() -> None:
+    requests: list[str | None] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            requests.append(self.headers.get("Range"))
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.send_header("ETag", ETAG)
+            self.send_header("Last-Modified", "Thu, 03 Dec 2026 00:00:00 GMT")
+            self.end_headers()
+            self.wfile.write(b"x" * 50)
+            self.wfile.flush()
+            time.sleep(1.5)
+            self.wfile.write(b"x" * 50)
+            self.wfile.flush()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        store = s3_store(
+            "s3://bucket",
+            region="auto",
+            endpoint=f"http://127.0.0.1:{server.server_address[1]}",
+            virtual_hosted_style_request=False,
+            read_timeout="3 seconds",
+            timeout="3 seconds",
+            max_retries=0,
+        )
+        data = obstore.get(store, "key").bytes()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert bytes(data) == b"x" * 100
     assert len(requests) == 1
 
 

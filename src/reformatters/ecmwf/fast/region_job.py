@@ -60,8 +60,8 @@ log = get_logger(__name__)
 
 TARGET_RANGE_CHUNK = 64 * 1024**2
 SLOW_RANGE_SECONDS = 8.0
-# Each read of a range is one request with no internal retries, so its timeout bounds
-# it end to end.
+# Each read of a range is one request with no internal retries and a read timeout equal
+# to its total timeout, so a pause in the response does not end it early.
 RANGE_READ_TIMEOUTS = ("15 seconds", "15 seconds", "60 seconds")
 RANGE_RETRY_PAUSE_SECONDS = 1.0
 
@@ -436,7 +436,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             [
                 source_store(
                     connect_timeout="3 seconds",
-                    read_timeout="3 seconds",
+                    read_timeout=timeout,
                     timeout=timeout,
                     max_retries=0,
                 )
