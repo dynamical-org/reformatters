@@ -1,6 +1,7 @@
 import builtins
 import json
 import re
+import time
 import weakref
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -22,7 +23,7 @@ from obstore.exceptions import (
 )
 from obstore.store import ObjectStore
 
-from reformatters.common.download import SourceAccessError
+from reformatters.common.download import SourceAccessError, s3_store
 from reformatters.common.virtual_region_job import VirtualRef
 from reformatters.ecmwf.aifs_ens.forecast_fast.region_job import (
     EcmwfAifsEnsForecastFastRegionJob,
@@ -146,7 +147,8 @@ def test_balanced_range_partition_and_request_cap(
 
     monkeypatch.setattr(region_job.obstore, "get", get)
     assert (
-        len(list(region_job._ranged_chunks(STORE, "key", size, ETAG))) == expected_count
+        len(list(region_job._ranged_chunks((STORE,), "key", size, ETAG)))
+        == expected_count
     )
     assert len(calls) == expected_count
     intervals = sorted(calls)
@@ -191,18 +193,22 @@ def test_all_update_files_use_conditional_ranges(
     )
     assert all(owner() is None for owner in owners)
 
-    assert factory.call_args.kwargs == {
+    source = {
         "region": "auto",
         "k8s_secret_name": region_job.SOURCE_SECRET,
         "endpoint": region_job.ENDPOINT,
         "connect_timeout": "3 seconds",
         "read_timeout": "3 seconds",
-        "timeout": "60 seconds",
     }
+    assert [call.kwargs for call in factory.call_args_list] == [
+        {**source, "timeout": "15 seconds", "max_retries": 0},
+        {**source, "timeout": "15 seconds", "max_retries": 0},
+        {**source, "timeout": "60 seconds", "max_retries": 0},
+    ]
 
 
 @pytest.mark.parametrize("damage", ["range", "size", "etag", "extra", "short"])
-def test_response_contract_and_retry(
+def test_response_contract_and_range_retry(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
     damage: str,
@@ -224,29 +230,22 @@ def test_response_contract_and_retry(
             result.length_change = -1 if damage == "short" else 1
         return result
 
-    def backoff(_: float) -> None:
-        assert len(calls) == 4
-        assert all(owner() is None for owner in owners)
-
     monkeypatch.setattr(region_job.obstore, "get", get)
-    monkeypatch.setattr("reformatters.common.retry.time.sleep", backoff)
     with pytest.raises(
         InterruptedGribStreamError if damage == "short" else SourceContractError
     ):
         job.file_refs(coord, len(data))
-    assert len(calls) == (8 if damage == "short" else 4)
+    assert len(calls) == (12 if damage == "short" else 4)
     assert all(owner() is None for owner in owners)
 
 
-def test_application_retry_events_measure_attempts_and_actual_backoff_without_error_text(
+def test_fetch_attempt_event_measures_the_attempt_without_error_text(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     job, coord, data = ranged_job
     clock = 0.0
-    attempts = []
-    sleeps = []
     error = GenericError(
         "https://user:password@example.invalid/?token=secret Authorization: hidden"
     )
@@ -258,76 +257,55 @@ def test_application_retry_events_measure_attempts_and_actual_backoff_without_er
         size: int,
         etag: str | None,
         *,
-        application_attempt: int,
         timing: region_job._FetchTiming,
     ) -> list[VirtualRef]:
         nonlocal clock
-        attempts.append(application_attempt)
         assert source is coord
         assert size == len(data)
         assert etag == ETAG
-        clock += application_attempt * 2
+        clock += 2
         timing.ranges.extend(
-            [
-                region_job._RangeTiming(
-                    i,
-                    i * 10,
-                    (i + 1) * 10,
-                    "start",
-                    0.2,
-                    application_attempt * (i + 1),
-                    application_attempt * (i + 1),
-                    10,
-                    "complete",
-                    None,
-                    None,
-                    None,
-                )
-                for i in range(2)
-            ]
+            region_job._RangeTiming(
+                index,
+                index * 10,
+                (index + 1) * 10,
+                "start",
+                0.2,
+                elapsed,
+                elapsed,
+                10,
+                "complete",
+                None,
+                None,
+                None,
+                range_attempt,
+            )
+            for index, range_attempt, elapsed in (
+                (0, 1, 15.0),
+                (0, 2, 1.0),
+                (1, 1, 3.0),
+            )
         )
         timing.drain_s = 1.5
-        if application_attempt == 1:
-            raise error
-        return []
+        raise error
 
-    def sleep(delay: float) -> None:
-        nonlocal clock
-        sleeps.append(delay)
-        clock += delay
-
-    backoff = MagicMock(return_value=0.125)
     monkeypatch.setattr(type(job), "_stream_file_refs", stream)
     monkeypatch.setattr(region_job, "monotonic", lambda: clock)
-    monkeypatch.setattr(region_job, "exponential_backoff_time", backoff)
-    monkeypatch.setattr(region_job.time, "sleep", sleep)
-    with caplog.at_level("INFO"):
-        assert job.file_refs(coord, len(data)) == []
-    assert attempts == [1, 2]
-    assert sleeps == [0.125]
-    backoff.assert_called_once_with(0)
+    with caplog.at_level("INFO"), pytest.raises(GenericError):
+        job.file_refs(coord, len(data))
     events = [
         json.loads(r.getMessage().split("Virtual pipeline ", 1)[1])
         for r in caplog.records
     ]
-    assert [e["event"] for e in events] == [
-        "fetch_attempt",
-        "range_fetch",
-        "range_fetch",
-        "fetch_attempt",
-    ]
-    assert [e["application_attempt"] for e in events] == [1, 1, 1, 2]
-    assert events[0]["elapsed_s"] == 2.0
-    assert events[0]["backoff_s"] == 0.125
-    assert events[0]["error_type"] == "GenericError"
-    assert events[0]["cause_type"] == "TimeoutError"
-    assert events[0]["retrying"] is True
-    assert events[0]["slowest_range_index"] == 1
-    assert events[0]["slowest_range_s"] == 2.0
-    assert events[0]["drain_s"] == 1.5
-    assert events[-1]["elapsed_s"] == 4.0
-    assert events[-1]["retrying"] is False
-    assert events[-1]["error_type"] is None
+    assert [e["event"] for e in events] == ["fetch_attempt"]
+    (event,) = events
+    assert event["elapsed_s"] == 2.0
+    assert event["range_count"] == 2
+    assert event["slowest_range_index"] == 0
+    assert event["slowest_range_s"] == 15.0
+    assert event["drain_s"] == 1.5
+    assert event["error_type"] == "GenericError"
+    assert event["cause_type"] == "TimeoutError"
     assert not any(
         word in caplog.text
         for word in (
@@ -352,7 +330,7 @@ def test_application_retry_events_measure_attempts_and_actual_backoff_without_er
         KeyboardInterrupt("hidden"),
     ],
 )
-def test_application_terminal_events_preserve_retry_policy_and_exception(
+def test_file_is_read_once_and_its_error_reraised(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -360,26 +338,18 @@ def test_application_terminal_events_preserve_retry_policy_and_exception(
 ) -> None:
     job, coord, data = ranged_job
     stream = MagicMock(side_effect=error)
-    sleep = MagicMock()
-    backoff = MagicMock(return_value=0.125)
     monkeypatch.setattr(type(job), "_stream_file_refs", stream)
-    monkeypatch.setattr(region_job.time, "sleep", sleep)
-    monkeypatch.setattr(region_job, "exponential_backoff_time", backoff)
     with caplog.at_level("INFO"), pytest.raises(type(error)) as caught:
         job.file_refs(coord, len(data))
     assert caught.value is error
-    attempts = 2 if isinstance(error, (GenericError, InterruptedGribStreamError)) else 1
-    assert stream.call_count == attempts
-    assert sleep.call_count == backoff.call_count == attempts - 1
+    stream.assert_called_once()
     failures = [
         json.loads(r.getMessage().split("Virtual pipeline ", 1)[1])
         for r in caplog.records
         if '"event": "fetch_attempt"' in r.getMessage()
     ]
-    assert len(failures) == attempts
-    assert failures[-1]["application_attempt"] == attempts
-    assert failures[-1]["retrying"] is False
-    assert failures[-1]["backoff_s"] is None
+    assert len(failures) == 1
+    assert failures[0]["error_type"] == type(error).__name__
     assert "hidden" not in caplog.text
 
 
@@ -427,11 +397,10 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
             assert (
                 b"".join(
                     region_job._ranged_chunks(
-                        STORE,
+                        (STORE,),
                         coord.key,
                         len(data),
                         ETAG,
-                        application_attempt=2,
                         timing=timing,
                     )
                 )
@@ -443,11 +412,10 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
             ):
                 list(
                     region_job._ranged_chunks(
-                        STORE,
+                        (STORE,),
                         coord.key,
                         len(data),
                         ETAG,
-                        application_attempt=2,
                         timing=timing,
                     )
                 )
@@ -478,7 +446,7 @@ def test_range_events_measure_headers_body_and_failure_without_secrets(
     assert timing.drain_s is not None
     if events:
         assert events[0]["event"] == "range_fetch"
-        assert events[0]["application_attempt"] == 2
+        assert events[0]["range_attempt"] == 1
         assert events[0]["phase"] == failure_phase
         assert events[0]["bytes_received"] == result.bytes_received
     assert all(owner() is None for owner in owners)
@@ -513,7 +481,7 @@ def test_slow_range_details_include_threshold_boundary_and_body_rate(
     monkeypatch.setattr(region_job.obstore, "get", get)
     with caplog.at_level("INFO"):
         assert (
-            b"".join(region_job._ranged_chunks(STORE, coord.key, len(data), ETAG))
+            b"".join(region_job._ranged_chunks((STORE,), coord.key, len(data), ETAG))
             == data
         )
     details = [
@@ -565,7 +533,9 @@ def test_slow_or_failed_range_detail_precedes_sibling_drain(
     monkeypatch.setattr(region_job, "log_virtual_event", event)
     with ThreadPoolExecutor(1) as driver:
         pending = driver.submit(
-            lambda: list(region_job._ranged_chunks(STORE, coord.key, len(data), ETAG))
+            lambda: list(
+                region_job._ranged_chunks((STORE,), coord.key, len(data), ETAG)
+            )
         )
         try:
             assert blocked.wait(5)
@@ -582,53 +552,184 @@ def test_slow_or_failed_range_detail_precedes_sibling_drain(
     assert len(details) == 1
 
 
-def test_retry_details_include_other_ranges_once_without_duplicate_failures_or_slow_ranges(
+def test_failed_range_is_read_again_on_each_store_in_turn(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    job, coord, data = ranged_job
-    clock = local()
-    attempts: dict[int, int] = {}
+    _, coord, data = ranged_job
+    stores = [cast(ObjectStore, object()) for _ in range(3)]
+    reads: list[tuple[int, ObjectStore]] = []
     owners: list[weakref.ReferenceType[Payload]] = []
-
-    class TimedResponse(Response):
-        elapsed: float = 1.0
-
-        def bytes(self) -> Payload:
-            clock.value += self.elapsed - 0.5
-            return super().bytes()
+    lock = Lock()
 
     def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
-        index = next(i for i in range(4) if options["range"][0] == len(data) * i // 4)
-        attempts[index] = attempts.get(index, 0) + 1
-        clock.value = getattr(clock, "value", 0.0) + 0.5
-        if index == 0 and attempts[index] == 1:
+        start = options["range"][0]
+        with lock:
+            reads.append((start, store))
+            tries = sum(read_start == start for read_start, _ in reads)
+        response = Response(data, options["range"], owners)
+        if start == 0 and tries == 1:
             raise GenericError("secret error text")
-        response = TimedResponse(data, options["range"], owners)
-        response.elapsed = 31.0 if index == 1 and attempts[index] == 1 else 1.0
+        if start == 0 and tries == 2:
+            response.length_change = -1
         return response
 
-    monkeypatch.setattr(region_job, "monotonic", lambda: getattr(clock, "value", 0.0))
     monkeypatch.setattr(region_job.obstore, "get", get)
+    timing = region_job._FetchTiming()
     with caplog.at_level("INFO"):
-        assert len(job.file_refs(coord, len(data))) == 9
+        assert (
+            b"".join(
+                region_job._ranged_chunks(
+                    stores, coord.key, len(data), ETAG, timing=timing
+                )
+            )
+            == data
+        )
+    assert [store for start, store in reads if start == 0] == stores
+    assert all(store is stores[0] for start, store in reads if start != 0)
+    assert len(reads) == 6
+    attempts = sorted(
+        (result.range_attempt, result.error_type)
+        for result in timing.ranges
+        if result.range_index == 0
+    )
+    assert attempts == [
+        (1, "GenericError"),
+        (2, "InterruptedGribStreamError"),
+        (3, None),
+    ]
     events = [
         json.loads(r.getMessage().split("Virtual pipeline ", 1)[1])
         for r in caplog.records
-        if r.getMessage().startswith("Virtual pipeline ")
     ]
-    summaries = [e for e in events if e["event"] == "fetch_attempt"]
-    assert len(summaries) == 2
-    assert summaries[0]["retrying"] is True
-    assert summaries[0]["slowest_range_index"] == 1
-    assert summaries[0]["slowest_range_s"] == 31.0
-    assert summaries[1]["retrying"] is False
-    details = [e for e in events if e["event"] == "range_fetch"]
-    assert sorted(e["range_index"] for e in details) == [0, 1, 2, 3]
-    assert all(e["application_attempt"] == 1 for e in details)
+    assert sorted((e["range_index"], e["range_attempt"]) for e in events) == [
+        (0, 1),
+        (0, 2),
+    ]
     assert "secret error text" not in caplog.text
     assert all(owner() is None for owner in owners)
+
+
+@pytest.mark.parametrize(
+    ("error", "reads"),
+    [
+        (GenericError("transient"), 3),
+        (InterruptedGribStreamError("transient"), 3),
+        (SourceContractError("contract"), 1),
+        (PreconditionError("changed"), 1),
+        (PermissionDeniedError("denied"), 1),
+    ],
+)
+def test_range_fails_after_its_last_store_or_at_once_on_a_lasting_error(
+    ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    reads: int,
+) -> None:
+    _, coord, data = ranged_job
+    stores = [cast(ObjectStore, object()) for _ in range(3)]
+    calls: list[ObjectStore] = []
+
+    def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
+        calls.append(store)
+        raise error
+
+    monkeypatch.setattr(region_job, "TARGET_RANGE_CHUNK", len(data))
+    monkeypatch.setattr(region_job.obstore, "get", get)
+    with pytest.raises(type(error)) as caught:
+        list(region_job._ranged_chunks(stores, coord.key, len(data), ETAG))
+    assert caught.value is error
+    assert calls == stores[:reads]
+
+
+def test_update_reads_a_failing_range_at_15_15_then_60_seconds_with_pauses(
+    ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job, coord, data = ranged_job
+    by_timeout = {
+        timeout: cast(ObjectStore, object()) for timeout in ("15 seconds", "60 seconds")
+    }
+    calls: list[ObjectStore] = []
+    sleeps: list[float] = []
+    owners: list[weakref.ReferenceType[Payload]] = []
+
+    def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
+        if options["range"][0] != 0:
+            return Response(data, options["range"], owners)
+        calls.append(store)
+        if len(calls) < 3:
+            raise GenericError("timed out")
+        return Response(data, options["range"], owners)
+
+    def factory(
+        *args: object, timeout: str, max_retries: int, **kwargs: object
+    ) -> ObjectStore:
+        assert max_retries == 0
+        return by_timeout[timeout]
+
+    monkeypatch.setattr(region_job, "s3_store_from_secret", factory)
+    monkeypatch.setattr(region_job.obstore, "get", get)
+    monkeypatch.setattr(region_job.time, "sleep", sleeps.append)
+    assert job.file_refs(coord, len(data))
+    assert calls == [
+        by_timeout["15 seconds"],
+        by_timeout["15 seconds"],
+        by_timeout["60 seconds"],
+    ]
+    assert sleeps == [region_job.RANGE_RETRY_PAUSE_SECONDS] * 2
+    assert all(owner() is None for owner in owners)
+
+
+def test_store_without_retries_ends_a_trickling_read_at_its_timeout() -> None:
+    requests: list[str | None] = []
+    stop = Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            requests.append(self.headers.get("Range"))
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.send_header("ETag", ETAG)
+            self.send_header("Last-Modified", "Thu, 03 Dec 2026 00:00:00 GMT")
+            self.end_headers()
+            for _ in range(100):
+                if stop.wait(0.2):
+                    return
+                try:
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                except OSError:
+                    return
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        store = s3_store(
+            "s3://bucket",
+            region="auto",
+            endpoint=f"http://127.0.0.1:{server.server_address[1]}",
+            virtual_hosted_style_request=False,
+            read_timeout="3 seconds",
+            timeout="1 second",
+            max_retries=0,
+        )
+        started = time.monotonic()
+        with pytest.raises(GenericError):
+            obstore.get(store, "key").bytes()
+        elapsed = time.monotonic() - started
+    finally:
+        stop.set()
+        server.shutdown()
+        server.server_close()
+    assert elapsed < 5
+    assert len(requests) == 1
 
 
 @pytest.mark.parametrize(
@@ -650,8 +751,9 @@ def test_transient_sibling_cannot_mask_part_three_fatal(
 
     def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
         start = options["range"][0]
+        if start not in calls:
+            gate.wait()
         calls.append(start)
-        gate.wait()
         if start == 0:
             raise GenericError("transient")
         if start == len(data) * 2 // count:
@@ -663,7 +765,7 @@ def test_transient_sibling_cannot_mask_part_three_fatal(
         AssertionError if fatal is AssertionError else SourceAccessError
     ):
         job._file_refs_or_skip(coord, len(data))
-    assert len(calls) == count
+    assert sorted(calls) == [0, 0, *sorted(set(calls))]
     assert all(owner() is None for owner in owners)
 
 
