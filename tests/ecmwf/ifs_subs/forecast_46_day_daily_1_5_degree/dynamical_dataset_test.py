@@ -71,7 +71,7 @@ def test_validators_check_masked_variables_are_not_all_nan(
     assert validators[2].spatial_sampling == "quarter"
 
 
-def test_daily_cron_is_suspended_until_the_store_is_ready(
+def test_daily_cron_is_enabled(
     dataset: EcmwfIfsSubsForecast46Day15DegreeDataset,
 ) -> None:
     (update_cron_job,) = dataset.operational_kubernetes_resources("test-image-tag")
@@ -79,7 +79,7 @@ def test_daily_cron_is_suspended_until_the_store_is_ready(
     manifest = update_cron_job.as_kubernetes_object()
     name = manifest["metadata"]["name"]
     assert name == "ecmwf-ifs-subs-46-day-daily-update"
-    assert manifest["spec"]["suspend"] is True
+    assert manifest["spec"]["suspend"] is False
     command = manifest["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][
         0
     ]["command"]
