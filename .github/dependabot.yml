@@ -13,9 +13,6 @@ updates:
     # A day beyond pyproject's [tool.uv] exclude-newer, so uv can lock the versions dependabot picks.
     cooldown:
       default-days: 6
-    ignore:
-      - dependency-name: "sentry-sdk"
-        update-types: ["version-update:semver-major"]
     groups:
       all:
         patterns: ["*"]

@@ -162,13 +162,14 @@ def telemetry(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Mock, Mock]]:
 
     class RecordingTransport(Transport):
         def capture_envelope(self, envelope: Envelope) -> None:
-            events(envelope)
+            if envelope.get_event() is not None:
+                events(envelope)
 
     sdk_client = sentry_sdk.Client(
         dsn="https://key@example.invalid/1",
         transport=RecordingTransport(),
         default_integrations=False,
-        integrations=[LoggingIntegration()],
+        integrations=[LoggingIntegration(event_level=logging.ERROR)],
     )
     try:
         with sentry_sdk.new_scope() as scope:

@@ -1,7 +1,7 @@
 import math
 import os
 import signal
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
@@ -9,9 +9,9 @@ from typing import Any, Literal, NoReturn, cast
 
 import sentry_sdk
 import sentry_sdk.crons
-from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
-from sentry_sdk.types import Event, Hint
-from sentry_sdk.utils import AnnotatedValue, json_dumps
+from sentry_sdk.data_collection import _SENSITIVE_DENYLIST
+from sentry_sdk.types import Event, Hint, Log
+from sentry_sdk.utils import SENSITIVE_DATA_SUBSTITUTE, json_dumps
 
 from reformatters.common.config import Config
 from reformatters.common.iterating import digest
@@ -24,45 +24,85 @@ log = get_logger(__name__)
 SENTRY_EVENT_BUDGET_BYTES = 900 * 1024
 
 
-class CredentialScrubber(EventScrubber):
-    def __init__(self) -> None:
-        super().__init__(
-            denylist=[
-                *DEFAULT_DENYLIST,
-                "access_key",
-                "access_key_id",
-                "secret_access_key",
-                "session_token",
-                "aws_access_key_id",
-                "aws_secret_access_key",
-                "aws_session_token",
-                "private-token",
-            ],
-            recursive=True,
-        )
+# Matched as case-insensitive substrings of a key, as sentry-sdk matches its own list.
+SENSITIVE_KEY_TERMS = (
+    *_SENSITIVE_DENYLIST,
+    "cookie",
+    "ip_address",
+    "remote_addr",
+    "symfony",
+    "x_forwarded_for",
+    "x_real_ip",
+)
 
-    def scrub_dict(self, d: object) -> None:
-        if isinstance(d, dict):
-            for key in d:
-                if (
-                    isinstance(key, str)
-                    and key.lower().startswith("rclone_")
-                    and any(
-                        part in key.lower()
-                        for part in (
-                            "_secret",
-                            "_access_key",
-                            "_session_token",
-                            "_password",
-                            "_api_key",
-                            "_token",
-                        )
-                    )
-                ):
-                    d[key] = (
-                        AnnotatedValue.substituted_because_contains_sensitive_data()
-                    )
-        super().scrub_dict(d)
+
+def before_send(event: Event, hint: Hint) -> Event:
+    scrub_sensitive_values(event)
+    return trim_oversized_event(event, hint)
+
+
+def scrub_sensitive_values(event: Event) -> None:
+    """Filter the value of every key containing a SENSITIVE_KEY_TERMS term, in every
+    dict and list of stack frame locals and the request, user, extra, breadcrumbs and
+    spans, and drop the `_meta` annotations under each filtered value."""
+    event_dict = cast("dict[str, Any]", event)
+    meta = event_dict.get("_meta") or {}
+    for frame, frame_meta in _frames_with_locals(event_dict):
+        frame["vars"] = _scrubbed(frame["vars"], frame_meta.get("vars"))
+    for key in ("request", "user", "extra", "breadcrumbs", "spans"):
+        if key in event_dict:
+            event_dict[key] = _scrubbed(event_dict[key], meta.get(key))
+
+
+def scrub_log_attributes(log: Log) -> Log:
+    log["attributes"] = _scrubbed(log["attributes"], None)
+    return log
+
+
+def filtered_container_repr(value: object) -> str | None:
+    """For sentry_sdk's `custom_repr`: filter a whole container the serializer
+    flattens to a string (e.g. past its depth limit) if any key in it is sensitive."""
+    if isinstance(value, Mapping | list | tuple) and _has_sensitive_key(value, set()):
+        return SENSITIVE_DATA_SUBSTITUTE
+    return None
+
+
+def _scrubbed(value: object, meta: dict[str, Any] | None) -> Any:  # noqa: ANN401
+    if isinstance(value, Mapping):
+        scrubbed = {}
+        for key, item in value.items():
+            if isinstance(key, str) and _is_sensitive_key(key):
+                scrubbed[key] = SENSITIVE_DATA_SUBSTITUTE
+                if meta is not None:
+                    meta.pop(key, None)
+            else:
+                scrubbed[key] = _scrubbed(item, meta and meta.get(str(key)))
+        return scrubbed
+    if isinstance(value, list | tuple):
+        return [
+            _scrubbed(item, meta and meta.get(str(i))) for i, item in enumerate(value)
+        ]
+    return value
+
+
+def _has_sensitive_key(value: object, seen: set[int]) -> bool:
+    if id(value) in seen:
+        return False
+    seen.add(id(value))
+    if isinstance(value, Mapping):
+        return any(
+            (isinstance(key, str) and _is_sensitive_key(key))
+            or _has_sensitive_key(item, seen)
+            for key, item in value.items()
+        )
+    if isinstance(value, list | tuple):
+        return any(_has_sensitive_key(item, seen) for item in value)
+    return False
+
+
+def _is_sensitive_key(key: str) -> bool:
+    normalized = key.lower().replace("-", "_")
+    return any(term in normalized for term in SENSITIVE_KEY_TERMS)
 
 
 def trim_oversized_event(event: Event, _hint: Hint) -> Event:

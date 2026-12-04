@@ -13,6 +13,8 @@ import pytest
 import sentry_sdk
 import sentry_sdk.crons
 import typer
+from sentry_sdk.envelope import Envelope
+from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event
 from sentry_sdk.utils import event_from_exception, json_dumps
 from typer.testing import CliRunner
@@ -43,7 +45,7 @@ _CRON_JOB = CronJob(
 )
 
 
-def _configured_sentry_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+def _sentry_init_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     init = Mock()
     monkeypatch.setattr(type(Config), "is_sentry_enabled", True)
     monkeypatch.setattr(sentry_sdk, "init", init)
@@ -52,7 +54,11 @@ def _configured_sentry_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         str(Path(__file__).parents[2] / "src/reformatters/__main__.py"),
         run_name="sentry_configuration_test",
     )
-    return dict(init.call_args.kwargs) | {
+    return dict(init.call_args.kwargs)
+
+
+def _configured_sentry_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    return _sentry_init_options(monkeypatch) | {
         "dsn": None,
         "default_integrations": False,
         "integrations": [],
@@ -68,9 +74,7 @@ def _prepared_error_event(
             scope.set_client(client)
             with pytest.raises(AssertionError) as raised:
                 raise_error()
-            event, hint = event_from_exception(
-                raised.value, client_options=client.options
-            )
+            event, hint = event_from_exception(raised.value)
             prepared = client._prepare_event(event, hint, scope)
     finally:
         client.close()
@@ -97,8 +101,13 @@ def _hold_locals(depth: int, size: int) -> None:
         _hold_locals(depth - 1, size)
 
 
+_CREDENTIAL = uuid4().hex
+
+
 def _small_outer(depth: int, size: int, marker: str = "outer") -> None:
+    storage = {"options": {"secret_access_key": _CREDENTIAL, "region": "example"}}
     assert marker
+    assert storage
     _hold_locals(depth, size)
 
 
@@ -115,7 +124,7 @@ def _frame(event: Event, function: str) -> dict[str, Any]:
     return next(f for f in _frames(event) if f["function"] == function)
 
 
-def test_oversized_error_event_drops_largest_frame_locals_to_fit(
+def test_oversized_error_event_is_scrubbed_then_trimmed_to_fit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     options = _configured_sentry_options(monkeypatch)
@@ -140,12 +149,91 @@ def test_oversized_error_event_drops_largest_frame_locals_to_fit(
         f["function"] for f in _frames(untrimmed)
     ]
     assert event["exception"]["values"][0]["value"] == "synthetic failure, kept"
-    for function in ("_fail", "_small_outer"):
-        assert _frame(event, function)["vars"] == _frame(untrimmed, function)["vars"]
+    assert _frame(event, "_fail")["vars"] == _frame(untrimmed, "_fail")["vars"]
+    outer = _frame(event, "_small_outer")["vars"]
+    assert outer["marker"] == "'outer'"
+    assert outer["storage"]["options"] == {
+        "secret_access_key": "[Filtered]",
+        "region": "'example'",
+    }
+    assert _CREDENTIAL in json_dumps(untrimmed).decode()
+    assert _CREDENTIAL not in json_dumps(event).decode()
     trimmed = [i for i in holding if "vars" not in _frames(event)[int(i)]]
     assert trimmed
     assert len(trimmed) < len(holding)
     assert all("vars" not in _frames_meta(event).get(i, {}) for i in trimmed)
+
+
+def _hold_bulky_secret(marker: str = "kept") -> None:
+    bulk = {
+        "token": [[f"{i}-{j}-" + "x" * 15_000 for j in range(10)] for i in range(10)]
+    }
+    assert marker
+    assert bulk
+    _fail()
+
+
+def test_error_event_is_scrubbed_before_it_is_measured_for_trimming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    options = _configured_sentry_options(monkeypatch)
+    unscrubbed = _prepared_error_event(
+        options | {"before_send": None}, _hold_bulky_secret
+    )
+    assert len(json_dumps(unscrubbed)) > SENTRY_EVENT_BUDGET_BYTES
+
+    event = _prepared_error_event(options, _hold_bulky_secret)
+
+    assert len(json_dumps(event)) <= SENTRY_EVENT_BUDGET_BYTES
+    assert _frame(event, "_hold_bulky_secret")["vars"] == {
+        "marker": "'kept'",
+        "bulk": {"token": "[Filtered]"},
+    }
+    assert _frame(event, "_fail")["vars"] == _frame(unscrubbed, "_fail")["vars"]
+
+
+def test_containers_flattened_past_the_depth_limit_are_filtered_if_sensitive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = uuid4().hex
+
+    def nest(leaf: dict[str, str]) -> dict[str, Any]:
+        return {"a": {"b": {"c": {"d": {"e": leaf}}}}}
+
+    def raise_error() -> None:
+        sensitive = nest({"api_key": secret})
+        harmless = nest({"region": "example"})
+        scope = sentry_sdk.get_current_scope()
+        scope.set_extra("sensitive", sensitive)
+        scope.set_extra("harmless", harmless)
+        _fail()
+
+    event = _prepared_error_event(_configured_sentry_options(monkeypatch), raise_error)
+
+    serialized = json_dumps(event).decode()
+    assert secret not in serialized
+    assert "[Filtered]" in json.dumps(event["extra"]["sensitive"])
+    assert "example" in json.dumps(event["extra"]["harmless"])
+    frame_vars = _frame(event, "raise_error")["vars"]
+    assert "[Filtered]" in json.dumps(frame_vars["sensitive"])
+    assert "example" in json.dumps(frame_vars["harmless"])
+
+
+def test_filtering_a_value_drops_its_truncation_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_error() -> None:
+        scope = sentry_sdk.get_current_scope()
+        scope.set_extra("session", {"region": "x" * 20_000})
+        scope.set_extra("notes", "y" * 20_000)
+        _fail()
+
+    event = _prepared_error_event(_configured_sentry_options(monkeypatch), raise_error)
+
+    assert event["extra"]["session"] == "[Filtered]"
+    extra_meta = cast("dict[str, Any]", event)["_meta"]["extra"]
+    assert "session" not in extra_meta
+    assert "notes" in extra_meta
 
 
 def test_error_event_within_budget_keeps_every_frames_locals(
@@ -227,6 +315,10 @@ def test_trim_returns_oversized_event_without_stacktraces() -> None:
         "rclone_example_secret_key",
         "Rclone_Example_Access_Key_Id",
         "RCLONE_SAMPLE_TOKEN",
+        "cookie",
+        "X-Forwarded-For",
+        "csrftoken",
+        "PHPSESSID",
     ],
 )
 def test_sentry_exception_events_scrub_nested_fields(
@@ -236,13 +328,14 @@ def test_sentry_exception_events_scrub_nested_fields(
     client = sentry_sdk.Client(**_configured_sentry_options(monkeypatch))
     env = {"settings": [{field_name: uuid4().hex, "region": "example"}]}
     ordinary = 17
+    dataset_id = "example-dataset"
     try:
         with sentry_sdk.new_scope() as scope:
             scope.set_client(client)
             try:
                 raise OSError("synthetic failure")
             except OSError as error:
-                event, hint = event_from_exception(error, client_options=client.options)
+                event, hint = event_from_exception(error)
             event = client._prepare_event(event, hint, scope)
     finally:
         client.close()
@@ -256,11 +349,101 @@ def test_sentry_exception_events_scrub_nested_fields(
         if frame["function"] == "test_sentry_exception_events_scrub_nested_fields"
     )
     assert frame["vars"]["ordinary"] == repr(ordinary)
+    assert frame["vars"]["dataset_id"] == repr(dataset_id)
     settings = frame["vars"]["env"]["settings"][0]
     assert settings[field_name] == "[Filtered]"
     assert settings["region"] == "'example'"
     assert env["settings"][0][field_name] not in json.dumps(event, default=str)
     assert event["exception"]["values"][0]["value"] == "synthetic failure"
+
+
+def test_scrub_covers_request_user_extra_breadcrumbs_and_spans() -> None:
+    secret = uuid4().hex
+    event = {
+        "request": {"headers": {"Authorization": secret, "Accept": "*/*"}},
+        "user": {"id": "1", "ip_address": secret},
+        "extra": {"job": {"aws_session_token": secret, "region": "example"}},
+        "breadcrumbs": {
+            "values": [{"data": {"url": "https://example.com", "api_key": secret}}]
+        },
+        "spans": [{"data": {"db.password": secret, "op": "query"}}],
+        "message": "kept",
+    }
+
+    monitoring.scrub_sensitive_values(cast("Event", event))
+
+    assert secret not in json.dumps(event)
+    assert event["request"]["headers"]["Accept"] == "*/*"
+    assert event["user"]["id"] == "1"
+    assert event["extra"]["job"]["region"] == "example"
+    assert event["breadcrumbs"]["values"][0]["data"]["url"] == "https://example.com"
+    assert event["spans"][0]["data"]["op"] == "query"
+    assert event["message"] == "kept"
+
+
+class _RecordingTransport(Transport):
+    def __init__(self) -> None:
+        super().__init__()
+        self.envelopes: list[Envelope] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        self.envelopes.append(envelope)
+
+    def payloads(self, item_type: str) -> list[dict[str, Any]]:
+        return [
+            payload
+            for envelope in self.envelopes
+            for item in envelope.items
+            if item.type == item_type
+            if (payload := item.payload.json) is not None
+        ]
+
+
+def test_logging_sends_scrubbed_info_logs_and_error_events(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("JOB_NAME", "example-job")
+    transport = _RecordingTransport()
+    client_options: dict[str, Any] = _sentry_init_options(monkeypatch) | {
+        "dsn": "https://public@sentry.invalid/1",
+        "transport": transport,
+        "default_integrations": False,
+    }
+    client = sentry_sdk.Client(**client_options)
+    logger_name = "reformatters.monitoring_test.sentry_logging"
+    caplog.set_level(logging.INFO, logger=logger_name)
+    canary = uuid4().hex
+    try:
+        with sentry_sdk.isolation_scope(), sentry_sdk.new_scope() as scope:
+            scope.set_client(client)
+            logger = logging.getLogger(logger_name)
+            logger.info("routine progress")
+            logger.error(
+                "needs attention",
+                extra={"workflow": {"session": canary, "region": "example"}},
+            )
+            client.flush()
+    finally:
+        client.close()
+
+    assert all(
+        canary not in envelope.serialize().decode() for envelope in transport.envelopes
+    )
+    logs = [log for payload in transport.payloads("log") for log in payload["items"]]
+    assert [(log["level"], log["body"]) for log in logs] == [
+        ("info", "routine progress"),
+        ("error", "needs attention"),
+    ]
+    for log in logs:
+        assert log["attributes"]["job_name"]["value"] == "example-job"
+        assert log["attributes"]["logger.name"]["value"] == logger_name
+    workflow = logs[1]["attributes"]["workflow"]["value"]
+    assert "'session': '[Filtered]'" in workflow
+    assert "'region': 'example'" in workflow
+    [event] = transport.payloads("event")
+    assert event["logentry"]["message"] == "needs attention"
+    assert event["extra"]["workflow"] == {"session": "[Filtered]", "region": "example"}
 
 
 def test_log_cgroup_peak_memory(
