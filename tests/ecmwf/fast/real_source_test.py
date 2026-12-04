@@ -5,9 +5,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+import typer
 import xarray as xr
 
-from reformatters.common import download, kubernetes, storage
+from reformatters.common import download, kubernetes, storage, validation
 from reformatters.common.storage import DatasetFormat, StorageConfig
 from reformatters.ecmwf.aifs_ens.forecast_fast import EcmwfAifsEnsForecastFastDataset
 from reformatters.ecmwf.fast import source
@@ -80,7 +81,7 @@ def authorized_source(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("model", ["ifs", "aifs"])
-def test_real_backfill_update_and_snapshot_isolation(
+def test_real_update_reports_old_source_gaps_and_preserves_snapshots(
     model: FastModel,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -149,7 +150,19 @@ def test_real_backfill_update_and_snapshot_isolation(
     monkeypatch.setattr(
         pd.Timestamp, "now", classmethod(lambda cls, *args, **kwargs: fire)
     )
-    dataset.update("test-fast-update")
+    with pytest.raises(typer.Exit) as exit_info:
+        dataset.update("test-fast-update")
+    assert exit_info.value.exit_code == kubernetes.VALIDATION_FAILURE_EXIT_CODE
+    failure = exit_info.value.__cause__
+    assert isinstance(failure, validation.OperationalValidationError)
+    _, _, cell_report = str(failure).partition("- CheckVirtualCellCompleteness:")
+    assert {
+        row.removeprefix("- ").partition(":")[0]
+        for row in cell_report.splitlines()
+        if row.startswith("- ")
+    } == {"pressure_surface", "dew_point_temperature_2m"}
+    assert "init_time=2026-11-04T00:00" in cell_report
+
     after_session = repo.readonly_session("main")
     assert after_session.snapshot_id != backfill_snapshot
     after = xr.open_zarr(

@@ -46,8 +46,8 @@ class EcmwfFastDataset(DynamicalDataset[EcmwfDataVar, EcmwfFastSourceFileCoord])
                 name=f"{self.dataset_id}-update",
                 schedule=f"{minute} 5,11,17,23 * * *",
                 concurrency_policy="Allow",
-                pod_active_deadline=timedelta(hours=6, minutes=3, seconds=30),
-                active_deadline=timedelta(hours=6, minutes=3, seconds=30),
+                pod_active_deadline=timedelta(hours=6, minutes=4, seconds=37),
+                active_deadline=timedelta(hours=6, minutes=4, seconds=37),
                 image=image_tag,
                 dataset_id=self.dataset_id,
                 cpu="1.7",
@@ -74,4 +74,5 @@ class EcmwfFastDataset(DynamicalDataset[EcmwfDataVar, EcmwfFastSourceFileCoord])
                 sampled_leads=3,
                 max_workers=3,
             ),
+            validation.CheckVirtualCellCompleteness(),
         )

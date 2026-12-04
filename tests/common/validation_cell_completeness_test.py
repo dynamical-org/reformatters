@@ -135,7 +135,9 @@ ALL_CELLS: tuple[Cell, ...] = tuple(
 )
 
 
-def _store_with(tmp_path: Path, cells: Iterable[Cell]) -> icechunk.IcechunkStore:
+def _store_with(
+    tmp_path: Path, cells: Iterable[Cell], *, trimmed: bool = False
+) -> icechunk.IcechunkStore:
     """A store whose manifest holds a reference for exactly `cells`."""
     prefix = f"file://{tmp_path}/"
     config = icechunk.RepositoryConfig.default()
@@ -146,7 +148,10 @@ def _store_with(tmp_path: Path, cells: Iterable[Cell]) -> icechunk.IcechunkStore
     )
     repo = icechunk.Repository.create(icechunk.in_memory_storage(), config=config)
     session = repo.writable_session("main")
-    _template().to_zarr(session.store, mode="w-", compute=False, consolidated=False)
+    template = _template()
+    if trimmed:
+        template = template.isel(init_time=slice(1, None))
+    template.to_zarr(session.store, mode="w-", compute=False, consolidated=False)
     for var, init_i, lead_i, member_i in cells:
         session.store.set_virtual_ref(
             f"{var}/c/{init_i}/{lead_i}/{member_i}/0/0",
@@ -161,6 +166,8 @@ def _store_with(tmp_path: Path, cells: Iterable[Cell]) -> icechunk.IcechunkStore
 def _check(
     store: icechunk.IcechunkStore,
     allowed_missing: Sequence[validation.AllowedMissingCells] = (),
+    *,
+    rolling_positions: int | None = None,
 ) -> validation.ValidationResult:
     job = CellTestRegionJob(
         tmp_store=Path("unused-tmp.zarr"),
@@ -169,6 +176,7 @@ def _check(
         append_dim="init_time",
         region=slice(0, len(INIT_TIMES)),
         reformat_job_name="test",
+        rolling_positions=rolling_positions,
     )
     context = validation.ValidationContext(
         store=store,
@@ -192,6 +200,48 @@ def test_complete_store_passes(tmp_path: Path) -> None:
 
 def _missing_rows(result: validation.ValidationResult) -> list[str]:
     return [line for line in result.message.splitlines() if line.startswith("- ")]
+
+
+def test_rolling_store_checks_cells_at_the_retained_init_label(tmp_path: Path) -> None:
+    retained_cells = [cell for cell in ALL_CELLS if cell[1] == 0]
+    complete = _check(
+        _store_with(tmp_path, retained_cells, trimmed=True), rolling_positions=1
+    )
+    assert complete.passed, complete.message
+    assert complete.checked_count == len(retained_cells)
+
+    missing_cell = ("temperature_2m", 0, 1, 1)
+    incomplete = _check(
+        _store_with(
+            tmp_path,
+            (cell for cell in retained_cells if cell != missing_cell),
+            trimmed=True,
+        ),
+        rolling_positions=1,
+    )
+    assert not incomplete.passed
+    (row,) = _missing_rows(incomplete)
+    assert "temperature_2m" in row
+    assert "init_time=2024-01-01T06:00" in row
+    assert "ensemble_member=[1]" in row
+
+
+@pytest.mark.parametrize("rolling_positions", [2, None], ids=["rolling", "non-rolling"])
+def test_gap_remedy_only_offers_overwrite_backfill_for_non_rolling_stores(
+    tmp_path: Path, rolling_positions: int | None
+) -> None:
+    result = _check(
+        _store_with(tmp_path, _without(("temperature_2m", 1, 1, 1))),
+        rolling_positions=rolling_positions,
+    )
+    assert not result.passed
+    remedy = result.message.splitlines()[-1]
+    assert "AllowedMissingCells" in remedy
+    if rolling_positions is not None:
+        assert "overwrite backfill" not in remedy
+        assert str(rolling_positions) in remedy
+    else:
+        assert "overwrite backfill" in remedy
 
 
 def test_missing_cell_in_ingested_file_fails_and_is_named(tmp_path: Path) -> None:
