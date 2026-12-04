@@ -2,6 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 import xarray as xr
 
 from reformatters.common.iterating import item
@@ -13,6 +14,8 @@ from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.config_models 
 )
 from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job import (
     EcmwfIfsSubs46DayRegionJob,
+    EcmwfIfsSubs46DaySourceFileCoord,
+    selections_by_variable,
 )
 
 CONFIG = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
@@ -73,3 +76,35 @@ def test_variables_resolve_to_the_two_native_archive_blob_groups() -> None:
         frozenset({"precipitation_surface", "wind_u_10m", "wind_v_10m"}),
         frozenset({"maximum_temperature_2m", "minimum_temperature_2m"}),
     }
+
+
+def test_reads_a_message_whose_packed_bytes_resemble_a_bsb_header(
+    tmp_path: Path,
+) -> None:
+    """GDAL's BSB driver claims any file with b"BSB/" in its first kilobyte."""
+    path = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "s2s_perturbed_10_m_u_component_of_wind_2024-05-11T00Z_member_70_780h.grib2"
+    )
+    assert b"BSB/" in path.read_bytes()[:1024]
+    wind_u = data_var("wind_u_10m")
+    lead_time = pd.Timedelta(hours=780)
+    coord = EcmwfIfsSubs46DaySourceFileCoord(
+        init_time=pd.Timestamp("2024-05-11T00:00"),
+        lead_time=lead_time,
+        ensemble_member=70,
+        levels=(),
+        ecds_variable=wind_u.internal_attrs.ecds_variable,
+        selection=selections_by_variable()[
+            (wind_u.internal_attrs.ecds_variable, "perturbed_forecast")
+        ],
+        downloaded_path=path,
+    )
+
+    values = region_job(wind_u, tmp_path).read_data(coord, wind_u)
+
+    assert values.shape == (121, 240)
+    assert not np.isnan(values).any()
+    assert np.nanmin(values) == pytest.approx(-20.5221, abs=1e-3)
+    assert np.nanmax(values) == pytest.approx(22.7240, abs=1e-3)
