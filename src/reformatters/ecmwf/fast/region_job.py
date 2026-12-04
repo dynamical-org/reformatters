@@ -264,12 +264,11 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                 for coord, _, built_count in completed:
                     if built_count == 0:
                         failures[coord.key] += 1
-                        intervals = self.failed_file_retry_intervals
-                        interval = intervals[
-                            min(failures[coord.key], len(intervals)) - 1
-                        ]
                         retry_at[coord.key] = (
-                            time.monotonic() + interval.total_seconds()
+                            time.monotonic()
+                            + self._failed_file_retry_interval(
+                                failures[coord.key]
+                            ).total_seconds()
                         )
                 if batch:
                     publish(batch)
@@ -342,6 +341,10 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             publish(error)
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
+
+    def _failed_file_retry_interval(self, failure_count: int) -> Timedelta:
+        intervals = self.failed_file_retry_intervals
+        return intervals[min(failure_count, len(intervals)) - 1]
 
     def _ready_file_refs(
         self, coord: EcmwfFastSourceFileCoord, file_size: int
