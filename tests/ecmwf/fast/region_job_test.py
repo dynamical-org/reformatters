@@ -638,15 +638,15 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     before = repo.readonly_session("main").snapshot_id
     assert job.process_virtual(repo, [], "main", [coord]) is False
     assert ticks == 3
-    expected_attempts = 1 if failure == "contract" else 2
+    reads_per_offer = 1 if failure == "contract" else 3
     offers = ticks if retried else 1
-    assert source_getter.call_count == offers * expected_attempts
+    assert source_getter.call_count == offers * reads_per_offer
     assert repo.readonly_session("main").snapshot_id == before
 
     fresh = type(job).model_validate(job.model_dump())
     assert fresh.discover_available([coord]) == [(coord, 100)]
     assert fresh._file_refs_or_skip(coord, 100) == []
-    assert source_getter.call_count == (offers + 1) * expected_attempts
+    assert source_getter.call_count == (offers + 1) * reads_per_offer
 
 
 def test_failed_file_is_offered_again_and_ingested_in_the_same_run(

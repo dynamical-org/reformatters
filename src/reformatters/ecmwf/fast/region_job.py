@@ -59,6 +59,8 @@ log = get_logger(__name__)
 
 TARGET_RANGE_CHUNK = 64 * 1024**2
 SLOW_RANGE_SECONDS = 8.0
+# A range's first reads make no internal retries, so this bounds each one end to end.
+SINGLE_REQUEST_RANGE_TIMEOUT = "15 seconds"
 
 
 class _RangeTiming(NamedTuple):
@@ -74,6 +76,7 @@ class _RangeTiming(NamedTuple):
     error_type: str | None
     cause_type: str | None
     body_bytes_per_s: float | None
+    range_attempt: int
 
 
 @dataclass
@@ -346,7 +349,9 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
         assert listed is None or listed[0] == file_size, (
             "File size differs from its discovery observation"
         )
-        for attempt in (1, 2):
+        # An update reads each range again itself; a backfill reads the file again.
+        attempts = 2 if self.processing_mode == "backfill" else 1
+        for attempt in range(1, attempts + 1):
             started = monotonic()
             timing = _FetchTiming()
             retrying = False
@@ -357,7 +362,6 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     coord,
                     file_size,
                     listed[1] if listed else None,
-                    application_attempt=attempt,
                     timing=timing,
                 )
             except BaseException as error:
@@ -367,7 +371,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     if error.__cause__ is not None
                     else None
                 )
-                retrying = attempt == 1 and isinstance(
+                retrying = attempt < attempts and isinstance(
                     error, (InterruptedGribStreamError, GenericError)
                 )
                 backoff = exponential_backoff_time(0) if retrying else None
@@ -382,7 +386,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     key=coord.key,
                     application_attempt=attempt,
                     elapsed_s=monotonic() - started,
-                    range_count=len(timing.ranges),
+                    range_count=len({r.range_index for r in timing.ranges}),
                     slowest_range_index=slowest.range_index if slowest else None,
                     slowest_range_s=slowest.elapsed_s if slowest else None,
                     drain_s=timing.drain_s,
@@ -391,20 +395,6 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     error_type=error_type,
                     cause_type=cause_type,
                 )
-                if retrying:
-                    for result in timing.ranges:
-                        if (
-                            result.error_type is None
-                            and result.elapsed_s < SLOW_RANGE_SECONDS
-                        ):
-                            log_virtual_event(
-                                "range_fetch",
-                                key=coord.key,
-                                application_attempt=attempt,
-                                range_bytes=result.range_end_exclusive
-                                - result.range_start,
-                                **result._asdict(),
-                            )
             assert backoff is not None
             time.sleep(backoff)
         raise AssertionError("unreachable")
@@ -415,14 +405,16 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
         file_size: int,
         etag: str | None,
         *,
-        application_attempt: int = 1,
         timing: _FetchTiming | None = None,
     ) -> list[VirtualRef]:
-        store = s3_store_from_secret(
+        source_store = partial(
+            s3_store_from_secret,
             SOURCE_PREFIX,
             region="auto",
             k8s_secret_name=SOURCE_SECRET,
             endpoint=ENDPOINT,
+        )
+        store = source_store(
             **(
                 {
                     "connect_timeout": "3 seconds",
@@ -446,7 +438,6 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     "request",
                     file=coord.get_url(),
                     key=coord.key,
-                    application_attempt=application_attempt,
                     requested_at=datetime.now(UTC).isoformat(),
                     last_modified=last_modified.isoformat()
                     if last_modified is not None
@@ -458,12 +449,17 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             reader = None
             try:
                 if self.processing_mode == "update":
+                    single_request = source_store(
+                        connect_timeout="3 seconds",
+                        read_timeout="3 seconds",
+                        timeout=SINGLE_REQUEST_RANGE_TIMEOUT,
+                        max_retries=0,
+                    )
                     chunks = _ranged_chunks(
-                        store,
+                        (single_request, single_request, store),
                         coord.key,
                         file_size,
                         etag,
-                        application_attempt=application_attempt,
                         timing=timing,
                     )
                     reader = StreamReader(chunks)
@@ -515,14 +511,15 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
 
 
 def _ranged_chunks(
-    store: ObjectStore,
+    stores: Sequence[ObjectStore],
     key: str,
     size: int,
     etag: str | None,
     *,
-    application_attempt: int = 1,
     timing: _FetchTiming | None = None,
 ) -> Generator[Buffer]:
+    """Each range is read on each of `stores` in turn until one read succeeds or
+    fails with an error a new read would not fix."""
     if not etag or etag.startswith("W/"):
         raise SourceContractError("Source listing lacks a strong ETag")
     count = min(10, (size + TARGET_RANGE_CHUNK - 1) // TARGET_RANGE_CHUNK)
@@ -534,18 +531,24 @@ def _ranged_chunks(
 
     fetch = partial(
         _fetch_range,
-        store=store,
         key=key,
         size=size,
         etag=etag,
         buffers=buffers,
-        application_attempt=application_attempt,
         timing=timing,
     )
 
+    def read(index: int) -> None:
+        for range_attempt, store in enumerate(stores, start=1):
+            try:
+                return fetch(index, store=store, range_attempt=range_attempt)
+            except InterruptedGribStreamError, GenericError:
+                if range_attempt == len(stores):
+                    raise
+
     try:
         with ThreadPoolExecutor(count) as pool:
-            futures.extend(pool.submit(fetch, index) for index in range(count))
+            futures.extend(pool.submit(read, index) for index in range(count))
             drain_started = monotonic()
         timing.drain_s = monotonic() - drain_started
         for future in futures:
@@ -583,7 +586,7 @@ def _fetch_range(
     size: int,
     etag: str,
     buffers: list[Buffer],
-    application_attempt: int,
+    range_attempt: int,
     timing: _FetchTiming,
 ) -> None:
     count = len(buffers)
@@ -644,13 +647,13 @@ def _fetch_range(
             and headers_s is not None
             and body_s > headers_s
             else None,
+            range_attempt,
         )
         timing.ranges.append(result)
         if error_type is not None or result.elapsed_s >= SLOW_RANGE_SECONDS:
             log_virtual_event(
                 "range_fetch",
                 key=key,
-                application_attempt=application_attempt,
                 range_bytes=end - start,
                 **result._asdict(),
             )
