@@ -1188,6 +1188,16 @@ class CheckVirtualCellCompleteness(Validator):
             f"{len(stale)} stale allowed_missing entries"
         )
         if missing_count:
+            assert context.region_job is not None
+            rolling_positions = context.region_job.rolling_positions
+            remedy = (
+                "If it has these messages, re-ingest them with an overwrite backfill "
+                "where the dataset allows one. If it no longer publishes them, add "
+                if rolling_positions is None
+                else f"The gap stays until its position rolls out of the store, which "
+                f"keeps the newest {rolling_positions} positions. "
+                "If the source no longer publishes these messages, add "
+            )
             rows = missing_rows + (
                 [f"... and {omitted_rows} more"] if omitted_rows else []
             )
@@ -1198,9 +1208,7 @@ class CheckVirtualCellCompleteness(Validator):
                     f"{missing_count} expected cells in fully ingested source files "
                     f"have no reference ({summary}):\n"
                     + "\n".join(f"- {row}" for row in rows)
-                    + "\nCheck the source. If it has these messages, re-ingest them "
-                    "with an overwrite backfill where the dataset allows one. If it no "
-                    "longer publishes them, add "
+                    + f"\nCheck the source. {remedy}"
                     "AllowedMissingCells(var=..., since=..., where=..., reason=...) to "
                     "this check in the dataset's validators()."
                 ),
