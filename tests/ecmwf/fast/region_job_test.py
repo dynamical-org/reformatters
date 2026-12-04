@@ -594,8 +594,14 @@ def test_changed_last_modified_retries_same_size_file_during_update(
 
 
 @pytest.mark.parametrize(
-    ("retry_interval", "retry_margin", "retried"),
-    [("2min", "0s", False), ("0s", "0s", True), ("0s", "10s", False)],
+    ("retry_intervals", "retry_margin", "offers"),
+    [
+        (("2min",), "0s", 1),
+        (("0s",), "0s", 3),
+        (("0s",), "10s", 1),
+        (("0s", "10min"), "0s", 2),
+        (("10min", "0s"), "0s", 1),
+    ],
 )
 @pytest.mark.parametrize("failure", ["contract", "transient"])
 def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance_retries(
@@ -603,14 +609,16 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     monkeypatch: pytest.MonkeyPatch,
     source_getter: MagicMock,
     failure: str,
-    retry_interval: str,
+    retry_intervals: tuple[str, ...],
     retry_margin: str,
-    retried: bool,
+    offers: int,
 ) -> None:
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
     monkeypatch.setattr(
-        type(job), "failed_file_retry_interval", pd.Timedelta(retry_interval)
+        type(job),
+        "failed_file_retry_intervals",
+        tuple(pd.Timedelta(interval) for interval in retry_intervals),
     )
     monkeypatch.setattr(
         type(job), "failed_file_retry_margin", pd.Timedelta(retry_margin)
@@ -639,7 +647,6 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     assert job.process_virtual(repo, [], "main", [coord]) is False
     assert ticks == 3
     reads_per_offer = 1 if failure == "contract" else 3
-    offers = ticks if retried else 1
     assert source_getter.call_count == offers * reads_per_offer
     assert repo.readonly_session("main").snapshot_id == before
 
@@ -649,6 +656,21 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     assert source_getter.call_count == (offers + 1) * reads_per_offer
 
 
+def test_failed_file_retry_waits_lengthen_to_2min_then_repeat(
+    polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
+) -> None:
+    job, _ = polling_job
+    assert [job._failed_file_retry_interval(n) for n in range(1, 8)] == [
+        pd.Timedelta("30s"),
+        pd.Timedelta("45s"),
+        pd.Timedelta("1min"),
+        pd.Timedelta("90s"),
+        pd.Timedelta("2min"),
+        pd.Timedelta("2min"),
+        pd.Timedelta("2min"),
+    ]
+
+
 def test_failed_file_is_offered_again_and_ingested_in_the_same_run(
     polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
     monkeypatch: pytest.MonkeyPatch,
@@ -656,7 +678,7 @@ def test_failed_file_is_offered_again_and_ingested_in_the_same_run(
 ) -> None:
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
-    monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta(0))
+    monkeypatch.setattr(type(job), "failed_file_retry_intervals", (pd.Timedelta(0),))
     monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
     job = job.model_copy(
         update={"poll_deadline": pd.Timestamp.now() + pd.Timedelta("30s")}
@@ -689,7 +711,7 @@ def test_partial_file_is_never_offered_again_in_the_run(
 ) -> None:
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
-    monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta(0))
+    monkeypatch.setattr(type(job), "failed_file_retry_intervals", (pd.Timedelta(0),))
     monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
     coord = job.source_file_coords()[0]
     payload = (grib1 if job.model == "ifs" else grib2)(partial_param, 0)
@@ -726,7 +748,9 @@ def test_changed_file_after_failure_drops_its_pending_retry(
 ) -> None:
     job, repo = polling_job
     monkeypatch.setattr(type(job), "tick_interval", pd.Timedelta("200ms"))
-    monkeypatch.setattr(type(job), "failed_file_retry_interval", pd.Timedelta("500ms"))
+    monkeypatch.setattr(
+        type(job), "failed_file_retry_intervals", (pd.Timedelta("500ms"),)
+    )
     monkeypatch.setattr(type(job), "failed_file_retry_margin", pd.Timedelta(0))
     coord = job.source_file_coords()[0]
     partial = (grib1 if job.model == "ifs" else grib2)("tp", 0)
