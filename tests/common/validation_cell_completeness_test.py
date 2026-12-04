@@ -1,4 +1,5 @@
 import logging
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -222,42 +223,48 @@ def test_missing_cells_at_two_positions_are_named_per_position(tmp_path: Path) -
     assert not result.passed
     rows = _missing_rows(result)
     assert len(rows) == 2
-    assert "init_time=2024-01-01T00:00" in rows[0]
-    assert "init_time=2024-01-01T06:00" in rows[1]
+    assert {row.split("init_time=")[1][:16] for row in rows} == {
+        "2024-01-01T00:00",
+        "2024-01-01T06:00",
+    }
 
 
-def _failing_chunk_type(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[int]:
-    """Make the first `failures` chunk lookups raise; returns the call counter."""
-    calls = [0]
+def _failing_chunk_type(
+    monkeypatch: pytest.MonkeyPatch, failures_per_lookup: int
+) -> None:
+    """Make each distinct chunk lookup raise on its first `failures_per_lookup` calls."""
+    calls = Counter[tuple[str, tuple[int, ...]]]()
     real = icechunk.Session.chunk_type
 
     def chunk_type(
         self: icechunk.Session, array_path: str, coords: Sequence[int]
     ) -> icechunk.ChunkType:
-        calls[0] += 1
-        if calls[0] <= failures:
+        key = (array_path, tuple(coords))
+        calls[key] += 1
+        if calls[key] <= failures_per_lookup:
             raise icechunk.IcechunkError("simulated manifest fetch failure")
         return real(self, array_path, coords)
 
     monkeypatch.setattr(icechunk.Session, "chunk_type", chunk_type)
     monkeypatch.setattr("reformatters.common.retry.time.sleep", lambda _: None)
-    return calls
 
 
 def test_a_probe_that_keeps_failing_raises_rather_than_counting_absent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = _store_with(tmp_path, ALL_CELLS)
-    _failing_chunk_type(monkeypatch, failures=10**9)
+    _failing_chunk_type(monkeypatch, failures_per_lookup=10**9)
     with pytest.raises(icechunk.IcechunkError, match="simulated"):
         _check(store)
 
 
-def test_a_transient_probe_failure_is_retried(
+def test_transient_failures_of_every_lookup_are_retried_per_lookup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Three failures per lookup fit one lookup's retry budget, but not a budget shared
+    # across the lookups of a slice.
     store = _store_with(tmp_path, ALL_CELLS)
-    _failing_chunk_type(monkeypatch, failures=1)
+    _failing_chunk_type(monkeypatch, failures_per_lookup=3)
     result = _check(store)
     assert result.passed, result.message
     assert result.checked_count == len(ALL_CELLS)

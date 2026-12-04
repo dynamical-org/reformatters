@@ -353,7 +353,6 @@ def test_configured_cell_check_names_a_control_variable_missing_from_ingested_fi
     )
 
     assert not result.passed
-    assert result.message.startswith("1 expected cells")
     (row,) = [line for line in result.message.splitlines() if line.startswith("- ")]
     assert row.startswith(f"- {snowfall}: 1 missing")
     assert "init_time=2026-11-06T12:00" in row

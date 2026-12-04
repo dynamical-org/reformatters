@@ -144,6 +144,9 @@ def test_reference_presence_maps_chunk_presence_to_level_labels(
     assert decode_scan._reference_presence(
         cast("Any", store), {path: keys}, path, {"pressure_level": 600}
     ) == {600: True}
+    assert decode_scan._reference_presence(
+        cast("Any", store), {path: keys}, path, {"pressure_level": (800, 600)}
+    ) == {800: False, 600: True}
 
 
 _DATASET_ID = "noaa-test-forecast-virtual"

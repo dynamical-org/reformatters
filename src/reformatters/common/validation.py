@@ -1199,7 +1199,8 @@ class CheckVirtualCellCompleteness(Validator):
                     f"have no reference ({summary}):\n"
                     + "\n".join(f"- {row}" for row in rows)
                     + "\nCheck the source. If it has these messages, re-ingest them "
-                    "with an overwrite backfill. If it no longer publishes them, add "
+                    "with an overwrite backfill where the dataset allows one. If it no "
+                    "longer publishes them, add "
                     "AllowedMissingCells(var=..., since=..., where=..., reason=...) to "
                     "this check in the dataset's validators()."
                 ),
@@ -1259,7 +1260,9 @@ class _ChunkLayouts:
         self._cache: dict[
             str, tuple[tuple[str, ...], tuple[int, ...], dict[str, pd.Index]]
         ] = {}
-        self._chunk_positions: dict[tuple[str, str, tuple[Any, ...]], np.ndarray] = {}
+        self._chunk_positions: dict[
+            tuple[str, str, tuple[Any, ...], tuple[type, ...]], np.ndarray
+        ] = {}
 
     def _layout(
         self, var_path: str
@@ -1291,7 +1294,7 @@ class _ChunkLayouts:
             if dim in loc:
                 value = loc[cast("Dim", dim)]
                 labels = value if isinstance(value, tuple) else (value,)
-                key = (var_path, dim, labels)
+                key = (var_path, dim, labels, tuple(map(type, labels)))
                 if key not in self._chunk_positions:
                     positions = indexes[dim].get_indexer(pd.Index(labels))
                     positions = positions[positions >= 0]
@@ -1353,16 +1356,21 @@ def _chunks_referenced(
     rows = indices.tolist()
 
     def referenced(part: list[list[int]]) -> list[bool]:
-        return [
-            session.chunk_type(array_path, row) != ChunkType.uninitialized
-            for row in part
-        ]
+        flags = []
+        for row in part:
+            try:
+                chunk_type = session.chunk_type(array_path, row)
+            except Exception:  # noqa: BLE001 - retried below, raises once exhausted
+                chunk_type = retry(
+                    partial(session.chunk_type, array_path, row),
+                    max_attempts=max_attempts - 1,
+                )
+            flags.append(chunk_type != ChunkType.uninitialized)
+        return flags
 
     step = max(1, -(-len(rows) // parts))
     results = pool.map(
-        lambda start: retry(
-            partial(referenced, rows[start : start + step]), max_attempts=max_attempts
-        ),
+        lambda start: referenced(rows[start : start + step]),
         range(0, len(rows), step),
     )
     return np.fromiter(

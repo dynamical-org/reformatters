@@ -69,7 +69,8 @@ def _reference_presence(
     if dim is None:
         return {None: present[keys[0]]}
     if dim in out_loc:
-        return {out_loc[dim]: present[keys[0]]}
+        labels = out_loc[dim] if isinstance(out_loc[dim], tuple) else (out_loc[dim],)
+        return {label: present[key] for label, key in zip(labels, keys, strict=True)}
     chunk_size = var_keys.chunks[var_keys.dims.index(dim)]
     return {
         label: present[keys[index // chunk_size]]
