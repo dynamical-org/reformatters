@@ -110,7 +110,7 @@ class StoreFactory(FrozenBaseModel):
         writable: bool = False,
         branch: str = "main",
         *,
-        num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+        cache_num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
     ) -> Store:
         store_path = _get_store_path(
             self.dataset_id,
@@ -124,7 +124,7 @@ class StoreFactory(FrozenBaseModel):
             writable,
             branch,
             self.icechunk_virtual_config,
-            num_chunk_refs=num_chunk_refs,
+            cache_num_chunk_refs=cache_num_chunk_refs,
         )
 
     def open_primary_datatree(self, branch: str = "main") -> xr.DataTree:
@@ -141,7 +141,7 @@ class StoreFactory(FrozenBaseModel):
         writable: bool = False,
         branch: str = "main",
         *,
-        num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+        cache_num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
     ) -> list[Store]:
         # Disable replica stores in dev environment
         if Config.is_dev:
@@ -156,7 +156,7 @@ class StoreFactory(FrozenBaseModel):
                 writable,
                 branch,
                 self.icechunk_virtual_config,
-                num_chunk_refs=num_chunk_refs,
+                cache_num_chunk_refs=cache_num_chunk_refs,
             )
             stores.append(store)
 
@@ -443,7 +443,7 @@ def _get_store(
     branch: str = "main",
     virtual_config: IcechunkVirtualConfig | None = None,
     *,
-    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+    cache_num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> Store:
     match storage_config.format:
         case DatasetFormat.ICECHUNK:
@@ -454,7 +454,7 @@ def _get_store(
                 writable,
                 branch,
                 virtual_config,
-                num_chunk_refs=num_chunk_refs,
+                cache_num_chunk_refs=cache_num_chunk_refs,
             )
         case DatasetFormat.ZARR3:
             assert store_path.endswith(".zarr")
@@ -515,11 +515,11 @@ def _get_icechunk_store(
     branch: str = "main",
     virtual_config: IcechunkVirtualConfig | None = None,
     *,
-    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+    cache_num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> IcechunkStore:
     storage = _get_icechunk_storage(store_path, storage_config)
     repo_config, credentials = _repository_config_and_credentials(
-        virtual_config, num_chunk_refs=num_chunk_refs
+        virtual_config, cache_num_chunk_refs=cache_num_chunk_refs
     )
 
     if writable:
@@ -629,7 +629,7 @@ class IcechunkVirtualConfig(FrozenBaseModel):
 def _repository_config_and_credentials(
     virtual_config: IcechunkVirtualConfig | None,
     *,
-    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+    cache_num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> tuple[icechunk.RepositoryConfig, dict[str, Any] | None]:
     """Build the icechunk `RepositoryConfig` override for a dataset, plus the
     authorize map for a virtual one (`None` for a materialized one)."""
@@ -652,7 +652,7 @@ def _repository_config_and_credentials(
 
     for container in virtual_config.containers:
         config.set_virtual_chunk_container(container)
-    config.caching = icechunk.CachingConfig(num_chunk_refs=num_chunk_refs)
+    config.caching = icechunk.CachingConfig(num_chunk_refs=cache_num_chunk_refs)
 
     return config, virtual_chunk_credentials(
         virtual_config.containers, virtual_config.source_secret_names

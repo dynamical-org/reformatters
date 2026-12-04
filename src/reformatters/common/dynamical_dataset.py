@@ -961,7 +961,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             validators, reformat_job_name, job_fire_time=job_fire_time
         )
 
-        num_chunk_refs = (
+        cache_num_chunk_refs = (
             validation.VALIDATION_CHUNK_REF_CACHE
             if any(
                 isinstance(v, validation.CheckVirtualCellCompleteness)
@@ -969,7 +969,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             )
             else WRITER_CHUNK_REF_CACHE
         )
-        primary_store = self.store_factory.primary_store(num_chunk_refs=num_chunk_refs)
+        primary_store = self.store_factory.primary_store(
+            cache_num_chunk_refs=cache_num_chunk_refs
+        )
         validation.validate_dataset(
             validators,
             store=primary_store,
@@ -982,7 +984,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         log.info(f"Done validating {primary_store}")
 
         replica_stores = self.store_factory.replica_stores(
-            num_chunk_refs=num_chunk_refs
+            cache_num_chunk_refs=cache_num_chunk_refs
         )
         if not replica_stores:
             return
