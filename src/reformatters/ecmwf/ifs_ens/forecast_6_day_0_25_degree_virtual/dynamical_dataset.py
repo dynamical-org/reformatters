@@ -11,7 +11,7 @@ from .template_config import EcmwfIfsEnsForecast6Day025DegreeVirtualTemplateConf
 
 class EcmwfIfsEnsForecast6Day025DegreeVirtualDataset(EcmwfIfsEnsForecastVirtualDataset):
     schedule: ClassVar[str] = "12 0,6,12,18 * * *"
-    deadline: ClassVar[timedelta] = timedelta(hours=6, minutes=6)
+    deadline: ClassVar[timedelta] = timedelta(hours=6, minutes=7)
     max_delay: ClassVar[timedelta] = timedelta(hours=7, minutes=42)
     template_config: EcmwfIfsEnsForecast6Day025DegreeVirtualTemplateConfig = (
         EcmwfIfsEnsForecast6Day025DegreeVirtualTemplateConfig()

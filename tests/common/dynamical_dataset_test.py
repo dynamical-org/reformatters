@@ -872,10 +872,12 @@ def test_validate_dataset_calls_validators(
     monkeypatch.setattr(ExampleDataset, "store_factory", store_factory)
 
     mock_store = Mock()
-    monkeypatch.setattr(store_factory, "primary_store", lambda: mock_store)
+    monkeypatch.setattr(store_factory, "primary_store", lambda **_: mock_store)
 
     mock_replica_store = Mock()
-    monkeypatch.setattr(store_factory, "replica_stores", lambda: [mock_replica_store])
+    monkeypatch.setattr(
+        store_factory, "replica_stores", lambda **_: [mock_replica_store]
+    )
 
     mock_primary_ds = Mock()
     monkeypatch.setattr(
@@ -943,9 +945,11 @@ def test_validate_dataset_virtual_replica_compares_but_skips_shard_check(
     store_factory = Mock()
     monkeypatch.setattr(ExampleVirtualDataset, "store_factory", store_factory)
     mock_store = Mock()
-    monkeypatch.setattr(store_factory, "primary_store", lambda: mock_store)
+    monkeypatch.setattr(store_factory, "primary_store", lambda **_: mock_store)
     mock_replica_store = Mock()
-    monkeypatch.setattr(store_factory, "replica_stores", lambda: [mock_replica_store])
+    monkeypatch.setattr(
+        store_factory, "replica_stores", lambda **_: [mock_replica_store]
+    )
 
     dataset.validate_dataset("example-job-name")
 

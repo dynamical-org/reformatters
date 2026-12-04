@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,10 @@ from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_virtual.dynamical_da
 from reformatters.ecmwf.ifs_ens.virtual_region_job import (
     EcmwfIfsEnsForecastVirtualRegionJob,
 )
-from reformatters.ecmwf.ifs_ens.virtual_template_config import EcmwfIfsEnsVirtualDataVar
+from reformatters.ecmwf.ifs_ens.virtual_template_config import (
+    EcmwfIfsEnsVirtualDataVar,
+    available_pressure_levels,
+)
 from tests.common.dynamical_dataset_test import (
     assert_configured_validators,
 )
@@ -258,6 +261,115 @@ def test_configured_15_day_catch_up_checks_older_inits(tmp_path: Path) -> None:
     assert not result.passed
     assert str(inits[0]) in result.message
     assert str(inits[-1]) not in result.message
+
+
+def _cell_check_result(
+    tmp_path: Path,
+    inits: pd.DatetimeIndex,
+    var_names: Sequence[str],
+    *,
+    omit: Mapping[str, Any] | None = None,
+    omit_var: str | None = None,
+) -> validation.ValidationResult:
+    """Run the configured cell check over a store holding every reference the 15-day
+    0.25 degree coordinates produce for `inits`, except `omit_var` at `omit`."""
+    dataset = EcmwfIfsEnsForecast15Day025DegreeVirtualDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        )
+    )
+    leads = pd.to_timedelta(["6h", "150h"])
+    template = dataset.template_config.get_template(inits[-1] + pd.Timedelta("1D")).sel(
+        init_time=inits, lead_time=leads, ensemble_member=[0, 1, 50]
+    )
+    data_vars = [
+        var for var in dataset.template_config.data_vars if var.path in var_names
+    ]
+    job = dataset.region_job_class(
+        tmp_store=tmp_path / "unused.zarr",
+        template_ds=template,
+        data_vars=data_vars,
+        append_dim="init_time",
+        region=slice(0, len(inits)),
+        reformat_job_name="update",
+        processing_mode="update",
+    )
+    config, credentials = _repository_config_and_credentials(
+        dataset.icechunk_virtual_config
+    )
+    repo = icechunk.Repository.create(
+        icechunk.local_filesystem_storage(str(tmp_path / "icechunk")),
+        config=config,
+        authorize_virtual_chunk_access=credentials,
+    )
+    session = repo.writable_session("main")
+    template_utils.write_metadata(
+        template,
+        session.store,
+        mode="w-",
+        skip_icechunk_commit=True,
+        consolidated=False,
+    )
+    refs = [
+        VirtualRef(
+            data_var=var, out_loc=loc, location=coord.get_url(), offset=0, length=1
+        )
+        for coord in job.source_file_coords()
+        for var in coord.data_vars
+        for loc in job.message_locations(coord, var)
+        if not (var.path == omit_var and dict(loc) == omit)
+    ]
+    job._emit_refs([session.store], refs)
+    (validator,) = [
+        v
+        for v in dataset.validators()
+        if isinstance(v, validation.CheckVirtualCellCompleteness)
+    ]
+    return validator.check(
+        validation.ValidationContext(
+            store=session.store,
+            ds=flatten_groups(template),
+            append_dim="init_time",
+            region_job=job,
+        )
+    )
+
+
+def test_configured_cell_check_names_a_control_variable_missing_from_ingested_files(
+    tmp_path: Path,
+) -> None:
+    inits = pd.to_datetime(["2026-11-06T00", "2026-11-06T12"])
+    snowfall = "snowfall_water_equivalent_run_total_surface"
+    result = _cell_check_result(
+        tmp_path,
+        inits,
+        ["temperature_2m", snowfall],
+        omit={
+            "init_time": inits[-1],
+            "lead_time": pd.Timedelta("150h"),
+            "ensemble_member": 0,
+        },
+        omit_var=snowfall,
+    )
+
+    assert not result.passed
+    (row,) = [line for line in result.message.splitlines() if line.startswith("- ")]
+    assert row.startswith(f"- {snowfall}: 1 missing")
+    assert "init_time=2026-11-06T12:00" in row
+    assert "lead_time=[150h]" in row
+    assert "ensemble_member=[0]" in row
+
+
+@pytest.mark.parametrize("init", ["2024-04-01T00", "2025-02-01T00"])
+def test_configured_cell_check_expects_only_the_pressure_levels_of_each_era(
+    tmp_path: Path, init: str
+) -> None:
+    inits = pd.to_datetime([init])
+    assert len(available_pressure_levels(inits[0])) < 14
+    result = _cell_check_result(
+        tmp_path, inits, ["temperature_2m", "pressure_level/temperature"]
+    )
+    assert result.passed, result.message
 
 
 @pytest.mark.parametrize(

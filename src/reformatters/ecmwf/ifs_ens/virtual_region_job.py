@@ -86,7 +86,15 @@ class EcmwfIfsEnsForecastVirtualSourceFileCoord(EcmwfVirtualSourceFileCoord):
         self, var: DataVar[Any]
     ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
         assert isinstance(var, EcmwfIfsEnsVirtualDataVar)
-        return {**self.out_loc(), "ensemble_member": self.members_for(var)}
+        return {
+            **self.out_loc(),
+            "ensemble_member": self.members_for(var),
+            **(
+                {"pressure_level": self.pressure_levels}
+                if var.group is not ROOT
+                else {}
+            ),
+        }
 
 
 class EcmwfIfsEnsForecastVirtualRegionJob(

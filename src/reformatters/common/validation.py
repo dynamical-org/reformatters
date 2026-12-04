@@ -25,6 +25,7 @@ import xarray as xr
 import zarr
 import zarr.core.sync
 import zarr.storage
+from icechunk import ChunkType, Session
 from icechunk.store import IcechunkStore
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
@@ -34,11 +35,11 @@ from reformatters.common.config_models import split_var_path
 from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import retry
+from reformatters.common.types import Dim, Timestamp
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
     from reformatters.common.region_job import CoordinateValue, SourceFileCoord
-    from reformatters.common.types import Dim
     from reformatters.common.virtual_region_job import VirtualRegionJob
 
 log = get_logger(__name__)
@@ -58,6 +59,10 @@ _NUM_RANDOM_POINTS = 2
 # The current trailing shard plus the previous one, so a check still covers an update
 # that began in the previous shard and appended the first position of a new one.
 _DEFAULT_APPEND_DIM_SHARDS = 2
+# Validation reads one snapshot, so its cache holds no dead manifest versions. It is
+# sized to keep every manifest in an update window resident: once the cache is full, a
+# lookup into a manifest it does not hold downloads that manifest again.
+VALIDATION_CHUNK_REF_CACHE = 50_000_000
 
 
 class ValidationResult(pydantic.BaseModel):
@@ -1051,6 +1056,355 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
             "references. Split checks along source-file boundaries."
         )
         return any(selected)
+
+
+class AllowedMissingCells(FrozenBaseModel):
+    """Cells CheckVirtualCellCompleteness accepts as missing: `var` at every append-dim
+    position from `since` on, narrowed to the labels in `where` (a dim left out covers
+    all its labels). An entry excuses missing cells; it never requires them to be missing.
+    """
+
+    model_config = pydantic.ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    var: str
+    since: Timestamp
+    reason: str
+    where: Mapping[Dim, tuple[Any, ...]] = pydantic.Field(default_factory=dict)
+
+    @pydantic.field_validator("since")
+    @classmethod
+    def _naive_utc(cls, since: pd.Timestamp) -> pd.Timestamp:
+        assert not pd.isna(since), "since must be a timestamp"
+        return since.tz_convert(None) if since.tzinfo is not None else since
+
+    @pydantic.model_validator(mode="after")
+    def _validate_fields(self) -> AllowedMissingCells:
+        assert self.reason.strip(), (
+            f"{self.var}: reason must say why the gap is accepted"
+        )
+        assert all(self.where.values()), f"{self.var}: every where dim needs labels"
+        return self
+
+
+class CheckVirtualCellCompleteness(Validator):
+    """Assert every cell a fully ingested source file should carry has a reference.
+
+    A source file's references commit together, so once every file sharing an out_loc
+    is present a cell without a reference is a gap, not lateness. Over the region job's window (positions up to the store's extent), files are
+    grouped by out_loc; a group with any file still absent is deferred to
+    CheckVirtualManifestCompleteness. A file's expected cells are each variable it
+    declares, at its variable_out_loc labels, across every chunk of the variable's other
+    multi-chunk dims. Probes reference existence only, no decode.
+
+    `allowed_missing` lists accepted gaps, such as a variable the source stopped
+    publishing. An entry that covers checked cells which are all present is logged as
+    stale but does not fail.
+    """
+
+    allowed_missing: Sequence[AllowedMissingCells] = ()
+    probe_threads: int = pydantic.Field(default=2, ge=1)
+
+    requires_virtual_dataset: ClassVar[bool] = True
+
+    def check(self, context: ValidationContext) -> ValidationResult:
+        region_job = context.virtual_region_job()
+        store = context.store
+        assert isinstance(store, IcechunkStore)
+        append_dim = region_job.append_dim
+        layouts = _ChunkLayouts(region_job.template_ds)
+        self.validate_allowed_missing(
+            region_job.template_ds,
+            append_dim,
+            [var.path for var in region_job.data_vars],
+        )
+
+        ingested_through = context.ds.get_index(append_dim).max()
+        candidates = [
+            coord
+            for coord in region_job.source_file_coords()
+            if coord.out_loc()[append_dim] <= ingested_through
+        ]
+        absent = {id(c) for c in region_job.filter_already_present(candidates, store)}
+        groups = iterating.group_by(
+            candidates, lambda c: tuple(sorted(c.out_loc().items()))
+        )
+        complete = [
+            files for files in groups if not any(id(c) in absent for c in files)
+        ]
+        deferred_count = len(groups) - len(complete)
+
+        expected = _expected_chunk_indices(
+            region_job, layouts, [c for files in complete for c in files]
+        )
+        checked_count = 0
+        missing_count = 0
+        missing_rows: list[str] = []
+        omitted_rows = 0
+        excused_count = 0
+        covered_present = Counter[int]()
+        excused_by_entry = Counter[int]()
+        with ThreadPoolExecutor(self.probe_threads) as pool:
+            for var_path, indices in expected.items():
+                is_missing = ~_chunks_referenced(
+                    store.session, var_path, indices, pool, self.probe_threads
+                )
+                checked_count += len(indices)
+                excused = np.zeros(len(indices), dtype=bool)
+                for entry_i, entry in enumerate(self.allowed_missing):
+                    if entry.var != var_path:
+                        continue
+                    covers = layouts.covers(entry, indices, append_dim)
+                    covered_present[entry_i] += int((covers & ~is_missing).sum())
+                    excused_by_entry[entry_i] += int((covers & is_missing).sum())
+                    excused |= covers
+                excused_count += int((excused & is_missing).sum())
+                unexcused = indices[is_missing & ~excused]
+                missing_count += len(unexcused)
+                append_axis = layouts.dims(var_path).index(append_dim)
+                for position in np.unique(unexcused[:, append_axis]):
+                    if len(missing_rows) < 10:
+                        at_position = unexcused[unexcused[:, append_axis] == position]
+                        missing_rows.append(
+                            layouts.describe(var_path, append_dim, at_position)
+                        )
+                    else:
+                        omitted_rows += 1
+
+        stale = [
+            entry
+            for entry_i, entry in enumerate(self.allowed_missing)
+            if covered_present[entry_i] and not excused_by_entry[entry_i]
+        ]
+        for entry in stale:
+            log.warning(
+                f"{self.name}: allowed_missing entry for {entry.var} covers only "
+                f"present cells and may no longer be needed ({entry.reason})"
+            )
+
+        summary = (
+            f"{checked_count} cells checked in {len(complete)} fully ingested source "
+            f"file groups; {deferred_count} groups deferred until all their files are "
+            f"present; {excused_count} missing cells excused by allowed_missing; "
+            f"{len(stale)} stale allowed_missing entries"
+        )
+        if missing_count:
+            rows = missing_rows + (
+                [f"... and {omitted_rows} more"] if omitted_rows else []
+            )
+            return ValidationResult(
+                passed=False,
+                checked_count=checked_count,
+                message=(
+                    f"{missing_count} expected cells in fully ingested source files "
+                    f"have no reference ({summary}):\n"
+                    + "\n".join(f"- {row}" for row in rows)
+                    + "\nCheck the source. If it has these messages, re-ingest them "
+                    "with an overwrite backfill where the dataset allows one. If it no "
+                    "longer publishes them, add "
+                    "AllowedMissingCells(var=..., since=..., where=..., reason=...) to "
+                    "this check in the dataset's validators()."
+                ),
+            )
+        return ValidationResult(
+            passed=True,
+            checked_count=checked_count,
+            message=f"No missing cells: {summary}",
+        )
+
+    def validate_allowed_missing(
+        self, template: xr.DataTree, append_dim: str, var_paths: Sequence[str]
+    ) -> None:
+        """Raise ValueError when an allowed_missing entry names a variable, dim or label
+        the template does not have, or narrows a dim whose chunks span several labels."""
+        for entry in self.allowed_missing:
+            if entry.var not in var_paths:
+                raise ValueError(
+                    f"{self.name}: allowed_missing names unknown variable {entry.var}"
+                )
+            template_var = template[entry.var]
+            assert isinstance(template_var, xr.DataArray)
+            chunks = dict(
+                zip(template_var.dims, template_var.encoding["chunks"], strict=True)
+            )
+            for dim, labels in entry.where.items():
+                if dim not in template_var.dims or dim == append_dim:
+                    raise ValueError(
+                        f"{self.name}: allowed_missing for {entry.var} narrows {dim}, "
+                        f"which is not one of its non-append dims {template_var.dims}"
+                    )
+                if chunks[dim] != 1:
+                    raise ValueError(
+                        f"{self.name}: allowed_missing for {entry.var} narrows {dim}, "
+                        "whose chunks hold several labels; a missing chunk can only "
+                        "be excused whole"
+                    )
+                positions = template_var.get_index(dim).get_indexer(pd.Index(labels))
+                unknown = [
+                    label
+                    for label, pos in zip(labels, positions, strict=True)
+                    if pos < 0
+                ]
+                if unknown:
+                    raise ValueError(
+                        f"{self.name}: allowed_missing for {entry.var} names {dim} "
+                        f"labels {unknown} that are not in the template"
+                    )
+
+
+class _ChunkLayouts:
+    """Per-variable chunk geometry from a template, cached because DataTree variable
+    lookups are slow relative to the per-file work that consults them."""
+
+    def __init__(self, template: xr.DataTree) -> None:
+        self._template = template
+        self._cache: dict[
+            str, tuple[tuple[str, ...], tuple[int, ...], dict[str, pd.Index]]
+        ] = {}
+        self._chunk_positions: dict[
+            tuple[str, str, tuple[Any, ...], tuple[type, ...]], np.ndarray
+        ] = {}
+
+    def _layout(
+        self, var_path: str
+    ) -> tuple[tuple[str, ...], tuple[int, ...], dict[str, pd.Index]]:
+        if var_path not in self._cache:
+            template_var = self._template[var_path]
+            assert isinstance(template_var, xr.DataArray)
+            dims = tuple(str(d) for d in template_var.dims)
+            chunks = tuple(int(c) for c in template_var.encoding["chunks"])
+            indexes = {dim: template_var.get_index(dim) for dim in dims}
+            self._cache[var_path] = (dims, chunks, indexes)
+        return self._cache[var_path]
+
+    def dims(self, var_path: str) -> tuple[str, ...]:
+        return self._layout(var_path)[0]
+
+    def chunk_indices(
+        self,
+        var_path: str,
+        loc: Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]],
+    ) -> np.ndarray:
+        """Chunk indices (one row per chunk) of `var_path` within `loc`: its labels on
+        the dims it names, every chunk of other multi-chunk dims. Labels the template
+        lacks (e.g. before a rolling store's origin) are dropped."""
+        dims, chunks, indexes = self._layout(var_path)
+        axes = []
+        for dim, chunk in zip(dims, chunks, strict=True):
+            size = len(indexes[dim])
+            if dim in loc:
+                value = loc[cast("Dim", dim)]
+                labels = value if isinstance(value, tuple) else (value,)
+                key = (var_path, dim, labels, tuple(map(type, labels)))
+                if key not in self._chunk_positions:
+                    positions = indexes[dim].get_indexer(pd.Index(labels))
+                    positions = positions[positions >= 0]
+                    assert np.all(positions % chunk == 0), (
+                        f"{var_path}: a {dim} label does not fall on a chunk boundary"
+                    )
+                    self._chunk_positions[key] = positions // chunk
+                axes.append(self._chunk_positions[key])
+            elif chunk < size:
+                axes.append(np.arange(-(-size // chunk)))
+            else:
+                axes.append(np.zeros(1, dtype=np.int64))
+        grid = np.meshgrid(*axes, indexing="ij")
+        return np.stack([axis.ravel() for axis in grid], axis=-1).astype(np.int64)
+
+    def covers(
+        self, entry: AllowedMissingCells, indices: np.ndarray, append_dim: str
+    ) -> np.ndarray:
+        dims, chunks, indexes = self._layout(entry.var)
+        append_axis = dims.index(append_dim)
+        first = int(indexes[append_dim].searchsorted(entry.since))
+        mask = indices[:, append_axis] >= -(-first // chunks[append_axis])
+        for dim, labels in entry.where.items():
+            axis = dims.index(dim)
+            positions = indexes[dim].get_indexer(pd.Index(labels))
+            mask &= np.isin(indices[:, axis], positions // chunks[axis])
+        return mask
+
+    def describe(self, var_path: str, append_dim: str, indices: np.ndarray) -> str:
+        """`var_path` at one append-dim position: how many cells, and which labels."""
+        dims, chunks, indexes = self._layout(var_path)
+        parts = []
+        for axis, (dim, chunk) in enumerate(zip(dims, chunks, strict=True)):
+            if chunk >= len(indexes[dim]) and dim != append_dim:
+                continue
+            labels = [
+                _format_label(indexes[dim][int(i) * chunk])
+                for i in np.unique(indices[:, axis])
+            ]
+            if dim == append_dim:
+                parts.insert(0, f"{dim}={labels[0]}")
+            else:
+                parts.append(f"{dim}={_truncate_shards(labels)}")
+        return f"{var_path}: {len(indices)} missing at " + "; ".join(parts)
+
+
+def _chunks_referenced(
+    session: Session,
+    var_path: str,
+    indices: np.ndarray,
+    pool: ThreadPoolExecutor,
+    parts: int,
+    *,
+    max_attempts: int = 8,
+) -> np.ndarray:
+    """Whether each chunk index (one row each) of `var_path` has a reference, looked up
+    in `parts` slices on `pool`. Raises if a lookup still fails after `max_attempts`."""
+    array_path = f"/{var_path}"
+    rows = indices.tolist()
+
+    def referenced(part: list[list[int]]) -> list[bool]:
+        flags = []
+        for row in part:
+            try:
+                chunk_type = session.chunk_type(array_path, row)
+            except Exception:  # noqa: BLE001 - retried below, raises once exhausted
+                chunk_type = retry(
+                    partial(session.chunk_type, array_path, row),
+                    max_attempts=max_attempts - 1,
+                )
+            flags.append(chunk_type != ChunkType.uninitialized)
+        return flags
+
+    step = max(1, -(-len(rows) // parts))
+    results = pool.map(
+        lambda start: referenced(rows[start : start + step]),
+        range(0, len(rows), step),
+    )
+    return np.fromiter(
+        itertools.chain.from_iterable(results), dtype=bool, count=len(rows)
+    )
+
+
+def _expected_chunk_indices(
+    region_job: VirtualRegionJob[Any, Any],
+    layouts: _ChunkLayouts,
+    coords: Sequence[SourceFileCoord],
+) -> dict[str, np.ndarray]:
+    """The distinct chunk indices `coords` are expected to fill, by variable path, in
+    index order (which keeps manifest probes local)."""
+    per_var: dict[str, list[np.ndarray]] = {}
+    for coord in coords:
+        file_vars = getattr(coord, "data_vars", None) or region_job.data_vars
+        for var in file_vars:
+            indices = layouts.chunk_indices(var.path, coord.variable_out_loc(var))
+            per_var.setdefault(var.path, []).append(indices)
+    return {
+        var_path: np.unique(np.concatenate(arrays), axis=0)
+        for var_path, arrays in per_var.items()
+    }
+
+
+def _format_label(label: object) -> str:
+    if isinstance(label, pd.Timestamp):
+        return label.strftime("%Y-%m-%dT%H:%M")
+    if isinstance(label, pd.Timedelta):
+        return f"{label / pd.Timedelta(hours=1):g}h"
+    if isinstance(label, float | np.floating):
+        return f"{float(label):g}"
+    return str(label)
 
 
 class CheckVirtualDecodeHealth(Validator):

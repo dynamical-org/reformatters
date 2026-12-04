@@ -13,7 +13,7 @@ class EcmwfIfsEnsForecast15Day025DegreeVirtualDataset(
     EcmwfIfsEnsForecastVirtualDataset
 ):
     schedule: ClassVar[str] = "19 7,19 * * *"
-    deadline: ClassVar[timedelta] = timedelta(hours=12, minutes=6)
+    deadline: ClassVar[timedelta] = timedelta(hours=12, minutes=7)
     max_delay: ClassVar[timedelta] = timedelta(hours=7, minutes=42)
     template_config: EcmwfIfsEnsForecast15Day025DegreeVirtualTemplateConfig = (
         EcmwfIfsEnsForecast15Day025DegreeVirtualTemplateConfig()

@@ -31,7 +31,7 @@ class EcmwfIfsEnsForecastVirtualDataset(
     deadline: ClassVar[timedelta]
     # Delay tracks control files which make a position visible before perturbed files arrive.
     max_delay: ClassVar[timedelta]
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=5)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=6)
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda data: IcechunkVirtualConfig(
             containers=ecmwf_virtual_chunk_containers(
@@ -67,6 +67,7 @@ class EcmwfIfsEnsForecastVirtualDataset(
         return (
             validation.CheckCurrentData(max_delay=self.max_delay),
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualCellCompleteness(),
             # Bounds decoded memory: each sampled field is up to 52 MB at 0.1 degree.
             validation.CheckVirtualDecodeHealth(
                 sampled_leads=3, sampled_levels=2, max_workers=2

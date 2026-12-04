@@ -84,7 +84,7 @@ def test_inline_validation_does_not_move_tip(
     monkeypatch.setattr(
         StoreFactory,
         "primary_store",
-        Mock(side_effect=lambda: repo.readonly_session("main").store),
+        Mock(side_effect=lambda **_: repo.readonly_session("main").store),
     )
     monkeypatch.setattr(type(dataset), "_tmp_store", Mock(return_value=tmp_path))
     monkeypatch.setattr(type(dataset), "_assert_no_structural_drift", Mock())

@@ -252,18 +252,21 @@ def _var_keys(
 
 
 def _var_chunk_keys(keys: _VarKeys, out_loc: Mapping[Any, Any]) -> list[str]:
-    """Chunk keys at `out_loc`, covering unlabeled levels and one spatial chunk."""
+    """Chunk keys at `out_loc`, covering every declared or unlabeled level and one
+    spatial chunk."""
     indices = []
     for dim, chunk_size, count in zip(
         keys.dims, keys.chunks, keys.chunk_counts, strict=True
     ):
         if dim in out_loc:
-            label = out_loc[dim]
-            if isinstance(label, tuple):
-                label = label[len(label) // 2]
-            position = keys.indexes[dim].get_loc(label)
-            assert isinstance(position, int)
-            indices.append((position // chunk_size,))
+            labels = (
+                out_loc[dim] if isinstance(out_loc[dim], tuple) else (out_loc[dim],)
+            )
+            if dim != keys.level_dim:
+                labels = (labels[len(labels) // 2],)
+            positions = keys.indexes[dim].get_indexer(pd.Index(labels))
+            assert (positions >= 0).all(), (dim, labels)
+            indices.append(tuple(int(p) // chunk_size for p in positions))
         elif dim == keys.level_dim:
             indices.append(range(count))
         else:
