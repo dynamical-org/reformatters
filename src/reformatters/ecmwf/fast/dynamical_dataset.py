@@ -74,4 +74,5 @@ class EcmwfFastDataset(DynamicalDataset[EcmwfDataVar, EcmwfFastSourceFileCoord])
                 sampled_leads=3,
                 max_workers=3,
             ),
+            validation.CheckVirtualCellCompleteness(),
         )

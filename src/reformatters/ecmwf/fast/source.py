@@ -1,7 +1,7 @@
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime
 from functools import cache
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import boto3
 import icechunk
@@ -11,6 +11,7 @@ from botocore.exceptions import ConnectionError as BotoConnectionError
 from botocore.paginate import Paginator
 
 from reformatters.common import download
+from reformatters.common.config_models import DataVar
 from reformatters.common.logging import get_logger
 from reformatters.common.region_job import CoordinateValue, InitLeadSourceFileCoord
 from reformatters.common.time_utils import whole_hours
@@ -77,7 +78,7 @@ class EcmwfFastSourceFileCoord(InitLeadSourceFileCoord):
         return f"{self.prefix}{valid:%Y%m%dT%H%M%SZ}_{whole_hours(self.lead_time)}h"
 
     @property
-    def members(self) -> Sequence[int]:
+    def members(self) -> tuple[int, ...]:
         return self.source_members
 
     def source_unit(self, param: str) -> str | None:
@@ -97,6 +98,12 @@ class EcmwfFastSourceFileCoord(InitLeadSourceFileCoord):
             "lead_time": self.lead_time,
             "ensemble_member": min(self.members),
         }
+
+    def variable_out_loc(
+        self,
+        var: DataVar[Any],  # noqa: ARG002
+    ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
+        return {**self.out_loc(), "ensemble_member": self.members}
 
 
 @cache
