@@ -59,8 +59,10 @@ log = get_logger(__name__)
 
 TARGET_RANGE_CHUNK = 64 * 1024**2
 SLOW_RANGE_SECONDS = 8.0
-# A range's first reads make no internal retries, so this bounds each one end to end.
-SINGLE_REQUEST_RANGE_TIMEOUT = "15 seconds"
+# Each read of a range is one request with no internal retries, so its timeout bounds
+# it end to end.
+RANGE_READ_TIMEOUTS = ("15 seconds", "15 seconds", "60 seconds")
+RANGE_RETRY_PAUSE_SECONDS = 1.0
 
 
 class _RangeTiming(NamedTuple):
@@ -414,16 +416,18 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             k8s_secret_name=SOURCE_SECRET,
             endpoint=ENDPOINT,
         )
-        store = source_store(
-            **(
-                {
-                    "connect_timeout": "3 seconds",
-                    "read_timeout": "3 seconds",
-                    "timeout": "60 seconds",
-                }
-                if self.processing_mode == "update"
-                else {}
-            ),
+        stores = (
+            [
+                source_store(
+                    connect_timeout="3 seconds",
+                    read_timeout="3 seconds",
+                    timeout=timeout,
+                    max_retries=0,
+                )
+                for timeout in RANGE_READ_TIMEOUTS
+            ]
+            if self.processing_mode == "update"
+            else [source_store()]
         )
         with source_access():
             last_modified = self._last_modified.get(coord.key)
@@ -449,14 +453,8 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
             reader = None
             try:
                 if self.processing_mode == "update":
-                    single_request = source_store(
-                        connect_timeout="3 seconds",
-                        read_timeout="3 seconds",
-                        timeout=SINGLE_REQUEST_RANGE_TIMEOUT,
-                        max_retries=0,
-                    )
                     chunks = _ranged_chunks(
-                        (single_request, single_request, store),
+                        stores,
                         coord.key,
                         file_size,
                         etag,
@@ -465,7 +463,7 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
                     reader = StreamReader(chunks)
                     request_seconds = 0.0
                 else:
-                    response = obstore.get(store, coord.key)
+                    response = obstore.get(stores[0], coord.key)
                     request_seconds = monotonic() - request_started
                     if response.meta["size"] != file_size:
                         raise SourceContractError("Source size differs from listing")
@@ -518,8 +516,8 @@ def _ranged_chunks(
     *,
     timing: _FetchTiming | None = None,
 ) -> Generator[Buffer]:
-    """Each range is read on each of `stores` in turn until one read succeeds or
-    fails with an error a new read would not fix."""
+    """Each range is read on each of `stores` in turn, pausing between reads, until
+    one read succeeds or fails with an error a new read would not fix."""
     if not etag or etag.startswith("W/"):
         raise SourceContractError("Source listing lacks a strong ETag")
     count = min(10, (size + TARGET_RANGE_CHUNK - 1) // TARGET_RANGE_CHUNK)
@@ -540,6 +538,8 @@ def _ranged_chunks(
 
     def read(index: int) -> None:
         for range_attempt, store in enumerate(stores, start=1):
+            if range_attempt > 1:
+                time.sleep(RANGE_RETRY_PAUSE_SECONDS)
             try:
                 return fetch(index, store=store, range_attempt=range_attempt)
             except InterruptedGribStreamError, GenericError:

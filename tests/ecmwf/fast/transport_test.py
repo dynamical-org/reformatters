@@ -201,8 +201,9 @@ def test_all_update_files_use_conditional_ranges(
         "read_timeout": "3 seconds",
     }
     assert [call.kwargs for call in factory.call_args_list] == [
-        {**source, "timeout": "60 seconds"},
         {**source, "timeout": "15 seconds", "max_retries": 0},
+        {**source, "timeout": "15 seconds", "max_retries": 0},
+        {**source, "timeout": "60 seconds", "max_retries": 0},
     ]
 
 
@@ -642,13 +643,16 @@ def test_range_fails_after_its_last_store_or_at_once_on_a_lasting_error(
     assert calls == stores[:reads]
 
 
-def test_update_reads_each_range_twice_on_single_requests_then_on_the_source_store(
+def test_update_reads_a_failing_range_at_15_15_then_60_seconds_with_pauses(
     ranged_job: tuple[EcmwfFastRegionJob, EcmwfFastSourceFileCoord, bytes],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job, coord, data = ranged_job
-    single_request = cast(ObjectStore, object())
+    by_timeout = {
+        timeout: cast(ObjectStore, object()) for timeout in ("15 seconds", "60 seconds")
+    }
     calls: list[ObjectStore] = []
+    sleeps: list[float] = []
     owners: list[weakref.ReferenceType[Payload]] = []
 
     def get(store: ObjectStore, key: str, *, options: dict[str, Any]) -> Response:
@@ -659,14 +663,22 @@ def test_update_reads_each_range_twice_on_single_requests_then_on_the_source_sto
             raise GenericError("timed out")
         return Response(data, options["range"], owners)
 
-    monkeypatch.setattr(
-        region_job,
-        "s3_store_from_secret",
-        lambda *args, **kwargs: single_request if "max_retries" in kwargs else STORE,
-    )
+    def factory(
+        *args: object, timeout: str, max_retries: int, **kwargs: object
+    ) -> ObjectStore:
+        assert max_retries == 0
+        return by_timeout[timeout]
+
+    monkeypatch.setattr(region_job, "s3_store_from_secret", factory)
     monkeypatch.setattr(region_job.obstore, "get", get)
+    monkeypatch.setattr(region_job.time, "sleep", sleeps.append)
     assert job.file_refs(coord, len(data))
-    assert calls == [single_request, single_request, STORE]
+    assert calls == [
+        by_timeout["15 seconds"],
+        by_timeout["15 seconds"],
+        by_timeout["60 seconds"],
+    ]
+    assert sleeps == [region_job.RANGE_RETRY_PAUSE_SECONDS] * 2
     assert all(owner() is None for owner in owners)
 
 
