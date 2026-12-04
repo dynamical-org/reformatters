@@ -656,13 +656,15 @@ def test_unchanged_failures_retry_per_interval_until_deadline_and_fresh_instance
     assert source_getter.call_count == (offers + 1) * reads_per_offer
 
 
-def test_failed_file_retry_waits_30s_then_1min_then_2min_after_each_failure(
+def test_failed_file_retry_waits_lengthen_to_2min_then_repeat(
     polling_job: tuple[EcmwfFastRegionJob, icechunk.Repository],
 ) -> None:
     job, _ = polling_job
-    assert [job._failed_file_retry_interval(n) for n in range(1, 6)] == [
+    assert [job._failed_file_retry_interval(n) for n in range(1, 8)] == [
         pd.Timedelta("30s"),
+        pd.Timedelta("45s"),
         pd.Timedelta("1min"),
+        pd.Timedelta("90s"),
         pd.Timedelta("2min"),
         pd.Timedelta("2min"),
         pd.Timedelta("2min"),

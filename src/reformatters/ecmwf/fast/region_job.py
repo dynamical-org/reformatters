@@ -96,7 +96,9 @@ class EcmwfFastRegionJob(VirtualRegionJob[EcmwfDataVar, EcmwfFastSourceFileCoord
     # A file's nth failure waits the nth interval; the last one repeats.
     failed_file_retry_intervals: ClassVar[tuple[Timedelta, ...]] = (
         pd.Timedelta("30s"),
+        pd.Timedelta("45s"),
         pd.Timedelta("1min"),
+        pd.Timedelta("90s"),
         pd.Timedelta("2min"),
     )
     failed_file_retry_margin: ClassVar[Timedelta] = pd.Timedelta("10min")
