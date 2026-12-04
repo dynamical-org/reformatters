@@ -17,6 +17,7 @@ from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.region_job imp
     EcmwfIfsSubs46DaySourceFileCoord,
     selections_by_variable,
 )
+from tests.ecmwf.s2s_fixtures import FIXTURES
 
 CONFIG = EcmwfIfsSubsForecast46Day6Hourly15DegreeTemplateConfig()
 
@@ -83,8 +84,7 @@ def test_reads_a_message_whose_packed_bytes_resemble_a_bsb_header(
 ) -> None:
     """GDAL's BSB driver claims any file with b"BSB/" in its first kilobyte."""
     path = (
-        Path(__file__).parents[2]
-        / "fixtures"
+        FIXTURES
         / "s2s_perturbed_10_m_u_component_of_wind_2024-05-11T00Z_member_70_780h.grib2"
     )
     assert b"BSB/" in path.read_bytes()[:1024]
