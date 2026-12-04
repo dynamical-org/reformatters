@@ -1,8 +1,8 @@
 """Checks GEFS's publication schedule against the constants the update relies on.
 
-The schedule test hits noaa-gefs-pds, so it is slow. It fails when the constants
-change far enough that GEFS_PRE_EXTENSION_MAX or GEFS_EXTENSION_REQUEST_MIN_AGE no
-longer describe a representative init's publication.
+The schedule test hits noaa-gefs-pds, so it is slow. It fails when NCEP's timing
+moves far enough that GEFS_PRE_EXTENSION_MAX or GEFS_EXTENSION_REQUEST_MIN_AGE no
+longer describe the source.
 """
 
 import pandas as pd
@@ -25,10 +25,6 @@ _A_AND_B_PREFIXES = ("pgrb2ap5", "pgrb2bp5")
 # Downloads for a cycle run from the cron time until the job finishes, well inside an
 # hour of it. The next day's run asks for that cycle again a day later.
 _REQUEST_WINDOW = pd.Timedelta(hours=1)
-
-# A representative init that published on NCEP's normal schedule. noaa-gefs-pds keeps
-# every init, so the listing and its timestamps are fixed.
-_INIT_TIME = pd.Timestamp("2026-11-30T00:00")
 
 
 def _update_cron_offset() -> pd.Timedelta:
@@ -84,7 +80,9 @@ def _published_files(init_time: pd.Timestamp) -> pd.DataFrame:
 
 @pytest.mark.slow
 def test_gefs_publishes_on_the_schedule_the_update_assumes() -> None:
-    init_time = _INIT_TIME
+    # Two days back: settled well past the extension, and recent enough to reflect
+    # NCEP's current behavior.
+    init_time = (pd.Timestamp.now() - pd.Timedelta(days=2)).floor("D")
     files = _published_files(init_time)
     assert not files.empty, f"no files listed for {init_time}"
 
