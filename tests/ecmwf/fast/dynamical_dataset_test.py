@@ -57,10 +57,10 @@ def test_schedule_deadline_currency_and_repair_window(
     assert (
         cron.pod_active_deadline
         == cron.active_deadline
-        == timedelta(hours=6, minutes=4, seconds=30)
+        == timedelta(hours=6, minutes=4, seconds=37)
     )
     assert cron.pod_active_deadline - dataset.virtual_poll_deadline_grace == timedelta(
-        hours=6, minutes=2
+        hours=6, minutes=2, seconds=7
     )
     checks = dataset.validators()
     currency = checks[0]

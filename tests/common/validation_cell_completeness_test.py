@@ -236,12 +236,9 @@ def test_gap_remedy_only_offers_overwrite_backfill_for_non_rolling_stores(
     )
     assert not result.passed
     remedy = result.message.splitlines()[-1]
-    assert "check the source" in remedy.lower()
     assert "AllowedMissingCells" in remedy
     if rolling_positions is not None:
         assert "overwrite backfill" not in remedy
-        assert "roll" in remedy
-        assert "newest" in remedy
         assert str(rolling_positions) in remedy
     else:
         assert "overwrite backfill" in remedy

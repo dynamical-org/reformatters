@@ -221,3 +221,4 @@ def test_fixture_backfill_and_update_detect_a_missing_perturbed_member(
     assert "init_time=2026-11-04T06:00" in message
     assert f"lead_time=[{lead_hours}h]" in message
     assert "ensemble_member=[2]" in message
+    assert "overwrite backfill" not in message
