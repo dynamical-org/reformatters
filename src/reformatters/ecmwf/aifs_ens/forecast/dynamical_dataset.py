@@ -23,7 +23,6 @@ class EcmwfAifsEnsForecastDataset(
     region_job_class: type[EcmwfAifsEnsForecastRegionJob] = (
         EcmwfAifsEnsForecastRegionJob
     )
-    # The source's frequent 503s routinely leave gaps that a re-pass fills.
     quiet_validation_failures: ClassVar[int] = 2
 
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:

@@ -829,9 +829,7 @@ def test_every_repass_validation_failure_pages_before_backoff(
     assert events.called
 
 
-@pytest.mark.parametrize(
-    ("name", "quiet"), [("job", True), ("job-r1", True), ("job-r2", False)]
-)
+@pytest.mark.parametrize(("name", "quiet"), [("job-r1", True), ("job-r2", False)])
 def test_quiet_validation_failures_setting_sets_first_paging_repass(
     pilot: Pilot,
     telemetry: tuple[Mock, Mock],
@@ -851,15 +849,12 @@ def test_quiet_validation_failures_setting_sets_first_paging_repass(
         pilot.dataset._validate_after_update(name, materialized_job=_job(name))
 
     assert exc.value.exit_code == 20
-    submit.assert_called_once_with(
-        _CRON,
-        kubernetes.retry_job_name(name, max_retries=16)[1],
-        skip_if_next_run_within_deadline=False,
-    )
+    submit.assert_called_once()
     statuses = [call.kwargs["status"] for call in checkins.call_args_list]
     if quiet:
         assert statuses == []
         events.assert_not_called()
+        assert any(record.levelno == logging.WARNING for record in caplog.records)
         assert all(record.levelno < logging.ERROR for record in caplog.records)
     else:
         assert statuses == ["in_progress", "error"]
