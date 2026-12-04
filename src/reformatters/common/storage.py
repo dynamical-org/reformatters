@@ -30,6 +30,12 @@ from reformatters.common.types import AppendDim
 log = get_logger(__name__)
 
 _LOCAL_ZARR_STORE_BASE_PATH = "data/output"
+
+# Virtual stores cap the chunk-ref cache: streaming commits each rewrite the active
+# manifest split and never read old versions, so icechunk's default 5M-entry cache
+# fills with dead manifest versions (multi-GB OOM). A virtual ref is ~180 B, so 1M refs
+# ≈ 200 MB.
+WRITER_CHUNK_REF_CACHE = 1_000_000
 JOB_STATE_RETENTION = timedelta(days=1)
 
 # This is a sentinel value to indicate that we should not try to load the storage options from a Kubernetes secret.
@@ -99,7 +105,13 @@ class StoreFactory(FrozenBaseModel):
             for config in self.replica_storage_configs
         ]
 
-    def primary_store(self, writable: bool = False, branch: str = "main") -> Store:
+    def primary_store(
+        self,
+        writable: bool = False,
+        branch: str = "main",
+        *,
+        num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
+    ) -> Store:
         store_path = _get_store_path(
             self.dataset_id,
             self.version,
@@ -112,6 +124,7 @@ class StoreFactory(FrozenBaseModel):
             writable,
             branch,
             self.icechunk_virtual_config,
+            num_chunk_refs=num_chunk_refs,
         )
 
     def open_primary_datatree(self, branch: str = "main") -> xr.DataTree:
@@ -124,7 +137,11 @@ class StoreFactory(FrozenBaseModel):
         )
 
     def replica_stores(
-        self, writable: bool = False, branch: str = "main"
+        self,
+        writable: bool = False,
+        branch: str = "main",
+        *,
+        num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
     ) -> list[Store]:
         # Disable replica stores in dev environment
         if Config.is_dev:
@@ -134,7 +151,12 @@ class StoreFactory(FrozenBaseModel):
         for config in self.replica_storage_configs:
             store_path = _get_store_path(self.dataset_id, self.version, config)
             store = _get_store(
-                store_path, config, writable, branch, self.icechunk_virtual_config
+                store_path,
+                config,
+                writable,
+                branch,
+                self.icechunk_virtual_config,
+                num_chunk_refs=num_chunk_refs,
             )
             stores.append(store)
 
@@ -420,12 +442,19 @@ def _get_store(
     writable: bool,
     branch: str = "main",
     virtual_config: IcechunkVirtualConfig | None = None,
+    *,
+    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> Store:
     match storage_config.format:
         case DatasetFormat.ICECHUNK:
             assert store_path.endswith(".icechunk")
             return _get_icechunk_store(
-                store_path, storage_config, writable, branch, virtual_config
+                store_path,
+                storage_config,
+                writable,
+                branch,
+                virtual_config,
+                num_chunk_refs=num_chunk_refs,
             )
         case DatasetFormat.ZARR3:
             assert store_path.endswith(".zarr")
@@ -485,9 +514,13 @@ def _get_icechunk_store(
     writable: bool,
     branch: str = "main",
     virtual_config: IcechunkVirtualConfig | None = None,
+    *,
+    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> IcechunkStore:
     storage = _get_icechunk_storage(store_path, storage_config)
-    repo_config, credentials = _repository_config_and_credentials(virtual_config)
+    repo_config, credentials = _repository_config_and_credentials(
+        virtual_config, num_chunk_refs=num_chunk_refs
+    )
 
     if writable:
         log.info(
@@ -595,6 +628,8 @@ class IcechunkVirtualConfig(FrozenBaseModel):
 
 def _repository_config_and_credentials(
     virtual_config: IcechunkVirtualConfig | None,
+    *,
+    num_chunk_refs: int = WRITER_CHUNK_REF_CACHE,
 ) -> tuple[icechunk.RepositoryConfig, dict[str, Any] | None]:
     """Build the icechunk `RepositoryConfig` override for a dataset, plus the
     authorize map for a virtual one (`None` for a materialized one)."""
@@ -617,10 +652,7 @@ def _repository_config_and_credentials(
 
     for container in virtual_config.containers:
         config.set_virtual_chunk_container(container)
-    # Cap the chunk-ref cache: streaming commits each rewrite the active manifest split
-    # and never read old versions, so icechunk's default 5M-entry cache fills with dead
-    # manifest versions (multi-GB OOM). A virtual ref is ~180 B, so 1M refs ≈ 200 MB.
-    config.caching = icechunk.CachingConfig(num_chunk_refs=1_000_000)
+    config.caching = icechunk.CachingConfig(num_chunk_refs=num_chunk_refs)
 
     return config, virtual_chunk_credentials(
         virtual_config.containers, virtual_config.source_secret_names

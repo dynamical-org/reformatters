@@ -25,6 +25,7 @@ import xarray as xr
 import zarr
 import zarr.core.sync
 import zarr.storage
+from icechunk import ChunkType, Session
 from icechunk.store import IcechunkStore
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
@@ -35,7 +36,6 @@ from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import retry
 from reformatters.common.types import Dim, Timestamp
-from reformatters.common.virtual_region_job import _chunk_key_encoder, _exists_many
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
@@ -59,6 +59,10 @@ _NUM_RANDOM_POINTS = 2
 # The current trailing shard plus the previous one, so a check still covers an update
 # that began in the previous shard and appended the first position of a new one.
 _DEFAULT_APPEND_DIM_SHARDS = 2
+# Validation reads one snapshot, so its cache holds no dead manifest versions. It is
+# sized to keep every manifest in an update window resident: once the cache is full, a
+# lookup into a manifest it does not hold downloads that manifest again.
+VALIDATION_CHUNK_REF_CACHE = 50_000_000
 
 
 class ValidationResult(pydantic.BaseModel):
@@ -1098,6 +1102,7 @@ class CheckVirtualCellCompleteness(Validator):
     """
 
     allowed_missing: Sequence[AllowedMissingCells] = ()
+    probe_threads: int = pydantic.Field(default=2, ge=1)
 
     requires_virtual_dataset: ClassVar[bool] = True
 
@@ -1127,11 +1132,10 @@ class CheckVirtualCellCompleteness(Validator):
             files for files in groups if not any(id(c) in absent for c in files)
         ]
         deferred_count = len(groups) - len(complete)
-        by_position = iterating.group_by(
-            complete, lambda files: files[0].out_loc()[append_dim]
-        )
 
-        zarr_group = zarr.open_group(store, mode="r")
+        expected = _expected_chunk_indices(
+            region_job, layouts, [c for files in complete for c in files]
+        )
         checked_count = 0
         missing_count = 0
         missing_rows: list[str] = []
@@ -1139,19 +1143,13 @@ class CheckVirtualCellCompleteness(Validator):
         excused_count = 0
         covered_present = Counter[int]()
         excused_by_entry = Counter[int]()
-        for position_groups in by_position:
-            expected = _expected_chunk_indices(
-                region_job, layouts, [c for files in position_groups for c in files]
-            )
+        with ThreadPoolExecutor(self.probe_threads) as pool:
             for var_path, indices in expected.items():
-                encode = _chunk_key_encoder(zarr_group, var_path)
-                keys = [encode(tuple(row)) for row in indices.tolist()]
-                exists = _exists_many(store, keys)
-                is_missing = np.fromiter(
-                    (not exists[key] for key in keys), dtype=bool, count=len(keys)
+                is_missing = ~_chunks_referenced(
+                    store.session, var_path, indices, pool, self.probe_threads
                 )
-                checked_count += len(keys)
-                excused = np.zeros(len(keys), dtype=bool)
+                checked_count += len(indices)
+                excused = np.zeros(len(indices), dtype=bool)
                 for entry_i, entry in enumerate(self.allowed_missing):
                     if entry.var != var_path:
                         continue
@@ -1162,12 +1160,15 @@ class CheckVirtualCellCompleteness(Validator):
                 excused_count += int((excused & is_missing).sum())
                 unexcused = indices[is_missing & ~excused]
                 missing_count += len(unexcused)
-                if len(unexcused) and len(missing_rows) < 10:
-                    missing_rows.append(
-                        layouts.describe(var_path, append_dim, unexcused)
-                    )
-                elif len(unexcused):
-                    omitted_rows += 1
+                append_axis = layouts.dims(var_path).index(append_dim)
+                for position in np.unique(unexcused[:, append_axis]):
+                    if len(missing_rows) < 10:
+                        at_position = unexcused[unexcused[:, append_axis] == position]
+                        missing_rows.append(
+                            layouts.describe(var_path, append_dim, at_position)
+                        )
+                    else:
+                        omitted_rows += 1
 
         stale = [
             entry
@@ -1258,6 +1259,7 @@ class _ChunkLayouts:
         self._cache: dict[
             str, tuple[tuple[str, ...], tuple[int, ...], dict[str, pd.Index]]
         ] = {}
+        self._chunk_positions: dict[tuple[str, str, tuple[Any, ...]], np.ndarray] = {}
 
     def _layout(
         self, var_path: str
@@ -1289,12 +1291,15 @@ class _ChunkLayouts:
             if dim in loc:
                 value = loc[cast("Dim", dim)]
                 labels = value if isinstance(value, tuple) else (value,)
-                positions = indexes[dim].get_indexer(pd.Index(labels))
-                positions = positions[positions >= 0]
-                assert np.all(positions % chunk == 0), (
-                    f"{var_path}: a {dim} label does not fall on a chunk boundary"
-                )
-                axes.append(positions // chunk)
+                key = (var_path, dim, labels)
+                if key not in self._chunk_positions:
+                    positions = indexes[dim].get_indexer(pd.Index(labels))
+                    positions = positions[positions >= 0]
+                    assert np.all(positions % chunk == 0), (
+                        f"{var_path}: a {dim} label does not fall on a chunk boundary"
+                    )
+                    self._chunk_positions[key] = positions // chunk
+                axes.append(self._chunk_positions[key])
             elif chunk < size:
                 axes.append(np.arange(-(-size // chunk)))
             else:
@@ -1331,6 +1336,38 @@ class _ChunkLayouts:
             else:
                 parts.append(f"{dim}={_truncate_shards(labels)}")
         return f"{var_path}: {len(indices)} missing at " + "; ".join(parts)
+
+
+def _chunks_referenced(
+    session: Session,
+    var_path: str,
+    indices: np.ndarray,
+    pool: ThreadPoolExecutor,
+    parts: int,
+    *,
+    max_attempts: int = 8,
+) -> np.ndarray:
+    """Whether each chunk index (one row each) of `var_path` has a reference, looked up
+    in `parts` slices on `pool`. Raises if a lookup still fails after `max_attempts`."""
+    array_path = f"/{var_path}"
+    rows = indices.tolist()
+
+    def referenced(part: list[list[int]]) -> list[bool]:
+        return [
+            session.chunk_type(array_path, row) != ChunkType.uninitialized
+            for row in part
+        ]
+
+    step = max(1, -(-len(rows) // parts))
+    results = pool.map(
+        lambda start: retry(
+            partial(referenced, rows[start : start + step]), max_attempts=max_attempts
+        ),
+        range(0, len(rows), step),
+    )
+    return np.fromiter(
+        itertools.chain.from_iterable(results), dtype=bool, count=len(rows)
+    )
 
 
 def _expected_chunk_indices(

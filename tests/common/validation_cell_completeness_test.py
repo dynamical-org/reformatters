@@ -212,6 +212,57 @@ def test_undeclared_multi_chunk_dim_expects_every_label(tmp_path: Path) -> None:
     assert "ensemble_member=[1]" in row
 
 
+def test_missing_cells_at_two_positions_are_named_per_position(tmp_path: Path) -> None:
+    result = _check(
+        _store_with(
+            tmp_path,
+            _without(("temperature_2m", 0, 1, 1), ("temperature_2m", 1, 1, 1)),
+        )
+    )
+    assert not result.passed
+    rows = _missing_rows(result)
+    assert len(rows) == 2
+    assert "init_time=2024-01-01T00:00" in rows[0]
+    assert "init_time=2024-01-01T06:00" in rows[1]
+
+
+def _failing_chunk_type(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[int]:
+    """Make the first `failures` chunk lookups raise; returns the call counter."""
+    calls = [0]
+    real = icechunk.Session.chunk_type
+
+    def chunk_type(
+        self: icechunk.Session, array_path: str, coords: Sequence[int]
+    ) -> icechunk.ChunkType:
+        calls[0] += 1
+        if calls[0] <= failures:
+            raise icechunk.IcechunkError("simulated manifest fetch failure")
+        return real(self, array_path, coords)
+
+    monkeypatch.setattr(icechunk.Session, "chunk_type", chunk_type)
+    monkeypatch.setattr("reformatters.common.retry.time.sleep", lambda _: None)
+    return calls
+
+
+def test_a_probe_that_keeps_failing_raises_rather_than_counting_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store_with(tmp_path, ALL_CELLS)
+    _failing_chunk_type(monkeypatch, failures=10**9)
+    with pytest.raises(icechunk.IcechunkError, match="simulated"):
+        _check(store)
+
+
+def test_a_transient_probe_failure_is_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store_with(tmp_path, ALL_CELLS)
+    _failing_chunk_type(monkeypatch, failures=1)
+    result = _check(store)
+    assert result.passed, result.message
+    assert result.checked_count == len(ALL_CELLS)
+
+
 def test_group_with_an_absent_file_is_deferred(tmp_path: Path) -> None:
     # At init 1, lead 6h product b has not arrived, so that step's gap in product a waits
     # for the file-level check; init 0's gap is in a complete step and still fails.

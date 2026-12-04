@@ -960,7 +960,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             validators, reformat_job_name, job_fire_time=job_fire_time
         )
 
-        primary_store = self.store_factory.primary_store()
+        primary_store = self.store_factory.primary_store(
+            num_chunk_refs=validation.VALIDATION_CHUNK_REF_CACHE
+        )
         validation.validate_dataset(
             validators,
             store=primary_store,
@@ -972,7 +974,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         )
         log.info(f"Done validating {primary_store}")
 
-        replica_stores = self.store_factory.replica_stores()
+        replica_stores = self.store_factory.replica_stores(
+            num_chunk_refs=validation.VALIDATION_CHUNK_REF_CACHE
+        )
         if not replica_stores:
             return
 
