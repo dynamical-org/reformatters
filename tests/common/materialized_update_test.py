@@ -829,6 +829,40 @@ def test_every_repass_validation_failure_pages_before_backoff(
     assert events.called
 
 
+@pytest.mark.parametrize(("name", "quiet"), [("job-r1", True), ("job-r2", False)])
+def test_materialized_quiet_validation_failures_sets_first_paging_repass(
+    pilot: Pilot,
+    telemetry: tuple[Mock, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+    quiet: bool,
+) -> None:
+    checkins, events = telemetry
+    monkeypatch.setattr(
+        type(pilot.dataset), "materialized_quiet_validation_failures", 2
+    )
+    pilot.validate.side_effect = validation.OperationalValidationError("missing data")
+    submit = Mock(return_value=True)
+    monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+    pilot.sleep.side_effect = None
+
+    with pytest.raises(typer.Exit) as exc:
+        pilot.dataset._validate_after_update(name, materialized_job=_job(name))
+
+    assert exc.value.exit_code == 20
+    submit.assert_called_once()
+    statuses = [call.kwargs["status"] for call in checkins.call_args_list]
+    if quiet:
+        assert statuses == []
+        events.assert_not_called()
+        assert any(record.levelno == logging.WARNING for record in caplog.records)
+        assert all(record.levelno < logging.ERROR for record in caplog.records)
+    else:
+        assert statuses == ["in_progress", "error"]
+        assert events.called
+
+
 @pytest.mark.parametrize(
     "reason", ["superseded", "suspended", "submission-error", "budget"]
 )

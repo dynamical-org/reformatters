@@ -80,6 +80,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
     virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=30)
     validation_monitor_schedule: ClassVar[str | None] = None
     validation_monitor_margin: ClassVar[timedelta | None] = None
+    materialized_quiet_validation_failures: ClassVar[int] = 1
 
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
         """
@@ -318,10 +319,13 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         materialized_job: client.V1Job | None = None,
         job_fire_time: Timestamp | None = None,
     ) -> None:
-        # All validation failures log an exception, except the first failure of a
-        # materialized update that queues a re-pass. Failures on re-passes and on
-        # virtual datasets always alert.
-        if materialized_job is None or kubernetes.retry_number(reformat_job_name) > 0:
+        # All validation failures log an exception, except a materialized update's
+        # quiet failures that queue a re-pass.
+        if (
+            materialized_job is None
+            or kubernetes.retry_number(reformat_job_name)
+            >= self.materialized_quiet_validation_failures
+        ):
             try:
                 with self._validation_monitor(reformat_job_name):
                     self._validate_dataset_with_retries(
