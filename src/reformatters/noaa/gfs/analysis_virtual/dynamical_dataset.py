@@ -33,7 +33,7 @@ class NoaaGfsAnalysisVirtualDataset(
         NoaaGfsAnalysisVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=1, seconds=41)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=19)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -56,8 +56,8 @@ class NoaaGfsAnalysisVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="13 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=3, seconds=22),
-            active_deadline=timedelta(hours=6, minutes=3, seconds=22),
+            pod_active_deadline=timedelta(hours=6, minutes=4),
+            active_deadline=timedelta(hours=6, minutes=4),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="4",

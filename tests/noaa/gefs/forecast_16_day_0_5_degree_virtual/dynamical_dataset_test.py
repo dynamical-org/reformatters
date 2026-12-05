@@ -279,9 +279,14 @@ def test_operational_kubernetes_resources(
     # fire leads the burst and the deadline covers its end and
     # overlaps the next cycle's fire.
     assert update_cron_job.schedule == "29 3,9,15,21 * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(
-        hours=6, minutes=8, seconds=22
+    assert (
+        update_cron_job.pod_active_deadline
+        == update_cron_job.active_deadline
+        == timedelta(hours=6, minutes=14, seconds=15)
     )
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=12, seconds=26)
+    fire = pd.Timestamp("2026-08-28T03:29")
+    assert dataset._virtual_poll_deadline(fire) == pd.Timestamp("2026-08-28T09:30:49")
     fire_to_next_fire = timedelta(hours=6)
     assert update_cron_job.pod_active_deadline > fire_to_next_fire
     # Each virtual Job has one worker.
@@ -325,10 +330,7 @@ def test_validators(
     (cell_completeness,) = (
         v for v in validators if isinstance(v, validation.CheckVirtualCellCompleteness)
     )
-    assert (
-        cell_completeness.probe_threads
-        == validation.CheckVirtualCellCompleteness().probe_threads
-    )
+    assert cell_completeness.probe_threads == 3
 
     current_data = next(
         v for v in validators if isinstance(v, validation.CheckCurrentData)

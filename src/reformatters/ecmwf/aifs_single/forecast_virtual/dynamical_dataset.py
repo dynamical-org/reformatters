@@ -38,7 +38,7 @@ class EcmwfAifsSingleForecastVirtualDataset(
         EcmwfAifsSingleForecastVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=44)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=55)
 
     materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
         MaterializedUpdateTrigger(target_cronjob="ecmwf-aifs-single-forecast-update"),
@@ -67,8 +67,8 @@ class EcmwfAifsSingleForecastVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="49 4,10,16,22 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=2),
-            active_deadline=timedelta(hours=6, minutes=2),
+            pod_active_deadline=timedelta(hours=6, minutes=2, seconds=11),
+            active_deadline=timedelta(hours=6, minutes=2, seconds=11),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="1.7",
