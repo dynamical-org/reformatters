@@ -75,5 +75,6 @@ class NoaaGfsAnalysisVirtualDataset(
             # an earlier incomplete hour once a later one is complete, so an interior
             # gap is reachable and this is what finds it.
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualCellCompleteness(),
             validation.CheckVirtualDecodeHealth(),
         )

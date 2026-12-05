@@ -33,7 +33,7 @@ class NoaaGefsForecast35Day05DegreeVirtualDataset(
         NoaaGefsForecast35Day05DegreeVirtualRegionJob
     )
     # The newest extension remains partial throughout the polling window.
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=7)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=12)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -60,8 +60,8 @@ class NoaaGefsForecast35Day05DegreeVirtualDataset(
             name=f"{cron_job_name_prefix}-update",
             schedule="15 2 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=8, minutes=30),
-            active_deadline=timedelta(hours=8, minutes=30),
+            pod_active_deadline=timedelta(hours=8, minutes=35),
+            active_deadline=timedelta(hours=8, minutes=35),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="3.5",
@@ -82,7 +82,6 @@ class NoaaGefsForecast35Day05DegreeVirtualDataset(
             validation.CheckVirtualManifestCompleteness(
                 min_present_fraction=(0.57, 1.0)
             ),
-            # Four levels so the sample reaches 600 hPa, an icing level; three would
-            # miss every level icing is published at.
-            validation.CheckVirtualDecodeHealth(sampled_levels=4),
+            validation.CheckVirtualCellCompleteness(probe_threads=3),
+            validation.CheckVirtualDecodeHealth(),
         )

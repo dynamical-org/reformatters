@@ -250,7 +250,7 @@ _DECLINED_AT_LEAD_0 = (("SUNSD", "surface"),)
 
 
 @pytest.mark.parametrize("fixture_name", _IDX_FIXTURES)
-def test_every_requested_variable_maps_to_a_real_message(
+def test_source_index_matches_declared_output_cells(
     template_ds: xr.DataTree,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -322,3 +322,10 @@ def test_every_requested_variable_maps_to_a_real_message(
     )
     cells = [(r.data_var.path, tuple(sorted(dict(r.out_loc).items()))) for r in refs]
     assert len(set(cells)) == len(cells)
+    for var in coord.data_vars:
+        if var.group is ROOT:
+            continue
+        declared = coord.variable_out_loc(var)[var.group]
+        assert isinstance(declared, tuple)
+        actual = {ref.out_loc[var.group] for ref in refs if ref.data_var == var}
+        assert set(declared) == actual, (fixture_name, var.path)

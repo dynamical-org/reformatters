@@ -1,18 +1,24 @@
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Generic, TypeVar
+from functools import cache
+from typing import Any, ClassVar, Generic, TypeVar
 
 import icechunk
 import pandas as pd
 import xarray as xr
 
-from reformatters.common.config_models import ROOT
+from reformatters.common.config_models import ROOT, DataVar
 from reformatters.common.region_job import CoordinateValue
 from reformatters.common.time_utils import whole_hours
-from reformatters.common.types import Dim
+from reformatters.common.types import Dim, VerticalGroup
 from reformatters.noaa.gefs.gefs_config_models import (
     FILE_RESOLUTIONS,
     GEFSSourceFileType,
     NoaaGefsVirtualDataVar,
+)
+from reformatters.noaa.gefs.virtual_template_config import (
+    HEIGHT_ABOVE_MEAN_SEA_LEVELS,
+    MODEL_LEVELS,
+    PRESSURE_LEVELS,
 )
 from reformatters.noaa.noaa_virtual_region_job import (
     NoaaVirtualRegionJob,
@@ -21,6 +27,47 @@ from reformatters.noaa.noaa_virtual_region_job import (
 
 S3_LOCATION_PREFIX = "s3://noaa-gefs-pds/"
 S3_BUCKET_REGION = "us-east-1"
+
+_A_STANDARD_PRESSURE_LEVELS = frozenset(
+    {1000, 925, 850, 700, 500, 250, 200, 100, 50, 10}
+)
+_A_PRESSURE_LEVELS = {
+    "HGT": _A_STANDARD_PRESSURE_LEVELS | {300},
+    "TMP": _A_STANDARD_PRESSURE_LEVELS,
+    "RH": _A_STANDARD_PRESSURE_LEVELS,
+    "UGRD": _A_STANDARD_PRESSURE_LEVELS | {300, 400},
+    "VGRD": _A_STANDARD_PRESSURE_LEVELS | {300, 400},
+    "VVEL": frozenset({850}),
+}
+_ICING_PRESSURE_LEVELS = frozenset({800, 700, 600, 500, 400, 300})
+
+
+@cache
+def _vertical_levels(
+    group: VerticalGroup, element: str, file_type: GEFSSourceFileType
+) -> tuple[float | int, ...]:
+    if file_type == "a":
+        assert group == "pressure_level"
+        return tuple(
+            level for level in PRESSURE_LEVELS if level in _A_PRESSURE_LEVELS[element]
+        )
+    assert file_type == "b"
+    if group == "model_level":
+        return tuple(MODEL_LEVELS)
+    if group == "height_above_mean_sea_level":
+        return tuple(HEIGHT_ABOVE_MEAN_SEA_LEVELS)
+    assert group == "pressure_level"
+    if element == "O3MR":
+        return tuple(level for level in PRESSURE_LEVELS if level <= 400)
+    if element in ("ICIP", "ICSEV"):
+        return tuple(
+            level for level in PRESSURE_LEVELS if level in _ICING_PRESSURE_LEVELS
+        )
+    a_levels = _A_PRESSURE_LEVELS.get(element, ())
+    minimum = 10 if element in ("RH", "ABSV", "CLMR") else 1
+    return tuple(
+        level for level in PRESSURE_LEVELS if level >= minimum and level not in a_levels
+    )
 
 
 def gefs_virtual_chunk_containers() -> tuple[icechunk.VirtualChunkContainer, ...]:
@@ -87,6 +134,19 @@ class NoaaGefsForecastVirtualSourceFileCoord(NoaaGefsVirtualSourceFileCoord):
             "init_time": self.init_time,
             "lead_time": self.lead_time,
             "ensemble_member": self.ensemble_member,
+        }
+
+    def variable_out_loc(
+        self, var: DataVar[Any]
+    ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
+        if var.group is ROOT or self.source_file_type == "s":
+            return self.out_loc()
+        assert isinstance(var, NoaaGefsVirtualDataVar)
+        return {
+            **self.out_loc(),
+            var.group: _vertical_levels(
+                var.group, var.internal_attrs.grib_element, self.source_file_type
+            ),
         }
 
 

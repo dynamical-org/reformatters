@@ -1,11 +1,11 @@
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Final, assert_never
+from typing import Any, ClassVar, Final, assert_never
 
 import icechunk
 import pandas as pd
 import xarray as xr
 
-from reformatters.common.config_models import ROOT
+from reformatters.common.config_models import ROOT, DataVar
 from reformatters.common.download import (
     gcs_download_to_disk,
     s3_download_to_disk,
@@ -31,6 +31,8 @@ from reformatters.ecmwf.ecmwf_virtual_source import (
 )
 
 from .template_config import (
+    AIFS_2026_UPGRADE_DATE,
+    PRESSURE_LEVELS,
     EcmwfAifsSingleVirtualDataVar,
 )
 
@@ -83,6 +85,22 @@ class EcmwfAifsSingleForecastVirtualSourceFileCoord(EcmwfVirtualSourceFileCoord)
 
     def out_loc(self) -> Mapping[Dim, CoordinateValue]:
         return {"init_time": self.init_time, "lead_time": self.lead_time}
+
+    def variable_out_loc(
+        self, var: DataVar[Any]
+    ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
+        assert isinstance(var, EcmwfAifsSingleVirtualDataVar)
+        if var.group is ROOT:
+            return self.out_loc()
+        has_10_hpa = (
+            self.init_time >= AIFS_2026_UPGRADE_DATE and var.internal_attrs.has_10_hpa
+        )
+        return {
+            **self.out_loc(),
+            "pressure_level": tuple(
+                level for level in PRESSURE_LEVELS if level != 10 or has_10_hpa
+            ),
+        }
 
 
 class EcmwfAifsSingleForecastVirtualRegionJob(

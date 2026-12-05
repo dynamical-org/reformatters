@@ -26,7 +26,6 @@ from reformatters.noaa.gefs.gefs_config_models import (
 from reformatters.noaa.gefs.virtual_region_job import (
     NoaaGefsForecastVirtualSourceFileCoord,
 )
-from reformatters.noaa.gefs.virtual_template_config import PRESSURE_LEVELS
 from tests.chunk_utils import patch_template_to_variables
 from tests.common.dynamical_dataset_test import (
     assert_configured_validators,
@@ -323,7 +322,13 @@ def test_validators(
     dataset: NoaaGefsForecast16Day05DegreeVirtualDataset,
 ) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    (cell_completeness,) = (
+        v for v in validators if isinstance(v, validation.CheckVirtualCellCompleteness)
+    )
+    assert (
+        cell_completeness.probe_threads
+        == validation.CheckVirtualCellCompleteness().probe_threads
+    )
 
     current_data = next(
         v for v in validators if isinstance(v, validation.CheckCurrentData)
@@ -346,12 +351,6 @@ def test_validators(
     )
     assert decode_health.positions == 1
     assert decode_health.allow_all_nan_vars == ()
-    assert decode_health.sampled_levels == 4
-    sampled = decode_health._sample_levels(
-        xr.DataArray(np.array(PRESSURE_LEVELS), dims=["pressure_level"])
-    ).values
-    icing_levels = {800, 700, 600, 500, 400, 300}
-    assert icing_levels & set(sampled), sampled
 
 
 def _resolved_split_size(

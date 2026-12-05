@@ -54,6 +54,7 @@ _STATIC_COMMENT = "Time-invariant field published at lead time 0 only."
 class EcmwfAifsSingleVirtualInternalAttrs(EcmwfInternalAttrs):
     # The source publishes this variable only at lead time 0 (static fields).
     lead_0_only: bool = False
+    has_10_hpa: bool = True
 
 
 class EcmwfAifsSingleVirtualDataVar(EcmwfDataVar):
@@ -181,6 +182,7 @@ def _var(
     date_available: Timestamp | None,
     lead_0_only: bool,
     filters: Sequence[CodecConfig] | None,
+    has_10_hpa: bool = True,
 ) -> EcmwfAifsSingleVirtualDataVar:
     # Default to the K->C filter for temperature params; a var may override with
     # explicit filters (e.g. geopotential -> height).
@@ -207,6 +209,7 @@ def _var(
             grib_index_level_value=level_value,
             date_available=date_available,
             lead_0_only=lead_0_only,
+            has_10_hpa=has_10_hpa,
             # Virtual chunks are never rewritten, so no rounding; the remaining
             # required fields drive materialized GRIB reads and are unused here.
             keep_mantissa_bits="no-rounding",
@@ -261,6 +264,7 @@ def _pressure_var(
     standard_name: str | None = None,
     comment: str | None = None,
     filters: Sequence[CodecConfig] | None = None,
+    has_10_hpa: bool = True,
 ) -> EcmwfAifsSingleVirtualDataVar:
     return _var(
         name,
@@ -277,6 +281,7 @@ def _pressure_var(
         date_available=None,
         lead_0_only=False,
         filters=filters,
+        has_10_hpa=has_10_hpa,
     )
 
 
@@ -623,6 +628,7 @@ def _pressure_data_vars() -> list[EcmwfAifsSingleVirtualDataVar]:
             long_name="Specific humidity",
             units="1",
             standard_name="specific_humidity",
+            has_10_hpa=False,
             comment="The source provides no 10 hPa level for this variable; that level is always NaN.",
         ),
     ]

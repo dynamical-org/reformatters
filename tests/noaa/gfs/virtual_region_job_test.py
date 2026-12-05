@@ -16,6 +16,12 @@ from reformatters.noaa.gfs.analysis_virtual.region_job import (
 from reformatters.noaa.gfs.analysis_virtual.template_config import (
     NoaaGfsAnalysisVirtualTemplateConfig,
 )
+from reformatters.noaa.gfs.forecast_virtual.region_job import (
+    NoaaGfsForecastVirtualSourceFileCoord,
+)
+from reformatters.noaa.gfs.forecast_virtual.template_config import (
+    NoaaGfsForecastVirtualTemplateConfig,
+)
 from reformatters.noaa.gfs.virtual_region_job import (
     _PROBE_VERTICAL_LEVEL,
     PGRB2_PREFERRED_MESSAGES,
@@ -60,6 +66,75 @@ def index_lines(
     return parse_grib_index_lines(
         cached_grib_index(index_url(era, file_type, lead_hours, hour), _DATASET_ID)
     )
+
+
+@pytest.mark.parametrize(
+    ("coord_class", "config"),
+    [
+        (NoaaGfsAnalysisVirtualSourceFileCoord, TEMPLATE_CONFIG),
+        (NoaaGfsForecastVirtualSourceFileCoord, NoaaGfsForecastVirtualTemplateConfig()),
+    ],
+    ids=("analysis", "forecast"),
+)
+def test_each_product_declares_only_the_levels_it_writes(
+    coord_class: type[
+        NoaaGfsAnalysisVirtualSourceFileCoord | NoaaGfsForecastVirtualSourceFileCoord
+    ],
+    config: NoaaGfsAnalysisVirtualTemplateConfig | NoaaGfsForecastVirtualTemplateConfig,
+) -> None:
+    vars_by_path = {var.path: var for var in config.data_vars}
+    pgrb2b_levels = {
+        125,
+        175,
+        225,
+        275,
+        325,
+        375,
+        425,
+        475,
+        525,
+        575,
+        625,
+        675,
+        725,
+        775,
+        825,
+        875,
+    }
+    all_levels = set(config.dimension_coordinates()["pressure_level"])
+    primary_levels = all_levels - pgrb2b_levels
+    for file_type in ("pgrb2", "pgrb2b"):
+        coord = coord_class(
+            init_time=pd.Timestamp("2026-08-28T12:00"),
+            lead_time=pd.Timedelta("3h"),
+            file_type=file_type,
+            data_vars=[
+                var for var in vars_by_path.values() if carried_by(var, file_type)
+            ],
+        )
+        expected = {
+            "temperature": primary_levels if file_type == "pgrb2" else pgrb2b_levels,
+            "cloud_cover": (
+                {p for p in primary_levels if p >= 50 and p != 70}
+                if file_type == "pgrb2"
+                else pgrb2b_levels | {70}
+            ),
+        }
+        if file_type == "pgrb2":
+            expected.update(
+                specific_humidity=primary_levels, ozone_mixing_ratio=primary_levels
+            )
+        for name, levels in expected.items():
+            var = vars_by_path[f"pressure_level/{name}"]
+            declared = coord.variable_out_loc(var)["pressure_level"]
+            assert isinstance(declared, tuple)
+            assert set(declared) == levels
+        height = vars_by_path["height_above_mean_sea_level/temperature"]
+        declared = coord.variable_out_loc(height)["height_above_mean_sea_level"]
+        assert isinstance(declared, tuple)
+        assert set(declared) == (
+            {1829, 2743, 3658} if file_type == "pgrb2" else {305, 457, 610, 914, 4572}
+        )
 
 
 @pytest.mark.slow

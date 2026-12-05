@@ -64,6 +64,7 @@ class EcmwfAifsEnsForecastVirtualDataset(
             # Hand value from the GCS source regime starting 2026-10-27T12Z; measure with --days after it.
             validation.CheckCurrentData(max_delay=timedelta(hours=8, minutes=13)),
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualCellCompleteness(),
             validation.CheckVirtualDecodeHealth(
                 sampled_leads=3, sampled_levels=2, max_workers=2
             ),

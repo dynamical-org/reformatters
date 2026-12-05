@@ -198,7 +198,13 @@ def test_operational_kubernetes_resources(
 
 def test_validators(dataset: EcmwfAifsSingleForecastVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    (cell_completeness,) = (
+        v for v in validators if isinstance(v, validation.CheckVirtualCellCompleteness)
+    )
+    assert (
+        cell_completeness.probe_threads
+        == validation.CheckVirtualCellCompleteness().probe_threads
+    )
     (completeness,) = [
         v
         for v in validators
