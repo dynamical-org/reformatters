@@ -80,8 +80,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
     virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=30)
     validation_monitor_schedule: ClassVar[str | None] = None
     validation_monitor_margin: ClassVar[timedelta | None] = None
-    # Validation failures in a row of a queued materialized update that re-pass without alerting.
-    quiet_validation_failures: ClassVar[int] = 1
+    materialized_quiet_validation_failures: ClassVar[int] = 1
 
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
         """
@@ -325,7 +324,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         if (
             materialized_job is None
             or kubernetes.retry_number(reformat_job_name)
-            >= self.quiet_validation_failures
+            >= self.materialized_quiet_validation_failures
         ):
             try:
                 with self._validation_monitor(reformat_job_name):

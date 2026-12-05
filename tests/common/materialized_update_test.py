@@ -830,7 +830,7 @@ def test_every_repass_validation_failure_pages_before_backoff(
 
 
 @pytest.mark.parametrize(("name", "quiet"), [("job-r1", True), ("job-r2", False)])
-def test_quiet_validation_failures_setting_sets_first_paging_repass(
+def test_materialized_quiet_validation_failures_sets_first_paging_repass(
     pilot: Pilot,
     telemetry: tuple[Mock, Mock],
     monkeypatch: pytest.MonkeyPatch,
@@ -839,7 +839,9 @@ def test_quiet_validation_failures_setting_sets_first_paging_repass(
     quiet: bool,
 ) -> None:
     checkins, events = telemetry
-    monkeypatch.setattr(type(pilot.dataset), "quiet_validation_failures", 2)
+    monkeypatch.setattr(
+        type(pilot.dataset), "materialized_quiet_validation_failures", 2
+    )
     pilot.validate.side_effect = validation.OperationalValidationError("missing data")
     submit = Mock(return_value=True)
     monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)

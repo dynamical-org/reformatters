@@ -23,7 +23,7 @@ class EcmwfAifsEnsForecastDataset(
     region_job_class: type[EcmwfAifsEnsForecastRegionJob] = (
         EcmwfAifsEnsForecastRegionJob
     )
-    quiet_validation_failures: ClassVar[int] = 2
+    materialized_quiet_validation_failures: ClassVar[int] = 2
 
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
         workers = 2 * self.num_variable_groups()
