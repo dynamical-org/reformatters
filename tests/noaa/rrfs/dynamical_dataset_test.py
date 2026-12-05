@@ -78,8 +78,8 @@ def test_operational_jobs_are_enabled_and_use_the_source_container(
         (
             NoaaRrfsForecast84HourVirtualDataset,
             57,
-            timedelta(hours=6, minutes=5, seconds=10),
-            timedelta(minutes=3, seconds=23),
+            timedelta(hours=6, minutes=6, seconds=16),
+            timedelta(minutes=4, seconds=29),
             "57 0,6,12,18 * * *",
             timedelta(hours=6, minutes=58, seconds=47),
             timedelta(minutes=133),
@@ -87,8 +87,8 @@ def test_operational_jobs_are_enabled_and_use_the_source_container(
         (
             NoaaRrfsForecast18HourVirtualDataset,
             56,
-            timedelta(hours=3, minutes=4, seconds=24),
-            timedelta(minutes=3, seconds=8),
+            timedelta(hours=3, minutes=5, seconds=20),
+            timedelta(minutes=4, seconds=4),
             "56 0,3,6,9,12,15,18,21 * * *",
             timedelta(hours=3, minutes=57, seconds=16),
             timedelta(minutes=133),
@@ -96,8 +96,8 @@ def test_operational_jobs_are_enabled_and_use_the_source_container(
         (
             NoaaRrfsForecastSubHourlyVirtualDataset,
             73,
-            timedelta(hours=1, minutes=2, seconds=37),
-            timedelta(minutes=1, seconds=21),
+            timedelta(hours=1, minutes=2, seconds=57),
+            timedelta(minutes=1, seconds=41),
             "13 * * * *",
             timedelta(hours=2, minutes=14, seconds=16),
             timedelta(minutes=138),
@@ -105,8 +105,8 @@ def test_operational_jobs_are_enabled_and_use_the_source_container(
         (
             NoaaRrfsEnsForecastVirtualDataset,
             56,
-            timedelta(hours=6, minutes=5, seconds=16),
-            timedelta(minutes=4),
+            timedelta(hours=6, minutes=5, seconds=47),
+            timedelta(minutes=4, seconds=31),
             "56 0,6,12,18 * * *",
             timedelta(hours=6, minutes=57, seconds=16),
             timedelta(minutes=127),
@@ -163,13 +163,24 @@ def test_poll_deadline_update_schedule_and_decode_health(
         - pd.Timedelta(seconds=30)
     )
     assert gap < pd.Timedelta(0)
-    current, completeness, decode = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == max_delay
+    completeness = checks[validation.CheckVirtualManifestCompleteness]
     assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
     assert completeness.min_present_fraction == (
         (6 / 18, 1.0) if cls is NoaaRrfsForecastSubHourlyVirtualDataset else (1.0,)
     )
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
     assert decode.max_workers == 2
     assert decode.allow_all_nan_vars == (

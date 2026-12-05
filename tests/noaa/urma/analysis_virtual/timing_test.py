@@ -118,7 +118,7 @@ def test_unshifted_window_and_actual_fire_poll_deadline(tmp_path: Path) -> None:
     assert not cron.suspend
     assert cron.as_kubernetes_object()["spec"]["suspend"] is False
     assert (cron.workers_total, cron.parallelism) == (1, 1)
-    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=9)
+    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=23)
     for now in (
         FIRE,
         FIRE + pd.Timedelta("25min"),

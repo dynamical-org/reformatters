@@ -35,19 +35,26 @@ def test_active_writer_polls_across_the_next_fire(tmp_path: Path) -> None:
     assert cron.as_kubernetes_object()["spec"]["suspend"] is False
     assert (cron.workers_total, cron.parallelism) == (1, 1)
     assert cron.schedule == "26 * * * *"
-    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=9)
+    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=12)
     assert cron.active_deadline == cron.pod_active_deadline
-    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=43)
+    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=46)
     fire = pd.Timestamp("2026-10-16T00:26")
     deadline = dataset._virtual_poll_deadline(fire)
     assert fire + timedelta(hours=1) < deadline < fire + cron.pod_active_deadline
-    assert deadline < fire + cron.pod_active_deadline
+    assert deadline == fire + timedelta(minutes=61, seconds=26)
     assert dataset.region_job_class.operational_update_window == pd.Timedelta("24h")
-    current, complete, decode = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(minutes=74)
-    assert isinstance(complete, validation.CheckVirtualManifestCompleteness)
-    assert isinstance(decode, validation.CheckVirtualDecodeHealth)
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-rtma-pds/"
 

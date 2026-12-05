@@ -181,8 +181,14 @@ def test_operational_kubernetes_resources(
 
     assert update_cron_job.name == f"{dataset.dataset_id}-update"
     assert update_cron_job.schedule == "29 3,9,15,21 * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(
-        hours=6, minutes=2, seconds=27
+    assert (
+        update_cron_job.active_deadline
+        == update_cron_job.pod_active_deadline
+        == timedelta(hours=6, minutes=2, seconds=35)
+    )
+    fire = update_cron_job.next_fire_time(dataset.template_config.append_dim_start)
+    assert dataset._virtual_poll_deadline(fire) == fire + timedelta(
+        hours=6, minutes=1, seconds=49
     )
     # Each virtual Job has one worker.
     assert update_cron_job.workers_total == 1
@@ -209,7 +215,10 @@ def test_operational_update_window_spans_three_update_fires(
 
 def test_validators(dataset: NoaaGefsAnalysis025DegreeVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    assert len(validators) == 4
+    assert any(
+        isinstance(v, validation.CheckVirtualCellCompleteness) for v in validators
+    )
 
     current_data = next(
         v for v in validators if isinstance(v, validation.CheckCurrentData)

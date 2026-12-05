@@ -56,12 +56,12 @@ def test_polling_overlaps_next_fire_and_leaves_validation_time(
     assert (
         cron.active_deadline
         == cron.pod_active_deadline
-        == timedelta(minutes=63, seconds=31)
+        == timedelta(minutes=64, seconds=39)
     )
     assert dataset._virtual_poll_deadline(fire) == deadline
     assert dataset._virtual_poll_deadline(fire + timedelta(minutes=10)) == deadline
     assert deadline - cron.next_fire_time(fire) == timedelta(seconds=104)
-    assert fire + cron.pod_active_deadline - deadline == timedelta(seconds=107)
+    assert fire + cron.pod_active_deadline - deadline == timedelta(seconds=175)
 
 
 @pytest.mark.slow
@@ -205,7 +205,6 @@ def test_operational_kubernetes_resources(
     assert update_cron_job.workers_total == 1
     assert update_cron_job.parallelism == 1
     assert update_cron_job.schedule == "42 * * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(minutes=63, seconds=31)
     assert update_cron_job.cpu == "4"
     assert not update_cron_job.suspend
     assert len(update_cron_job.secret_names) > 0
@@ -213,7 +212,10 @@ def test_operational_kubernetes_resources(
 
 def test_validators(dataset: NoaaHrrrForecast18HourVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    assert len(validators) == 4
+    assert any(
+        isinstance(v, validation.CheckVirtualCellCompleteness) for v in validators
+    )
     (current_data,) = [
         validator
         for validator in validators

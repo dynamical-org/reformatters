@@ -16,8 +16,10 @@ from .template_config import NoaaUrmaAnalysisVirtualTemplateConfig
 
 class NoaaUrmaAnalysisVirtualDataset(NoaaRtmaAnalysisVirtualDataset):
     update_schedule: ClassVar[str] = "35 * * * *"
+    update_deadline: ClassVar[timedelta] = timedelta(hours=1, minutes=2, seconds=23)
     max_delay: ClassVar[timedelta] = timedelta(hours=7, minutes=17)
     update_cron_suspended: ClassVar[bool] = False
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=57)
 
     template_config: NoaaUrmaAnalysisVirtualTemplateConfig = (
         NoaaUrmaAnalysisVirtualTemplateConfig()

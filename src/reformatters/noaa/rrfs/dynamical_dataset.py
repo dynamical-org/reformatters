@@ -84,4 +84,5 @@ class NoaaRrfsDataset(
             validation.CheckVirtualDecodeHealth(
                 max_workers=2, allow_all_nan_vars=self.allow_all_nan_vars
             ),
+            validation.CheckVirtualCellCompleteness(),
         )

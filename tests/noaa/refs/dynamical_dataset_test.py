@@ -154,8 +154,8 @@ def assert_offset_gdal_samples(
 @pytest.mark.parametrize(
     ("dataset_class", "offset", "duration", "grace", "max_delay"),
     [
-        (NoaaRefsForecastHourlyVirtualDataset, 94, "6h6m", "4m44s", "150m"),
-        (NoaaRefsForecast3HourlyVirtualDataset, 96, "6h2m55s", "1m39s", "2h36m"),
+        (NoaaRefsForecastHourlyVirtualDataset, 94, "6h6m41s", "5m25s", "150m"),
+        (NoaaRefsForecast3HourlyVirtualDataset, 96, "6h3m15s", "1m59s", "2h36m"),
     ],
 )
 def test_operational_configuration_requires_complete_manifests(
@@ -194,7 +194,7 @@ def test_operational_configuration_requires_complete_manifests(
     )
     init = pd.Timestamp("2026-10-11T18")
     fire = init + pd.Timedelta(minutes=offset)
-    cutoff = fire + pd.Timedelta(duration) - pd.Timedelta(grace)
+    cutoff = fire + pd.Timedelta("6h1m16s")
     assert dataset.virtual_poll_deadline_grace == pd.Timedelta(grace)
     assert dataset._virtual_poll_deadline(fire) == cutoff
     assert (
@@ -209,11 +209,22 @@ def test_operational_configuration_requires_complete_manifests(
         dataset.icechunk_virtual_config.containers[0].url_prefix
         == "s3://noaa-rrfs-ops-pds/"
     )
-    current, completeness, decode = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == pd.Timedelta(max_delay)
+    completeness = checks[validation.CheckVirtualManifestCompleteness]
     assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
     assert completeness.min_present_fraction == (1.0,)
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
     assert decode.allow_all_nan_vars == ()
     assert decode.max_workers == 2

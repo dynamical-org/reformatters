@@ -24,10 +24,10 @@ class NoaaRtmaAnalysisVirtualDataset(
     DynamicalDataset[RtmaDataVar, NoaaRtmaAnalysisVirtualSourceFileCoord]
 ):
     update_schedule: ClassVar[str] = "26 * * * *"
-    update_deadline: ClassVar[timedelta] = timedelta(hours=1, minutes=2, seconds=9)
+    update_deadline: ClassVar[timedelta] = timedelta(hours=1, minutes=2, seconds=12)
     update_cron_suspended: ClassVar[bool] = False
     max_delay: ClassVar[timedelta] = timedelta(minutes=74)
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=43)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=46)
 
     template_config: NoaaRtmaAnalysisVirtualTemplateConfig = (
         NoaaRtmaAnalysisVirtualTemplateConfig()
@@ -71,4 +71,5 @@ class NoaaRtmaAnalysisVirtualDataset(
             validation.CheckCurrentData(max_delay=self.max_delay),
             validation.CheckVirtualManifestCompleteness(),
             validation.CheckVirtualDecodeHealth(),
+            validation.CheckVirtualCellCompleteness(),
         )

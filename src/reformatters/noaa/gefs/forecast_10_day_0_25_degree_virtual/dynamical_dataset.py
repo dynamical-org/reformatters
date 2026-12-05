@@ -33,7 +33,7 @@ class NoaaGefsForecast10Day025DegreeVirtualDataset(
         NoaaGefsForecast10Day025DegreeVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=37)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=3, seconds=12)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -50,8 +50,8 @@ class NoaaGefsForecast10Day025DegreeVirtualDataset(
             name=f"{cron_job_name_prefix}-update",
             schedule="29 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=4, seconds=27),
-            active_deadline=timedelta(hours=6, minutes=4, seconds=27),
+            pod_active_deadline=timedelta(hours=6, minutes=5, seconds=2),
+            active_deadline=timedelta(hours=6, minutes=5, seconds=2),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="3.5",
@@ -68,4 +68,5 @@ class NoaaGefsForecast10Day025DegreeVirtualDataset(
             validation.CheckCurrentData(max_delay=timedelta(hours=4, minutes=9)),
             validation.CheckVirtualManifestCompleteness(),
             validation.CheckVirtualDecodeHealth(),
+            validation.CheckVirtualCellCompleteness(),
         )
