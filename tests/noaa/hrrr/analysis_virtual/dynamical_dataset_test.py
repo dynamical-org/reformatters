@@ -51,10 +51,10 @@ def test_polling_leaves_validation_time_inside_single_deadline(
     fire = pd.Timestamp("2026-10-02T00:31")
     deadline = pd.Timestamp("2026-10-02T01:32:45")
 
-    assert cron.pod_active_deadline == timedelta(minutes=63, seconds=22)
+    assert cron.pod_active_deadline == timedelta(hours=1, minutes=4, seconds=1)
     assert dataset._virtual_poll_deadline(fire) == deadline
     assert dataset._virtual_poll_deadline(fire + timedelta(minutes=10)) == deadline
-    assert fire + cron.pod_active_deadline - deadline == timedelta(seconds=97)
+    assert fire + cron.pod_active_deadline - deadline == timedelta(seconds=136)
 
 
 @pytest.mark.slow
@@ -199,7 +199,7 @@ def test_operational_kubernetes_resources(
     assert update_cron_job.parallelism == 1
     assert update_cron_job.schedule == "31 * * * *"
     assert update_cron_job.pod_active_deadline == timedelta(
-        hours=1, minutes=3, seconds=22
+        hours=1, minutes=4, seconds=1
     )
     assert update_cron_job.cpu == "4"
     assert not update_cron_job.suspend
@@ -208,7 +208,10 @@ def test_operational_kubernetes_resources(
 
 def test_validators(dataset: NoaaHrrrAnalysisVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    assert len(validators) == 4
+    assert any(
+        isinstance(v, validation.CheckVirtualCellCompleteness) for v in validators
+    )
     current_data = next(
         validator
         for validator in validators

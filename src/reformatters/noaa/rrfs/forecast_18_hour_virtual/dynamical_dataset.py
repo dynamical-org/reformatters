@@ -12,10 +12,10 @@ from .template_config import NoaaRrfsForecast18HourVirtualTemplateConfig
 
 class NoaaRrfsForecast18HourVirtualDataset(NoaaRrfsDataset):
     update_offset_minutes: NonNegativeInt = 56
-    update_deadline: timedelta = timedelta(hours=3, minutes=4, seconds=24)
+    update_deadline: timedelta = timedelta(hours=3, minutes=5, seconds=20)
     concurrency_policy: ClassVar[ConcurrencyPolicy] = "Allow"
     max_delay: ClassVar[timedelta] = timedelta(minutes=133)
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=3, seconds=8)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=4, seconds=4)
     # Snow density is all NaN when the air 300 m above ground is 5 °C or warmer everywhere.
     allow_all_nan_vars: ClassVar[tuple[str, ...]] = ("new_snow_density_surface",)
     template_config: NoaaRrfsForecast18HourVirtualTemplateConfig = (

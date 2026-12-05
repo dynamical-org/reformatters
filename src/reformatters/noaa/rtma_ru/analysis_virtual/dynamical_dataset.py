@@ -11,9 +11,10 @@ from .template_config import NoaaRtmaRuAnalysisVirtualTemplateConfig
 
 class NoaaRtmaRuAnalysisVirtualDataset(NoaaRtmaAnalysisVirtualDataset):
     update_schedule: ClassVar[str] = "6,21,36,51 * * * *"
-    update_deadline: ClassVar[timedelta] = timedelta(minutes=17, seconds=9)
+    update_deadline: ClassVar[timedelta] = timedelta(minutes=18, seconds=5)
     update_cron_suspended: ClassVar[bool] = False
     max_delay: ClassVar[timedelta] = timedelta(minutes=43)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=99)
 
     template_config: NoaaRtmaRuAnalysisVirtualTemplateConfig = (
         NoaaRtmaRuAnalysisVirtualTemplateConfig()

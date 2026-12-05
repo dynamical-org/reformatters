@@ -12,10 +12,10 @@ from .template_config import NoaaRrfsEnsForecastVirtualTemplateConfig
 
 class NoaaRrfsEnsForecastVirtualDataset(NoaaRrfsDataset):
     update_offset_minutes: NonNegativeInt = 56
-    update_deadline: timedelta = timedelta(hours=6, minutes=5, seconds=16)
+    update_deadline: timedelta = timedelta(hours=6, minutes=5, seconds=47)
     concurrency_policy: ClassVar[ConcurrencyPolicy] = "Allow"
     max_delay: ClassVar[timedelta] = timedelta(minutes=127)
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=4)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=4, seconds=31)
     template_config: NoaaRrfsEnsForecastVirtualTemplateConfig = (
         NoaaRrfsEnsForecastVirtualTemplateConfig()
     )

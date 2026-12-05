@@ -33,7 +33,7 @@ class NoaaHrrrAnalysisVirtualDataset(
         NoaaHrrrAnalysisVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=1, seconds=37)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=16)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -57,8 +57,8 @@ class NoaaHrrrAnalysisVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="31 * * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=1, minutes=3, seconds=22),
-            active_deadline=timedelta(hours=1, minutes=3, seconds=22),
+            pod_active_deadline=timedelta(hours=1, minutes=4, seconds=1),
+            active_deadline=timedelta(hours=1, minutes=4, seconds=1),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="4",
@@ -80,4 +80,5 @@ class NoaaHrrrAnalysisVirtualDataset(
                     "percent_frozen_precipitation_surface",
                 )
             ),
+            validation.CheckVirtualCellCompleteness(),
         )

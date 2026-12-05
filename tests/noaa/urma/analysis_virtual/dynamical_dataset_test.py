@@ -45,16 +45,17 @@ def test_urma_operations_storage_and_validators(tmp_path: Path) -> None:
     (cron,) = dataset.operational_kubernetes_resources("test-image")
     assert cron.as_kubernetes_object()["spec"]["suspend"] is False
     assert cron.schedule == "35 * * * *"
-    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=9)
+    assert cron.pod_active_deadline == timedelta(minutes=62, seconds=23)
     assert cron.active_deadline == cron.pod_active_deadline
-    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=43)
+    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=57)
     assert (cron.workers_total, cron.parallelism) == (1, 1)
     assert (cron.cpu, cron.memory) == ("1.7", "7G")
-    current, completeness, decode = dataset.validators()
+    current, completeness, decode, cells = dataset.validators()
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(hours=7, minutes=17)
     assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
+    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert not decode.allow_all_nan_vars
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-urma-pds/"

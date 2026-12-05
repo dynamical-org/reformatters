@@ -40,9 +40,9 @@ def test_active_quarter_hour_overlapping_polling_configuration(tmp_path: Path) -
     assert (cron.workers_total, cron.parallelism) == (1, 1)
     assert (cron.cpu, cron.memory) == ("1.7", "7G")
     assert cron.schedule == "6,21,36,51 * * * *"
-    assert cron.pod_active_deadline == timedelta(minutes=17, seconds=9)
+    assert cron.pod_active_deadline == timedelta(minutes=18, seconds=5)
     assert cron.active_deadline == cron.pod_active_deadline
-    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=43)
+    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=99)
     assert dataset.region_job_class.operational_update_window == pd.Timedelta("24h")
     for minute in (6, 21, 36, 51):
         fire = pd.Timestamp("2026-10-16T00:00") + timedelta(minutes=minute)
@@ -56,11 +56,12 @@ def test_active_quarter_hour_overlapping_polling_configuration(tmp_path: Path) -
             < fire + cron.pod_active_deadline
             < cron.next_fire_time(cron.next_fire_time(fire))
         )
-    current, complete, decode = dataset.validators()
+    current, complete, decode, cells = dataset.validators()
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(minutes=43)
     assert isinstance(complete, validation.CheckVirtualManifestCompleteness)
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
+    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert not decode.allow_all_nan_vars
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-rtma-pds/"

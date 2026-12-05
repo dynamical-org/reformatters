@@ -31,7 +31,7 @@ class NoaaHrrrForecast18HourVirtualDataset(
         NoaaHrrrForecast18HourVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=107)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=175)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -54,8 +54,8 @@ class NoaaHrrrForecast18HourVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="42 * * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(minutes=63, seconds=31),
-            active_deadline=timedelta(minutes=63, seconds=31),
+            pod_active_deadline=timedelta(minutes=64, seconds=39),
+            active_deadline=timedelta(minutes=64, seconds=39),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="4",
@@ -76,4 +76,5 @@ class NoaaHrrrForecast18HourVirtualDataset(
                 min_present_fraction=(0.05, 1.0)
             ),
             validation.CheckVirtualDecodeHealth(),
+            validation.CheckVirtualCellCompleteness(),
         )

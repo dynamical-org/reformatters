@@ -12,10 +12,10 @@ from .template_config import NoaaRrfsForecastSubHourlyVirtualTemplateConfig
 
 class NoaaRrfsForecastSubHourlyVirtualDataset(NoaaRrfsDataset):
     update_offset_minutes: NonNegativeInt = 73
-    update_deadline: timedelta = timedelta(minutes=62, seconds=37)
+    update_deadline: timedelta = timedelta(minutes=62, seconds=57)
     concurrency_policy: ClassVar[ConcurrencyPolicy] = "Allow"
     max_delay: ClassVar[timedelta] = timedelta(minutes=138)
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=81)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=101)
     # 00Z and 12Z source publication can continue past the poll deadline.
     min_present_fraction: ClassVar[tuple[float, ...]] = (6 / 18, 1.0)
     template_config: NoaaRrfsForecastSubHourlyVirtualTemplateConfig = (

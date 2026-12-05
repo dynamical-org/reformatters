@@ -35,7 +35,7 @@ class NoaaGefsAnalysis025DegreeVirtualDataset(
         NoaaGefsAnalysis025DegreeVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=38)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=46)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -54,8 +54,8 @@ class NoaaGefsAnalysis025DegreeVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="29 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=2, seconds=27),
-            active_deadline=timedelta(hours=6, minutes=2, seconds=27),
+            pod_active_deadline=timedelta(hours=6, minutes=2, seconds=35),
+            active_deadline=timedelta(hours=6, minutes=2, seconds=35),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="1.7",
@@ -73,4 +73,5 @@ class NoaaGefsAnalysis025DegreeVirtualDataset(
             # Every ingested position is whole, so no leading fraction tier is needed.
             validation.CheckVirtualManifestCompleteness(),
             validation.CheckVirtualDecodeHealth(),
+            validation.CheckVirtualCellCompleteness(),
         )
