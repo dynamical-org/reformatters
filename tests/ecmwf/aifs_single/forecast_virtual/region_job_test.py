@@ -71,7 +71,7 @@ def _coord(
 
 @pytest.mark.parametrize(
     ("init", "temperature_has_10_hpa"),
-    [("2026-05-12T18:00", False), ("2026-05-13T00:00", True)],
+    [("2026-05-12T00:00", False), ("2026-05-12T06:00", True)],
 )
 def test_declared_pressure_levels_follow_the_upgrade_and_exclude_10_hpa_humidity(
     init: str,

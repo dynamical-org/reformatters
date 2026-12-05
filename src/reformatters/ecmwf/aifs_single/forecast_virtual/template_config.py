@@ -37,7 +37,7 @@ _GRID_NLON = 1440
 PRESSURE_LEVELS = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 50, 10]
 
 # Model upgrade adding fscov and the 10 hPa pressure level.
-AIFS_2026_UPGRADE_DATE = pd.Timestamp("2026-05-13T00:00")
+AIFS_2026_UPGRADE_DATE = pd.Timestamp("2026-05-12T06:00")
 
 # ScaleOffset decodes on read as value / scale + offset. Temperatures are served in
 # degree_Celsius to match the materialized ecmwf-aifs-single-forecast; geopotential
