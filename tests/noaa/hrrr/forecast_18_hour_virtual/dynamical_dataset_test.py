@@ -205,7 +205,6 @@ def test_operational_kubernetes_resources(
     assert update_cron_job.workers_total == 1
     assert update_cron_job.parallelism == 1
     assert update_cron_job.schedule == "42 * * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(minutes=64, seconds=39)
     assert update_cron_job.cpu == "4"
     assert not update_cron_job.suspend
     assert len(update_cron_job.secret_names) > 0

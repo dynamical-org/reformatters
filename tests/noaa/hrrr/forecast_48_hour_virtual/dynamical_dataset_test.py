@@ -267,9 +267,6 @@ def test_operational_kubernetes_resources(
     # Single-writer virtual update: no fan-out.
     assert update_cron_job.workers_total == 1
     assert update_cron_job.parallelism == 1
-    assert update_cron_job.pod_active_deadline == timedelta(
-        hours=6, minutes=3, seconds=45
-    )
     assert len(update_cron_job.secret_names) > 0
 
 

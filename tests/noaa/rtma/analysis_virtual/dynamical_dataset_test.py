@@ -43,12 +43,18 @@ def test_active_writer_polls_across_the_next_fire(tmp_path: Path) -> None:
     assert fire + timedelta(hours=1) < deadline < fire + cron.pod_active_deadline
     assert deadline == fire + timedelta(minutes=61, seconds=26)
     assert dataset.region_job_class.operational_update_window == pd.Timedelta("24h")
-    current, complete, decode, cells = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(minutes=74)
-    assert isinstance(complete, validation.CheckVirtualManifestCompleteness)
-    assert isinstance(decode, validation.CheckVirtualDecodeHealth)
-    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-rtma-pds/"
 

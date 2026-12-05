@@ -56,12 +56,20 @@ def test_active_quarter_hour_overlapping_polling_configuration(tmp_path: Path) -
             < fire + cron.pod_active_deadline
             < cron.next_fire_time(cron.next_fire_time(fire))
         )
-    current, complete, decode, cells = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(minutes=43)
-    assert isinstance(complete, validation.CheckVirtualManifestCompleteness)
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
-    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert not decode.allow_all_nan_vars
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-rtma-pds/"

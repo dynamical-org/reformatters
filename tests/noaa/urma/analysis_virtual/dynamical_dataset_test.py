@@ -50,12 +50,20 @@ def test_urma_operations_storage_and_validators(tmp_path: Path) -> None:
     assert dataset.virtual_poll_deadline_grace == timedelta(seconds=57)
     assert (cron.workers_total, cron.parallelism) == (1, 1)
     assert (cron.cpu, cron.memory) == ("1.7", "7G")
-    current, completeness, decode, cells = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == timedelta(hours=7, minutes=17)
-    assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
-    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert not decode.allow_all_nan_vars
     (container,) = dataset.icechunk_virtual_config.containers
     assert container.url_prefix == "s3://noaa-urma-pds/"

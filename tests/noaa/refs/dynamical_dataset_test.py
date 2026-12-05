@@ -209,13 +209,23 @@ def test_operational_configuration_requires_complete_manifests(
         dataset.icechunk_virtual_config.containers[0].url_prefix
         == "s3://noaa-rrfs-ops-pds/"
     )
-    current, completeness, decode, cells = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == pd.Timedelta(max_delay)
+    completeness = checks[validation.CheckVirtualManifestCompleteness]
     assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
     assert completeness.min_present_fraction == (1.0,)
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
-    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert decode.allow_all_nan_vars == ()
     assert decode.max_workers == 2
 

@@ -163,15 +163,25 @@ def test_poll_deadline_update_schedule_and_decode_health(
         - pd.Timedelta(seconds=30)
     )
     assert gap < pd.Timedelta(0)
-    current, completeness, decode, cells = dataset.validators()
+    validators = dataset.validators()
+    assert len(validators) == 4
+    checks = {type(check): check for check in validators}
+    assert checks.keys() == {
+        validation.CheckCurrentData,
+        validation.CheckVirtualManifestCompleteness,
+        validation.CheckVirtualDecodeHealth,
+        validation.CheckVirtualCellCompleteness,
+    }
+    current = checks[validation.CheckCurrentData]
     assert isinstance(current, validation.CheckCurrentData)
     assert current.max_delay == max_delay
+    completeness = checks[validation.CheckVirtualManifestCompleteness]
     assert isinstance(completeness, validation.CheckVirtualManifestCompleteness)
     assert completeness.min_present_fraction == (
         (6 / 18, 1.0) if cls is NoaaRrfsForecastSubHourlyVirtualDataset else (1.0,)
     )
+    decode = checks[validation.CheckVirtualDecodeHealth]
     assert isinstance(decode, validation.CheckVirtualDecodeHealth)
-    assert isinstance(cells, validation.CheckVirtualCellCompleteness)
     assert decode.max_workers == 2
     assert decode.allow_all_nan_vars == (
         ("new_snow_density_surface",)
