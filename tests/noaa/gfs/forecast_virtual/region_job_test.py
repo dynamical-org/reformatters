@@ -16,7 +16,7 @@ from reformatters.noaa.gfs.forecast_virtual.region_job import (
 from reformatters.noaa.gfs.forecast_virtual.template_config import (
     NoaaGfsForecastVirtualTemplateConfig,
 )
-from reformatters.noaa.gfs.virtual_region_job import NoaaGfsFileType
+from reformatters.noaa.gfs.virtual_region_job import NoaaGfsFileType, carried_by
 from reformatters.noaa.gfs.virtual_template_config import (
     PRESSURE_LEVEL_INDEX_FORMAT,
     PRESSURE_LEVELS,
@@ -433,7 +433,7 @@ def test_every_source_message_reaches_an_array(
         init_time=init_time,
         lead_time=pd.Timedelta(hours=lead_hours),
         file_type=file_type,
-        data_vars=data_vars,
+        data_vars=[var for var in data_vars if carried_by(var, file_type)],
     )
 
     refs = job.file_refs(coord, file_size=10**10)
@@ -443,6 +443,13 @@ def test_every_source_message_reaches_an_array(
         (ref.data_var.path, tuple(sorted(ref.out_loc.items()))) for ref in refs
     }
     assert len(positions) == len(refs)
+    for var in coord.data_vars:
+        if var.group is ROOT:
+            continue
+        declared = coord.variable_out_loc(var)[var.group]
+        assert isinstance(declared, tuple)
+        actual = {ref.out_loc[var.group] for ref in refs if ref.data_var == var}
+        assert set(declared) == actual, (coord.get_url(), var.path)
 
 
 @pytest.mark.slow

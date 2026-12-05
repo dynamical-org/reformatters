@@ -31,7 +31,7 @@ class EcmwfAifsEnsForecastVirtualDataset(
     region_job_class: type[EcmwfAifsEnsForecastVirtualRegionJob] = (
         EcmwfAifsEnsForecastVirtualRegionJob
     )
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=5)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=5, seconds=34)
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
             containers=ecmwf_virtual_chunk_containers(s3_fallback_before=None),
@@ -47,8 +47,8 @@ class EcmwfAifsEnsForecastVirtualDataset(
                 name=f"{self.dataset_id}-update",
                 schedule="5 5,11,17,23 * * *",
                 concurrency_policy="Allow",
-                pod_active_deadline=timedelta(hours=6, minutes=6),
-                active_deadline=timedelta(hours=6, minutes=6),
+                pod_active_deadline=timedelta(hours=6, minutes=6, seconds=34),
+                active_deadline=timedelta(hours=6, minutes=6, seconds=34),
                 image=image_tag,
                 dataset_id=self.dataset_id,
                 cpu="1.7",
@@ -64,6 +64,7 @@ class EcmwfAifsEnsForecastVirtualDataset(
             # Hand value from the GCS source regime starting 2026-10-27T12Z; measure with --days after it.
             validation.CheckCurrentData(max_delay=timedelta(hours=8, minutes=13)),
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualCellCompleteness(),
             validation.CheckVirtualDecodeHealth(
                 sampled_leads=3, sampled_levels=2, max_workers=2
             ),

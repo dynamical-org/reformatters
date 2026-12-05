@@ -198,16 +198,23 @@ def test_operational_kubernetes_resources(
     assert update_cron_job.workers_total == 1
     assert update_cron_job.parallelism == 1
     assert update_cron_job.schedule == "13 3,9,15,21 * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(
-        hours=6, minutes=3, seconds=22
+    assert (
+        update_cron_job.pod_active_deadline
+        == update_cron_job.active_deadline
+        == timedelta(hours=6, minutes=4)
     )
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=2, seconds=19)
+    fire = pd.Timestamp("2026-08-28T03:13")
+    assert dataset._virtual_poll_deadline(fire) == pd.Timestamp("2026-08-28T09:14:41")
     assert len(update_cron_job.secret_names) > 0
     assert not update_cron_job.suspend
 
 
 def test_validators(dataset: NoaaGfsAnalysisVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    assert any(
+        isinstance(v, validation.CheckVirtualCellCompleteness) for v in validators
+    )
     current_data = next(
         v for v in validators if isinstance(v, validation.CheckCurrentData)
     )

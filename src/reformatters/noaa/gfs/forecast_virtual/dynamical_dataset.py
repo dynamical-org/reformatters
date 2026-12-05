@@ -34,7 +34,7 @@ class NoaaGfsForecastVirtualDataset(
         NoaaGfsForecastVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=31)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=3, seconds=49)
 
     materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
         MaterializedUpdateTrigger(target_cronjob="noaa-gfs-forecast-update"),
@@ -62,8 +62,8 @@ class NoaaGfsForecastVirtualDataset(
             name=f"{self.dataset_id}-update",
             schedule="13 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=4, seconds=12),
-            active_deadline=timedelta(hours=6, minutes=4, seconds=12),
+            pod_active_deadline=timedelta(hours=6, minutes=5, seconds=30),
+            active_deadline=timedelta(hours=6, minutes=5, seconds=30),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="3.5",
@@ -78,5 +78,6 @@ class NoaaGfsForecastVirtualDataset(
             # Allow for variation in source publication time.
             validation.CheckCurrentData(max_delay=timedelta(hours=3, minutes=57)),
             validation.CheckVirtualManifestCompleteness(),
+            validation.CheckVirtualCellCompleteness(),
             validation.CheckVirtualDecodeHealth(),
         )

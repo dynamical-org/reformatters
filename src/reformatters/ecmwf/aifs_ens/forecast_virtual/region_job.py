@@ -57,10 +57,18 @@ class EcmwfAifsEnsForecastVirtualSourceFileCoord(EcmwfVirtualSourceFileCoord):
         return {"init_time": self.init_time, "lead_time": self.lead_time}
 
     def variable_out_loc(
-        self,
-        var: DataVar[Any],  # noqa: ARG002 - all variables cover the file's members
+        self, var: DataVar[Any]
     ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
-        return {**self.out_loc(), "ensemble_member": self.ensemble_members}
+        assert isinstance(var, EcmwfAifsEnsVirtualDataVar)
+        return {
+            **self.out_loc(),
+            "ensemble_member": self.ensemble_members,
+            **(
+                {"pressure_level": self.levels_for(var)}
+                if var.group is not ROOT
+                else {}
+            ),
+        }
 
     def levels_for(self, var: EcmwfAifsEnsVirtualDataVar) -> tuple[int, ...]:
         return var_levels(var, self.pressure_levels)

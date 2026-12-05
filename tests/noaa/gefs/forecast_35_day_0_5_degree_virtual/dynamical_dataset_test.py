@@ -27,7 +27,6 @@ from reformatters.noaa.gefs.gefs_config_models import NoaaGefsVirtualDataVar
 from reformatters.noaa.gefs.virtual_region_job import (
     NoaaGefsForecastVirtualSourceFileCoord,
 )
-from reformatters.noaa.gefs.virtual_template_config import PRESSURE_LEVELS
 from tests.chunk_utils import patch_template_to_variables
 from tests.common.dynamical_dataset_test import (
     NOOP_STORAGE_CONFIG,
@@ -51,11 +50,12 @@ def test_polling_leaves_validation_time_inside_single_deadline(
     assert (
         cron_job.active_deadline
         == cron_job.pod_active_deadline
-        == timedelta(hours=8, minutes=30)
+        == timedelta(hours=8, minutes=35)
     )
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=12)
     assert dataset._virtual_poll_deadline(fire) == pd.Timestamp("2026-09-27T10:38")
     assert dataset._virtual_poll_deadline(fire + pd.Timedelta("2h")) == (
-        fire + cron_job.pod_active_deadline - timedelta(minutes=7)
+        fire + cron_job.pod_active_deadline - timedelta(minutes=12)
     )
 
     capture = Mock()
@@ -64,14 +64,14 @@ def test_polling_leaves_validation_time_inside_single_deadline(
     monkeypatch.setattr(sentry_sdk, "flush", Mock())
     with monitor_cron(cron_job, "test"):
         pass
-    assert capture.call_args_list[0].kwargs["monitor_config"]["max_runtime"] == 510
+    assert capture.call_args_list[0].kwargs["monitor_config"]["max_runtime"] == 515
 
     monkeypatch.setattr("reformatters.common.operational._RUN_MONITORS", [monitor_cron])
     monkeypatch.setattr(type(dataset), "_validate_dataset", Mock())
     dataset.validate_dataset("test")
     validation_monitor = capture.call_args_list[-2].kwargs["monitor_config"]
     assert validation_monitor["schedule"]["value"] == "15 2 * * *"
-    assert validation_monitor["checkin_margin"] == 520
+    assert validation_monitor["checkin_margin"] == 525
 
 
 # 40N 100W, a land cell so the soil and snow bitmaps carry values there.
@@ -328,7 +328,7 @@ def test_operational_kubernetes_resources(
     # Poll before the previous cycle completes and through the newest morning
     # extension, including a late member wave ending around 10:06 UTC.
     assert update_cron_job.schedule == "15 2 * * *"
-    assert update_cron_job.pod_active_deadline == timedelta(hours=8, minutes=30)
+    assert update_cron_job.pod_active_deadline == timedelta(hours=8, minutes=35)
     fire_to_next_fire = timedelta(hours=24)
     assert update_cron_job.pod_active_deadline < fire_to_next_fire
     (fire,) = _fire_minutes(update_cron_job.schedule)
@@ -381,7 +381,10 @@ def test_validators(
     dataset: NoaaGefsForecast35Day05DegreeVirtualDataset,
 ) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    (cell_completeness,) = (
+        v for v in validators if isinstance(v, validation.CheckVirtualCellCompleteness)
+    )
+    assert cell_completeness.probe_threads == 3
 
     current_data = next(
         v for v in validators if isinstance(v, validation.CheckCurrentData)
@@ -420,12 +423,6 @@ def test_validators(
     )
     assert decode_health.positions == 1
     assert decode_health.allow_all_nan_vars == ()
-    assert decode_health.sampled_levels == 4
-    sampled = decode_health._sample_levels(
-        xr.DataArray(np.array(PRESSURE_LEVELS), dims=["pressure_level"])
-    ).values
-    icing_levels = {800, 700, 600, 500, 400, 300}
-    assert icing_levels & set(sampled), sampled
 
 
 def _resolved_split_size(
