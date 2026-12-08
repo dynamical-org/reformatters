@@ -13,7 +13,7 @@ from reformatters.google.pardig.lr_archive import (
     SOURCE_CHUNKS,
     lr_archive_times,
 )
-from reformatters.google.pardig.virtual_template_config import (
+from reformatters.google.pardig.template_config import (
     PardigVirtualTemplateConfig,
 )
 

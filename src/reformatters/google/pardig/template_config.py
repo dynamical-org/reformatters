@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 import numpy as np
 import pandas as pd
@@ -19,13 +19,30 @@ from reformatters.common.config_models import (
 )
 from reformatters.common.template_config import TemplateConfig
 from reformatters.common.types import AppendDim, Dims, Timedelta, Timestamp
-from reformatters.common.zarr import BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE
+from reformatters.common.zarr import (
+    BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE,
+    BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE,
+)
 
 FREQUENCY = pd.Timedelta(minutes=15)
+GRID_SHAPE = (1801, 3600)
+PRECIPITATION_RATE_DIVISOR = 3.6
 _ACKNOWLEDGEMENTS = "https://storage.googleapis.com/weathernext-public/pardig-attributions-acknowledgements.pdf"
+_PRECIPITATION_RATE_ATTRS = DataVarAttrs(
+    long_name="Precipitation rate",
+    short_name="prate",
+    standard_name="precipitation_flux",
+    units="kg m-2 s-1",
+    step_type="instant",
+    comment="Instantaneous rates are capped at 75 mm/h (about 0.0208 kg m-2 s-1).",
+)
 
 
-def pardig_attribution(variant: str, catalog_url: str) -> str:
+def pardig_attribution(variant: Literal["LR", "NRT"]) -> str:
+    catalog_url = (
+        "https://developers.google.com/earth-engine/datasets/catalog/"
+        f"projects_gcp-public-data-weathernext_assets_PARDIG_1_{variant}"
+    )
     return (
         f"Google PARDIG-{variant} analysis data processed by dynamical.org from "
         "Google's experimental data. © 2026 Google LLC's machine learning models "
@@ -39,12 +56,11 @@ def pardig_attribution(variant: str, catalog_url: str) -> str:
     )
 
 
-class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
+class PardigTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
     dims: Dims = {ROOT: ("time", "latitude", "longitude")}
     append_dim: AppendDim = "time"
     append_dim_frequency: Timedelta = FREQUENCY
 
-    source_chunks: ClassVar[tuple[int, int, int]]
     archive_end: ClassVar[Timestamp | None] = None
 
     def dimension_coordinates(self) -> dict[str, pd.DatetimeIndex | np.ndarray]:
@@ -52,8 +68,8 @@ class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
             "time": self.append_dim_coordinates(
                 self.append_dim_start + self.append_dim_frequency
             ),
-            "latitude": np.linspace(-90, 90, self.source_chunks[1]),
-            "longitude": np.linspace(0, 359.9, self.source_chunks[2]),
+            "latitude": np.linspace(-90, 90, GRID_SHAPE[0]),
+            "longitude": np.linspace(0, 359.9, GRID_SHAPE[1]),
         }
 
     @computed_field
@@ -85,10 +101,10 @@ class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
                 ),
             ),
             _spatial_coordinate(
-                "latitude", "Y", "degree_north", -90, 90, self.source_chunks[1]
+                "latitude", "Y", "degree_north", -90, 90, GRID_SHAPE[0]
             ),
             _spatial_coordinate(
-                "longitude", "X", "degree_east", 0, 359.9, self.source_chunks[2]
+                "longitude", "X", "degree_east", 0, 359.9, GRID_SHAPE[1]
             ),
             Coordinate(
                 name="spatial_ref",
@@ -101,26 +117,47 @@ class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
             ),
         ]
 
+
+class PardigMaterializedTemplateConfig(PardigTemplateConfig):
     @computed_field
     @property
     def data_vars(self) -> Sequence[DataVar[BaseInternalAttrs]]:
         return [
             DataVar(
                 name="precipitation_rate_surface",
-                attrs=DataVarAttrs(
-                    long_name="Precipitation rate",
-                    short_name="prate",
-                    standard_name="precipitation_flux",
-                    units="kg m-2 s-1",
-                    step_type="instant",
-                    comment="Instantaneous rates are capped at 75 mm/h (about 0.0208 kg m-2 s-1).",
+                attrs=_PRECIPITATION_RATE_ATTRS,
+                encoding=Encoding(
+                    dtype="float32",
+                    chunks=(1440, 100, 100),
+                    shards=(1440, 900, 900),
+                    fill_value=np.nan,
+                    compressors=[BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE],
                 ),
+                internal_attrs=BaseInternalAttrs(keep_mantissa_bits=8),
+            )
+        ]
+
+
+class PardigVirtualTemplateConfig(PardigTemplateConfig):
+    source_chunks: ClassVar[tuple[int, int, int]]
+
+    @computed_field
+    @property
+    def data_vars(self) -> Sequence[DataVar[BaseInternalAttrs]]:
+        return [
+            DataVar(
+                name="precipitation_rate_surface",
+                attrs=_PRECIPITATION_RATE_ATTRS,
                 encoding=Encoding(
                     dtype="float32",
                     chunks=self.source_chunks,
                     shards=None,
                     fill_value=np.nan,
-                    filters=[ScaleOffset(scale=3.6, offset=0.0).to_dict()],
+                    filters=[
+                        ScaleOffset(
+                            scale=PRECIPITATION_RATE_DIVISOR, offset=0.0
+                        ).to_dict()
+                    ],
                     serializer=BytesCodec(endian="little").to_dict(),
                     compressors=[ZstdCodec(level=0, checksum=False).to_dict()],
                 ),

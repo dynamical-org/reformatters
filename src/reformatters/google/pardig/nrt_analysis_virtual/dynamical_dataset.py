@@ -10,12 +10,12 @@ from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import CronJob, ReformatCronJob
 from reformatters.common.storage import IcechunkVirtualConfig, manifest_append_dim_split
-
-from .region_job import (
+from reformatters.google.pardig.nrt_source import (
     LOCATION_PREFIX,
-    GooglePardigNrtAnalysisVirtualRegionJob,
     GooglePardigNrtSourceFileCoord,
 )
+
+from .region_job import GooglePardigNrtAnalysisVirtualRegionJob
 from .template_config import GooglePardigNrtAnalysisVirtualTemplateConfig
 
 
