@@ -116,7 +116,7 @@ The last index follows the [publication and cleanup order](parallel_processing.m
 - Otherwise, `create_job_from_cronjob` submits the next `-rN` as an ordinary manual update. It recomputes its repair work from store state. Re-passes use `retry_job_name(max_retries=16)` and are not suppressed near the next fire. Suspending the CronJob prevents submission.
 - Exit 20 whether a re-pass was submitted or the pod yielded. A failing `-r16` reports and exits without sleeping or submitting another Job.
 
-A replacement last pod restarts any interrupted backoff if validation fails again and a re-pass is due. If the pod reaches submission, an existing re-pass Job with the same name and CronJob identity counts as a successful submission. Every persistent failure can start another chain at each fire, and sleeping pods keep their resources. See the [operations card](ops_card.md#troubleshooting) for first response steps.
+A replacement last pod restarts any interrupted backoff if validation fails again and a re-pass is due. If the next re-pass is already running and has recorded `run`, the replacement yields to it and reports the validation failure. If the replacement reaches submission, an existing Job with the same name and CronJob identity counts as submitted. Every persistent failure can start another chain at each fire, and sleeping pods keep their resources. See the [operations card](ops_card.md#troubleshooting) for first response steps.
 
 Before exiting, the last index performs [expired state cleanup](parallel_processing.md#cleanup) outside the update check-in, after validation and any re-pass decision or when exiting on `skip`.
 

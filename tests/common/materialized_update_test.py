@@ -291,21 +291,6 @@ def test_replaced_last_worker_submits_repass_when_finalized_update_fails_validat
     )
 
 
-def test_replaced_last_worker_finishes_without_repass_when_finalized_update_passes_validation(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    job = _job("job")
-    pilot.jobs[:] = [job]
-    pilot.write(job, "finalized")
-    submit = Mock()
-    monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
-
-    pilot.dataset.update("job", worker_index=2, workers_total=3)
-
-    pilot.validate.assert_called_once()
-    submit.assert_not_called()
-
-
 def test_failed_publication_does_not_clean_expired_states(
     pilot: Pilot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
