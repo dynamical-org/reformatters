@@ -86,6 +86,32 @@ def test_upgrade_boundary_does_not_request_absent_fields_or_levels(
                     )
 
 
+@pytest.mark.parametrize(
+    ("init", "temperature_has_10_hpa"),
+    [("2026-05-12T00", False), ("2026-05-12T06", True)],
+)
+def test_declared_pressure_levels_follow_the_upgrade_and_exclude_10_hpa_humidity(
+    template: xr.DataTree,
+    init: str,
+    temperature_has_10_hpa: bool,
+) -> None:
+    humidity = get_var("pressure_level/specific_humidity")
+    temperature = get_var("pressure_level/temperature")
+    common_levels = (50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000)
+    job = make_job(template, [humidity, temperature])
+
+    control, perturbed = job.generate_source_file_coords(
+        coordinates(init, leads=(6,)), [humidity, temperature]
+    )
+
+    for coord, members in ((control, (0,)), (perturbed, (1, 50))):
+        assert coord.variable_out_loc(humidity)["ensemble_member"] == members
+        assert coord.variable_out_loc(humidity)["pressure_level"] == common_levels
+        assert coord.variable_out_loc(temperature)["pressure_level"] == (
+            (10, *common_levels) if temperature_has_10_hpa else common_levels
+        )
+
+
 @pytest.mark.parametrize("init", ["2025070200", "2026051300"])
 @pytest.mark.parametrize("lead", [0, 6])
 @pytest.mark.parametrize("file_type", ["cf", "pf"])

@@ -69,6 +69,25 @@ def _coord(
     )
 
 
+@pytest.mark.parametrize(
+    ("init", "temperature_has_10_hpa"),
+    [("2026-05-12T00:00", False), ("2026-05-12T06:00", True)],
+)
+def test_declared_pressure_levels_follow_the_upgrade_and_exclude_10_hpa_humidity(
+    init: str,
+    temperature_has_10_hpa: bool,
+) -> None:
+    humidity = get_var("pressure_level/specific_humidity")
+    temperature = get_var("pressure_level/temperature")
+    coord = _coord([humidity, temperature], init_time=pd.Timestamp(init))
+    common_levels = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 50)
+
+    assert coord.variable_out_loc(humidity)["pressure_level"] == common_levels
+    assert coord.variable_out_loc(temperature)["pressure_level"] == (
+        (*common_levels, 10) if temperature_has_10_hpa else common_levels
+    )
+
+
 def _index_line(
     param: str,
     levtype: str,

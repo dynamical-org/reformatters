@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -165,6 +166,12 @@ def test_deployment_is_active_and_polling_overlaps_next_fire(
     (cron,) = dataset.operational_kubernetes_resources("test-image")
     spec = cron.as_kubernetes_object()["spec"]
     assert spec["suspend"] is False
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=5, seconds=34)
+    assert (
+        cron.pod_active_deadline
+        == cron.active_deadline
+        == timedelta(hours=6, minutes=6, seconds=34)
+    )
     for hour in (0, 6, 12, 18):
         fire = pd.Timestamp("2026-11-11") + pd.Timedelta(hours=hour, minutes=305)
         cutoff = dataset._virtual_poll_deadline(fire + pd.Timedelta("1min"))

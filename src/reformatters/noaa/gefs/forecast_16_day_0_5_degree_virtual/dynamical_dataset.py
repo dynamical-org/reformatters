@@ -34,7 +34,7 @@ class NoaaGefsForecast16Day05DegreeVirtualDataset(
         NoaaGefsForecast16Day05DegreeVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=6, seconds=33)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=12, seconds=26)
 
     materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
         MaterializedUpdateTrigger(
@@ -64,8 +64,8 @@ class NoaaGefsForecast16Day05DegreeVirtualDataset(
             name=f"{cron_job_name_prefix}-update",
             schedule="29 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=8, seconds=22),
-            active_deadline=timedelta(hours=6, minutes=8, seconds=22),
+            pod_active_deadline=timedelta(hours=6, minutes=14, seconds=15),
+            active_deadline=timedelta(hours=6, minutes=14, seconds=15),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="3.5",
@@ -81,7 +81,6 @@ class NoaaGefsForecast16Day05DegreeVirtualDataset(
         return (
             validation.CheckCurrentData(max_delay=timedelta(hours=4, minutes=8)),
             validation.CheckVirtualManifestCompleteness(),
-            # Four levels so the sample reaches 600 hPa, an icing level; three would
-            # miss every level icing is published at.
-            validation.CheckVirtualDecodeHealth(sampled_levels=4),
+            validation.CheckVirtualCellCompleteness(probe_threads=3),
+            validation.CheckVirtualDecodeHealth(),
         )

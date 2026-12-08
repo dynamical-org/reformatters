@@ -165,7 +165,7 @@ def test_virtual_overlap_reserves_validation_inside_the_job_deadline(
         assert (
             cron.active_deadline
             == cron.pod_active_deadline
-            == timedelta(hours=8, minutes=30)
+            == timedelta(hours=8, minutes=35)
         )
         assert cutoff == fire.normalize() + timedelta(hours=10, minutes=38)
     else:

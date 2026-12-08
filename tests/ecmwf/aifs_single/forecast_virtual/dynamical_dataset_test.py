@@ -191,14 +191,20 @@ def test_operational_kubernetes_resources(
     # Each virtual Job has one worker.
     assert update_cron_job.workers_total == 1
     assert update_cron_job.parallelism == 1
-    assert update_cron_job.pod_active_deadline == timedelta(hours=6, minutes=2)
+    assert (
+        update_cron_job.pod_active_deadline
+        == update_cron_job.active_deadline
+        == timedelta(hours=6, minutes=2, seconds=11)
+    )
     assert update_cron_job.suspend is False
     assert len(update_cron_job.secret_names) > 0
 
 
 def test_validators(dataset: EcmwfAifsSingleForecastVirtualDataset) -> None:
     validators = tuple(dataset.validators())
-    assert len(validators) == 3
+    assert any(
+        isinstance(v, validation.CheckVirtualCellCompleteness) for v in validators
+    )
     (completeness,) = [
         v
         for v in validators
@@ -227,6 +233,7 @@ def test_polling_covers_late_delivery_across_the_next_fire(
     (cron,) = dataset.operational_kubernetes_resources("test-image-tag")
     cutoff = dataset._virtual_poll_deadline(fire + timedelta(minutes=1))
 
+    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=55)
     assert cutoff == init + timedelta(hours=10, minutes=50, seconds=16)
     assert cron.previous_fire_time(fire) == fire
     assert (

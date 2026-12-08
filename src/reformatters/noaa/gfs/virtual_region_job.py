@@ -1,11 +1,12 @@
 from collections.abc import Mapping
+from functools import cache
 from typing import Any, ClassVar, Generic, TypeVar
 
 import icechunk
 
 from reformatters.common.config_models import ROOT, DataVar
 from reformatters.common.region_job import CoordinateValue
-from reformatters.common.types import Dim
+from reformatters.common.types import Dim, VerticalGroup
 from reformatters.noaa.gfs.region_job import (
     NODD_BUCKET,
     NODD_BUCKET_REGION,
@@ -13,6 +14,10 @@ from reformatters.noaa.gfs.region_job import (
     DownloadSource,
     NoaaGfsFileType,
     NoaaGfsSourceFileCoord,
+)
+from reformatters.noaa.gfs.virtual_template_config import (
+    HEIGHT_ABOVE_MEAN_SEA_LEVELS,
+    PRESSURE_LEVELS,
 )
 from reformatters.noaa.models import NoaaDataVar
 from reformatters.noaa.noaa_virtual_region_job import (
@@ -63,6 +68,33 @@ _PGRB2B_ONLY_ROOT_LEVELS: frozenset[str] = frozenset(
 _PGRB2B_ONLY_SURFACE_ELEMENTS: frozenset[str] = frozenset({"DUVB", "CDUVB"})
 _PGRB2_ONLY_ISOBARIC_ELEMENTS: frozenset[str] = frozenset({"SPFH", "O3MR"})
 
+_PGRB2B_PRESSURE_LEVELS = frozenset(range(125, 876, 50))
+_CLOUD_PRESSURE_ELEMENTS = frozenset({"TCDC", "CLMR", "ICMR", "RWMR", "SNMR", "GRLE"})
+_PGRB2_HEIGHT_LEVELS = frozenset({1829, 2743, 3658})
+
+
+@cache
+def _vertical_levels(
+    group: VerticalGroup, element: str, file_type: NoaaGfsFileType
+) -> tuple[float, ...]:
+    primary = file_type == "pgrb2"
+    if group == "height_above_mean_sea_level":
+        return tuple(
+            level
+            for level in HEIGHT_ABOVE_MEAN_SEA_LEVELS
+            if (level in _PGRB2_HEIGHT_LEVELS) == primary
+        )
+    assert group == "pressure_level"
+    is_cloud = element in _CLOUD_PRESSURE_ELEMENTS
+    secondary_levels = (
+        _PGRB2B_PRESSURE_LEVELS | {70} if is_cloud else _PGRB2B_PRESSURE_LEVELS
+    )
+    return tuple(
+        level
+        for level in PRESSURE_LEVELS
+        if (level in secondary_levels) != primary and (not is_cloud or level >= 50)
+    )
+
 
 def carried_by(var: NoaaDataVar, file_type: NoaaGfsFileType) -> bool:
     """Whether `file_type` publishes any message this variable is built from."""
@@ -95,6 +127,19 @@ class NoaaGfsVirtualSourceFileCoord(
     NoaaGfsSourceFileCoord, NoaaVirtualSourceFileCoord[NoaaDataVar]
 ):
     """One GFS product file (init_time, lead_time, file_type) and the vars it may fill."""
+
+    def variable_out_loc(
+        self, var: DataVar[Any]
+    ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
+        if var.group is ROOT:
+            return self.out_loc()
+        assert isinstance(var, NoaaDataVar)
+        return {
+            **self.out_loc(),
+            var.group: _vertical_levels(
+                var.group, var.internal_attrs.grib_element, self.file_type
+            ),
+        }
 
     def get_url(self, source: DownloadSource = "s3") -> str:
         """The s3:// source location refs point at, matching the virtual chunk container."""
