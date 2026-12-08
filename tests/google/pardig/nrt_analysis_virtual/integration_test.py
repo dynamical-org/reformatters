@@ -10,6 +10,8 @@ import pytest
 import xarray as xr
 import zarr
 from typer.testing import CliRunner
+from zarr.abc.store import ByteRequest
+from zarr.core.buffer import Buffer, BufferPrototype
 from zarr.storage import ObjectStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
@@ -220,6 +222,98 @@ def test_update_rejects_a_changed_longitude_grid_before_publishing_its_reference
             catch_exceptions=False,
         )
     assert repo.readonly_session("main").snapshot_id == before
+
+
+@pytest.mark.parametrize(
+    ("object_name", "first_poll"),
+    [
+        ("c/0", "absent"),
+        ("zarr.json", "absent"),
+        ("c/0", "empty"),
+        ("zarr.json", "empty"),
+        ("c/0", "missing-on-read"),
+        ("c/0", "unreadable"),
+    ],
+)
+def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
+    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
+    source_objects: obstore.store.MemoryStore,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    object_name: str,
+    first_poll: str,
+) -> None:
+    latest = pd.Timestamp("2026-01-01T04:30")
+    for label in pd.date_range("2026-01-01", latest, freq="15min")[:-1]:
+        _put_frame(source_objects, label)
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [local_dataset.dataset_id, "backfill-local", latest.isoformat()],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
+    before = repo.readonly_session("main").snapshot_id
+
+    _put_frame(source_objects, latest)
+    longitude_path = f"{latest:%Y%m%dT%H%M%S}/predictions.zarr/longitude"
+    key = f"{longitude_path}/{object_name}"
+    payload = bytes(obstore.get(source_objects, key).bytes())
+    if first_poll == "absent":
+        obstore.delete(source_objects, key)
+    elif first_poll == "empty":
+        obstore.put(source_objects, key, b"")
+    elif first_poll == "unreadable":
+        obstore.put(source_objects, key, b"truncated")
+
+    clock = pd.Timestamp("2026-01-01T05:47:00Z")
+    recovered = False
+    coordinate_reads: list[str] = []
+    original_get = ObjectStore.get
+
+    async def get(
+        store: ObjectStore[obstore.store.ObjectStore],
+        path: str,
+        prototype: BufferPrototype,
+        byte_range: ByteRequest | None = None,
+    ) -> Buffer | None:
+        if path.startswith(f"{longitude_path}/"):
+            coordinate_reads.append(path)
+        if path == key and first_poll == "missing-on-read" and not recovered:
+            return None
+        return await original_get(store, path, prototype, byte_range)
+
+    def next_poll(_seconds: float) -> None:
+        nonlocal clock, recovered
+        assert not recovered
+        assert repo.readonly_session("main").snapshot_id == before
+        if first_poll in {"absent", "empty"}:
+            assert not coordinate_reads
+        obstore.put(source_objects, key, payload)
+        recovered = True
+        clock += pd.Timedelta(seconds=1)
+
+    monkeypatch.setattr(ObjectStore, "get", get)
+    monkeypatch.setattr(time, "sleep", next_poll)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
+    )
+    result = runner.invoke(
+        app,
+        [local_dataset.dataset_id, "update", "late-longitude"],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    assert recovered
+    assert not any(
+        record.exc_info and isinstance(record.exc_info[1], AssertionError)
+        for record in caplog.records
+    )
+    assert (
+        f"{_LOCATION_PREFIX}{_source_key(latest)}"
+        in repo.readonly_session("main").all_virtual_chunk_locations()
+    )
 
 
 def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(

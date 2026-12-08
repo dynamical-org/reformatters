@@ -28,14 +28,19 @@ _BATCH_END_LAG = pd.Timedelta(minutes=75)
 class GooglePardigNrtSourceFileCoord(SourceFileCoord):
     time: Timestamp
 
+    @property
+    def source_path(self) -> str:
+        return f"{self.time:%Y%m%dT%H%M%S}/predictions.zarr"
+
     def get_url(self) -> str:
-        return f"{LOCATION_PREFIX}{self.time:%Y%m%dT%H%M%S}/predictions.zarr/precipitation/c/0/0"
+        return f"{LOCATION_PREFIX}{self.source_path}/precipitation/c/0/0"
 
 
 class GooglePardigNrtAnalysisVirtualRegionJob(
     VirtualRegionJob[DataVar[BaseInternalAttrs], GooglePardigNrtSourceFileCoord]
 ):
     operational_update_window: ClassVar[Timedelta] = pd.Timedelta(hours=24)
+    retain_failed_files: ClassVar[bool] = True
 
     @classmethod
     def operational_update_jobs(
@@ -85,8 +90,19 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
             by_key = {
                 coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in day
             }
+            required_before = {
+                key: (
+                    f"{coord.source_path}/longitude/c/0",
+                    f"{coord.source_path}/longitude/zarr.json",
+                )
+                for key, coord in by_key.items()
+            }
             first = min(by_key).partition("/")[0]
-            available.extend(list_available_chunks(store, by_key, first))
+            available.extend(
+                list_available_chunks(
+                    store, by_key, first, required_before=required_before
+                )
+            )
         return available
 
     def file_refs(
@@ -94,9 +110,10 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
     ) -> list[VirtualRef]:
         longitude = zarr.open_array(
             ObjectStore(gcs_store(_SOURCE_URL), read_only=True),
-            path=f"{coord.time:%Y%m%dT%H%M%S}/predictions.zarr/longitude",
+            path=f"{coord.source_path}/longitude",
             mode="r",
             zarr_format=3,
+            config={"read_missing_chunks": False},
         )
         expected = self.template_ds.coords["longitude"].values
         assert longitude.shape == expected.shape, (
