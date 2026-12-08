@@ -61,6 +61,9 @@ from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.dynamical_data
 from reformatters.google.pardig.lr_analysis_virtual import (
     GooglePardigLrAnalysisVirtualDataset,
 )
+from reformatters.google.pardig.nrt_analysis_virtual import (
+    GooglePardigNrtAnalysisVirtualDataset,
+)
 from reformatters.google.weathernext2.forecast_historical_virtual import (
     GoogleWeathernext2ForecastHistoricalVirtualDataset,
 )
@@ -470,6 +473,9 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     ),
     # Google
     GooglePardigLrAnalysisVirtualDataset(
+        primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
+    ),
+    GooglePardigNrtAnalysisVirtualDataset(
         primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
     ),
     GoogleWeathernext2ForecastHistoricalVirtualDataset(

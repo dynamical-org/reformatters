@@ -60,6 +60,7 @@ _FRESHNESS_DEADLINES = [
     ("dwd-icon-eu-forecast-5-day", "2026-09-27 00:00", "3h52m"),
     ("dwd-icon-eu-forecast-5-day-icosahedral", "2026-10-21 00:00", "3h17m"),
     ("eccc-hrdps-forecast", "2026-09-27 00:00", "4h30m"),
+    ("google-pardig-nrt-analysis-virtual", "2026-01-01 10:45", "7h43m"),
     ("google-weathernext2-forecast-operational-virtual", "2026-09-26 12:00", "9h"),
     (
         "google-weathernext3-forecast-15-day-0-1-degree-virtual",
