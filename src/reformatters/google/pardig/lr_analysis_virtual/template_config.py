@@ -29,7 +29,7 @@ from reformatters.common.types import (
 from reformatters.common.zarr import BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE
 
 ARCHIVE_START = pd.Timestamp("1999-01-01T00:00:00Z")
-_ARCHIVE_END = pd.Timestamp("2024-01-01T00:00:00Z")
+ARCHIVE_END = pd.Timestamp("2024-01-01T00:00:00Z")
 _FREQUENCY = pd.Timedelta(minutes=15)
 SOURCE_CHUNKS = (4, 1801, 3600)
 SOURCE_CHUNK_PERIOD = _FREQUENCY * SOURCE_CHUNKS[0]
@@ -47,7 +47,7 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
     append_dim_frequency: Timedelta = _FREQUENCY
 
     def append_dim_coordinates(self, end: DatetimeLike) -> pd.DatetimeIndex:
-        end_utc = min(pd.to_datetime(end, utc=True), _ARCHIVE_END)
+        end_utc = min(pd.to_datetime(end, utc=True), ARCHIVE_END)
         return super().append_dim_coordinates(end_utc.tz_localize(None))
 
     def dimension_coordinates(self) -> dict[str, pd.DatetimeIndex | np.ndarray]:
@@ -109,7 +109,7 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
                     units="seconds since 1970-01-01 00:00:00",
                     statistics_approximate=StatisticsApproximate(
                         min=ARCHIVE_START.isoformat(),
-                        max=(_ARCHIVE_END - _FREQUENCY).isoformat(),
+                        max=(ARCHIVE_END - _FREQUENCY).isoformat(),
                     ),
                 ),
             ),

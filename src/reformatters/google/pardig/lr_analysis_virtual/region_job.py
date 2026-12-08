@@ -1,19 +1,26 @@
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import groupby
-from typing import Never, TypedDict
+from pathlib import Path
+from typing import ClassVar, TypedDict
 
 import httpx
 import pandas as pd
 import xarray as xr
+from zarr.abc.store import Store
 
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.iterating import item
-from reformatters.common.region_job import SourceFileCoord
+from reformatters.common.region_job import RegionJob, SourceFileCoord
 from reformatters.common.retry import retry
-from reformatters.common.types import Timestamp
+from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
 
-from .template_config import ARCHIVE_START, SOURCE_CHUNK_PERIOD, SOURCE_CHUNKS
+from .template_config import (
+    ARCHIVE_END,
+    ARCHIVE_START,
+    SOURCE_CHUNK_PERIOD,
+    SOURCE_CHUNKS,
+)
 
 _BUCKET = "pardig_1"
 _CHUNK_PREFIX = "LR/zarr/1999_to_2023/predictions.zarr/precipitation/c/"
@@ -50,9 +57,32 @@ class GooglePardigLrSourceFileCoord(SourceFileCoord):
 class GooglePardigLrAnalysisVirtualRegionJob(
     VirtualRegionJob[DataVar[BaseInternalAttrs], GooglePardigLrSourceFileCoord]
 ):
+    operational_update_window: ClassVar[Timedelta] = 2 * SOURCE_CHUNK_PERIOD
+
     @classmethod
-    def operational_update_jobs(cls, *_args: object, **_kwargs: object) -> Never:
-        raise NotImplementedError("PARDIG-LR is a static archive. Use a backfill.")
+    def operational_update_jobs(
+        cls,
+        primary_store: Store,
+        tmp_store: Path,
+        get_template_fn: Callable[[DatetimeLike], xr.DataTree],
+        append_dim: AppendDim,
+        all_data_vars: Sequence[DataVar[BaseInternalAttrs]],
+        reformat_job_name: str,
+        job_fire_time: Timestamp | None = None,  # noqa: ARG003
+    ) -> tuple[
+        Sequence[RegionJob[DataVar[BaseInternalAttrs], GooglePardigLrSourceFileCoord]],
+        xr.DataTree,
+    ]:
+        """Provide the final two source chunks for static archive validation."""
+        return super().operational_update_jobs(
+            primary_store,
+            tmp_store,
+            get_template_fn,
+            append_dim,
+            all_data_vars,
+            reformat_job_name,
+            job_fire_time=ARCHIVE_END.tz_localize(None),
+        )
 
     def generate_source_file_coords(
         self,

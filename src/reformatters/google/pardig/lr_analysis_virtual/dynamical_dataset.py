@@ -56,7 +56,7 @@ class GooglePardigLrAnalysisVirtualDataset(
         ]
 
     def validators(self) -> Sequence[validation.Validator]:
-        return ()
+        return (_CheckArchiveCoverage(),)
 
     def update(
         self,
@@ -67,3 +67,27 @@ class GooglePardigLrAnalysisVirtualDataset(
     ) -> Never:
         """PARDIG-LR is static and uses backfills."""
         raise typer.BadParameter("PARDIG-LR is a static archive. Use a backfill.")
+
+
+class _CheckArchiveCoverage(validation.CheckVirtualManifestCompleteness):
+    def check(
+        self, context: validation.ValidationContext
+    ) -> validation.ValidationResult:
+        template = context.virtual_region_job().template_ds.to_dataset()
+        expected = template.get_index(context.append_dim)
+        actual = context.ds.get_index(context.append_dim)
+        if (
+            len(actual) != len(expected)
+            or actual[0] != expected[0]
+            or actual[-1] != expected[-1]
+        ):
+            return validation.ValidationResult(
+                passed=False,
+                message=(
+                    f"Expected {len(expected)} {context.append_dim} positions "
+                    f"from {expected[0]} through {expected[-1]}, found {len(actual)} "
+                    f"from {actual[0] if len(actual) else None} "
+                    f"through {actual[-1] if len(actual) else None}"
+                ),
+            )
+        return super().check(context)

@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from zarr.storage import ObjectStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
+from reformatters.common import validation
 from reformatters.common.dynamical_dataset import DynamicalDataset
 
 _DATASET_ID = "google-pardig-lr-analysis-virtual"
@@ -157,3 +158,52 @@ def test_backfill_retries_listing_and_resumes_a_missing_chunk(
     assert sorted(locations) == [
         f"https://storage.googleapis.com/pardig_1/{key}" for key in (second, first)
     ]
+
+
+@pytest.mark.parametrize(
+    ("end", "missing_final_ref", "valid"),
+    [
+        pytest.param("2024-01-01T00:00:00", False, True, id="complete"),
+        pytest.param("2024-01-01T00:00:00", True, False, id="missing-final-ref"),
+        pytest.param("2023-12-31T23:45:00", False, False, id="truncated-final-step"),
+    ],
+)
+def test_validate_rejects_an_incomplete_static_archive(
+    end: str, missing_final_ref: bool, valid: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = [f"{_SOURCE_ROOT}/precipitation/c/219142/0/0"]
+    if not missing_final_ref:
+        keys.append(f"{_SOURCE_ROOT}/precipitation/c/219143/0/0")
+
+    def get(
+        _client: httpx.Client, url: str, *, params: dict[str, str]
+    ) -> httpx.Response:
+        assert url == _LIST_URL
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", url, params=params),
+            json={
+                "items": [
+                    {"name": key, "size": "420"}
+                    for key in keys
+                    if params["startOffset"] <= key < params["endOffset"]
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "get", get)
+    runner = CliRunner()
+    backfill = runner.invoke(
+        app,
+        [_DATASET_ID, "backfill-local", end, "--filter-start", "2023-12-31T22:00:00"],
+        catch_exceptions=False,
+    )
+    assert backfill.exit_code == 0, backfill.output
+
+    validate = [_DATASET_ID, "validate", "local"]
+    if valid:
+        result = runner.invoke(app, validate, catch_exceptions=False)
+        assert result.exit_code == 0, result.output
+    else:
+        with pytest.raises(validation.OperationalValidationError):
+            runner.invoke(app, validate, catch_exceptions=False)

@@ -91,18 +91,20 @@ ADOPTED_VIRTUAL_IDS = (
     "google-weathernext3-forecast-48-hour-0-05-degree-virtual",
 )
 LEGACY_VIRTUAL_IDS = ("google-weathernext2-forecast-historical-virtual",)
+STATIC_VIRTUAL_IDS = ("google-pardig-lr-analysis-virtual",)
 DATASETS_BY_ID = {dataset.dataset_id: dataset for dataset in DYNAMICAL_DATASETS}
 
 
 def test_virtual_lifecycle_cohorts_cover_registered_virtuals() -> None:
-    assert not set(ADOPTED_VIRTUAL_IDS) & set(LEGACY_VIRTUAL_IDS)
-    assert set(ADOPTED_VIRTUAL_IDS + LEGACY_VIRTUAL_IDS) == {
+    cohort_ids = ADOPTED_VIRTUAL_IDS + LEGACY_VIRTUAL_IDS + STATIC_VIRTUAL_IDS
+    assert len(cohort_ids) == len(set(cohort_ids))
+    assert set(cohort_ids) == {
         dataset.dataset_id
         for dataset in DYNAMICAL_DATASETS
         if issubclass(dataset.region_job_class, VirtualRegionJob)
     }
 
-    for dataset_id in LEGACY_VIRTUAL_IDS:
+    for dataset_id in LEGACY_VIRTUAL_IDS + STATIC_VIRTUAL_IDS:
         cron = DATASETS_BY_ID[dataset_id]._operational_cron_job(
             kubernetes.ReformatCronJob
         )
