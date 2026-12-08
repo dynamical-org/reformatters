@@ -105,7 +105,7 @@ Pod 0 decides once, before any index computes region jobs. Job annotations deter
 
 A scheduled Job takes the backstop check when a trigger for its CronJob was created within `Δf/2` before its own creation. It waits for older writers without recording a state, then checks only `CheckCurrentData` against the published store. It records `skip` if current, otherwise `run`. The comparison uses the scheduled Job's own creation time even when pod 0 is replaced later. Every other Job records `run`.
 
-All indices, including replacement pods, reuse the matching-UID decision. `skip` and `finalized` exit 0 without processing or validation. On `run`, each index waits until no older Job is writing, checking every 30 seconds, before reading the store and computing jobs. Waiting only on older Jobs prevents deadlock; a finalized Job does not block the queue while validating or sleeping. A Job deciding whether to skip never records `run` first, so it cannot suppress a re-pass and then skip.
+All indices, including replacement pods, reuse the matching-UID decision. On `skip`, every index exits 0 without processing or validation. On `finalized`, every index skips processing. The last index runs validation and follows the usual re-pass rules on failure. On `run`, each index waits until no older Job is writing, checking every 30 seconds, before reading the store and computing jobs. Waiting only on older Jobs prevents deadlock; a finalized Job does not block the queue while validating or sleeping. A Job deciding whether to skip never records `run` first, so it cannot suppress a re-pass and then skip.
 
 Every materialized builder takes a required `job_reference_time`: the current Job's own `creationTimestamp` in naive UTC, which for a re-pass is the re-pass Job's. It anchors window and planning calculations, so all indices and replacements compute the same window across initialization boundaries. Local runs and non-`Allow` CronJobs capture one UTC reference time at entry. Download, polling, and validation clocks use current time. A virtual update's selected `job_fire_time` is a separate contract.
 
@@ -116,9 +116,9 @@ The last index follows the [publication and cleanup order](parallel_processing.m
 - Otherwise, `create_job_from_cronjob` submits the next `-rN` as an ordinary manual update. It recomputes its repair work from store state. Re-passes use `retry_job_name(max_retries=16)` and are not suppressed near the next fire. Suspending the CronJob prevents submission.
 - Exit 20 whether a re-pass was submitted or the pod yielded. A failing `-r16` reports and exits without sleeping or submitting another Job.
 
-An interrupted backoff is lost; a later trigger or scheduled fire covers it. A replacement that sees finalized state exits successfully, including after an interruption in cleanup, validation, or backoff. Every persistent failure can start another chain at each fire, and sleeping pods keep their resources. See the [operations card](ops_card.md#troubleshooting) for first response steps.
+A replacement last pod restarts any interrupted backoff if validation fails again and a re-pass is due. If the next re-pass is already running and has recorded `run`, the replacement yields to it and reports the validation failure. If the replacement reaches submission, an existing Job with the same name and CronJob identity counts as submitted. Every persistent failure can start another chain at each fire, and sleeping pods keep their resources. See the [operations card](ops_card.md#troubleshooting) for first response steps.
 
-Before exiting, the last index performs [expired state cleanup](parallel_processing.md#cleanup) outside the update check-in, after validation and any backoff/submission decisions, or when exiting on `skip` or `finalized`.
+Before exiting, the last index performs [expired state cleanup](parallel_processing.md#cleanup) outside the update check-in, after validation and any re-pass decision or when exiting on `skip`.
 
 ## Non-`Allow` CronJobs
 
