@@ -1,13 +1,13 @@
 from collections.abc import Callable, Sequence
-from itertools import chain
 from pathlib import Path
 from typing import ClassVar
 
-import obstore
+import numpy as np
 import pandas as pd
 import xarray as xr
 import zarr
 from zarr.abc.store import Store
+from zarr.storage import ObjectStore
 
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import gcs_store
@@ -15,9 +15,11 @@ from reformatters.common.iterating import group_by, item
 from reformatters.common.region_job import RegionJob, SourceFileCoord
 from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
+from reformatters.google.pardig.source_listing import list_available_chunks
 
 _BUCKET = "pardig_1"
 _SOURCE_PREFIX = "NRT/zarr/2026_to_present"
+_SOURCE_URL = f"gs://{_BUCKET}/{_SOURCE_PREFIX}"
 LOCATION_PREFIX = f"https://storage.googleapis.com/{_BUCKET}/{_SOURCE_PREFIX}/"
 # The :47 fire selects the batch ending at :30, before the next batch starts at :45.
 _BATCH_END_LAG = pd.Timedelta(minutes=75)
@@ -49,7 +51,7 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
         Sequence[RegionJob[DataVar[BaseInternalAttrs], GooglePardigNrtSourceFileCoord]],
         xr.DataTree,
     ]:
-        jobs, template = super().operational_update_jobs(
+        return super().operational_update_jobs(
             primary_store,
             tmp_store,
             get_template_fn,
@@ -58,11 +60,6 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
             reformat_job_name,
             job_fire_time=(job_fire_time or pd.Timestamp.now()) - _BATCH_END_LAG,
         )
-        job = item(jobs)
-        stored_size = zarr.open_array(primary_store, path=append_dim, mode="r").shape[0]
-        # After an outage, start at the stored edge even if it's outside the repair window.
-        region = slice(min(job.region.start, max(0, stored_size - 1)), job.region.stop)
-        return [job.model_copy(update={"region": region})], template
 
     def generate_source_file_coords(
         self,
@@ -81,7 +78,7 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
     ) -> list[tuple[GooglePardigNrtSourceFileCoord, int]]:
         if not pending:
             return []
-        store = gcs_store(f"gs://{_BUCKET}/{_SOURCE_PREFIX}")
+        store = gcs_store(_SOURCE_URL)
         available = []
         # Bound each listing even when the pending days are far apart.
         for day in group_by(pending, lambda coord: coord.time.date()):
@@ -89,22 +86,28 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
                 coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in day
             }
             first = min(by_key).partition("/")[0]
-            last = max(by_key)
-            for meta in chain.from_iterable(
-                obstore.list(store, offset=first, chunk_size=1000)
-            ):
-                key = meta["path"]
-                if key > last:
-                    break
-                if meta["size"] > 0 and (coord := by_key.pop(key, None)) is not None:
-                    available.append((coord, meta["size"]))
-                    if not by_key:
-                        break
+            available.extend(list_available_chunks(store, by_key, first))
         return available
 
     def file_refs(
         self, coord: GooglePardigNrtSourceFileCoord, file_size: int
     ) -> list[VirtualRef]:
+        longitude = zarr.open_array(
+            ObjectStore(gcs_store(_SOURCE_URL), read_only=True),
+            path=f"{coord.time:%Y%m%dT%H%M%S}/predictions.zarr/longitude",
+            mode="r",
+            zarr_format=3,
+        )
+        expected = self.template_ds.coords["longitude"].values
+        assert longitude.shape == expected.shape, (
+            f"{coord.time}: PARDIG-NRT longitude shape {longitude.shape} != {expected.shape}"
+        )
+        assert longitude.chunks == expected.shape, (
+            f"{coord.time}: PARDIG-NRT longitude must be stored in one chunk"
+        )
+        assert np.allclose(longitude[:], expected, rtol=0, atol=6e-14), (
+            f"{coord.time}: PARDIG-NRT longitudes differ from the output grid"
+        )
         return [
             VirtualRef(
                 data_var=item(self.data_vars),

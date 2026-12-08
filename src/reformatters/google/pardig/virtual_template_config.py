@@ -53,11 +53,8 @@ class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
                 self.append_dim_start + self.append_dim_frequency
             ),
             "latitude": np.linspace(-90, 90, self.source_chunks[1]),
-            "longitude": self.longitudes(),
+            "longitude": np.linspace(0, 359.9, self.source_chunks[2]),
         }
-
-    def longitudes(self) -> np.ndarray:
-        return np.linspace(0, 359.9, self.source_chunks[2])
 
     @computed_field
     @property
@@ -79,15 +76,11 @@ class PardigVirtualTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
                     standard_name="time",
                     axis="T",
                     units="seconds since 1970-01-01 00:00:00",
-                    statistics_approximate=(
-                        StatisticsApproximate(
-                            min=self.append_dim_start.tz_localize("UTC").isoformat(),
-                            max=(
-                                self.archive_end - self.append_dim_frequency
-                            ).isoformat(),
-                        )
+                    statistics_approximate=StatisticsApproximate(
+                        min=self.append_dim_start.tz_localize("UTC").isoformat(),
+                        max=(self.archive_end - self.append_dim_frequency).isoformat()
                         if self.archive_end is not None
-                        else None
+                        else "Present",
                     ),
                 ),
             ),

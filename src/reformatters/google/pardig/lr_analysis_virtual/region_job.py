@@ -2,7 +2,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import ClassVar
 
-import obstore
 import pandas as pd
 import xarray as xr
 from zarr.abc.store import Store
@@ -13,6 +12,7 @@ from reformatters.common.iterating import item
 from reformatters.common.region_job import RegionJob, SourceFileCoord
 from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
+from reformatters.google.pardig.source_listing import list_available_chunks
 
 from .template_config import (
     ARCHIVE_END,
@@ -95,18 +95,7 @@ class GooglePardigLrAnalysisVirtualRegionJob(
         store = gcs_store(f"gs://{_BUCKET}/{_CHUNK_PREFIX}")
         # GCS lists in lexicographic order. Its exclusive offset must precede the first key.
         offset = min(by_key).removesuffix("/0")
-        last_key = max(by_key)
-        available = []
-        for batch in obstore.list(store, offset=offset, chunk_size=1000):
-            for meta in batch:
-                key = meta["path"]
-                if key > last_key:
-                    return available
-                if meta["size"] > 0 and (coord := by_key.pop(key, None)) is not None:
-                    available.append((coord, meta["size"]))
-                    if not by_key:
-                        return available
-        return available
+        return list_available_chunks(store, by_key, offset)
 
     def file_refs(
         self, coord: GooglePardigLrSourceFileCoord, file_size: int

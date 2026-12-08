@@ -1,6 +1,5 @@
 from typing import ClassVar
 
-import numpy as np
 import pandas as pd
 from pydantic import computed_field
 
@@ -18,9 +17,6 @@ class GooglePardigNrtAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
     append_dim_start: Timestamp = pd.Timestamp("2026-01-01T00:00:00Z").tz_convert(None)
     source_chunks: ClassVar[tuple[int, int, int]] = (1, 1801, 3600)
 
-    def longitudes(self) -> np.ndarray:
-        return np.arange(self.source_chunks[2]) * 0.1
-
     @computed_field
     @property
     def dataset_attributes(self) -> DatasetAttributes:
@@ -36,6 +32,6 @@ class GooglePardigNrtAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
             license="CC-BY-4.0",
             spatial_domain="Global",
             spatial_resolution="0.1 degrees (~10km)",
-            time_domain="2026-01-01 00:00:00 UTC to present",
+            time_domain="2026-01-01 00:00:00 UTC to Present",
             time_resolution="15 minutes",
         )

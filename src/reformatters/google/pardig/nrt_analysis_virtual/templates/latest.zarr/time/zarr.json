@@ -40,6 +40,10 @@
     "long_name": "Time",
     "standard_name": "time",
     "axis": "T",
+    "statistics_approximate": {
+      "min": "2026-01-01T00:00:00+00:00",
+      "max": "Present"
+    },
     "units": "seconds since 1970-01-01",
     "calendar": "proleptic_gregorian"
   },
