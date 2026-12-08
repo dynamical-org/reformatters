@@ -34,7 +34,7 @@ class NoaaGefsForecast16Day05DegreeVirtualDataset(
         NoaaGefsForecast16Day05DegreeVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=12, seconds=26)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=15, seconds=30)
 
     materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
         MaterializedUpdateTrigger(
@@ -64,8 +64,8 @@ class NoaaGefsForecast16Day05DegreeVirtualDataset(
             name=f"{cron_job_name_prefix}-update",
             schedule="29 3,9,15,21 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=14, seconds=15),
-            active_deadline=timedelta(hours=6, minutes=14, seconds=15),
+            pod_active_deadline=timedelta(hours=6, minutes=17, seconds=19),
+            active_deadline=timedelta(hours=6, minutes=17, seconds=19),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="3.5",
