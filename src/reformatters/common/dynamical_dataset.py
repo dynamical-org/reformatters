@@ -176,7 +176,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             None if is_virtual else pd.Timestamp.now(tz="UTC").tz_localize(None)
         )
         job_uid: str | None = None
-        should_run = True
+        job_state: parallel_coordination.JobState = "run"
         with self._monitor(
             ReformatCronJob,
             reformat_job_name,
@@ -194,10 +194,10 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                     job_reference_time = pd.Timestamp(
                         materialized_job.metadata.creation_timestamp
                     ).tz_convert(None)
-                    should_run = self._prepare_and_wait_materialized_update(
+                    job_state = self._prepare_and_wait_materialized_update(
                         materialized_job, cron, is_first=is_first
                     )
-            if should_run:
+            if job_state == "run":
                 tmp_store = self._tmp_store()
 
                 if is_virtual:
@@ -241,26 +241,25 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                     )
 
         try:
-            if not should_run:
-                return
-            if is_last:
+            if is_last and job_state in ("run", "finalized"):
                 self._validate_after_update(
                     reformat_job_name,
                     materialized_job=materialized_job,
                     job_fire_time=job_fire_time,
                 )
 
-            log.info(
-                f"Operational update complete. Wrote to primary store {self.store_factory.primary_store()} and replicas {self.store_factory.replica_stores()}"
-            )
+            if job_state == "run":
+                log.info(
+                    f"Operational update complete. Wrote to primary store {self.store_factory.primary_store()} and replicas {self.store_factory.replica_stores()}"
+                )
         finally:
             if is_last and materialized_job is not None:
                 self.store_factory.clear_expired_job_states(reformat_job_name)
 
     def _prepare_and_wait_materialized_update(
         self, job: client.V1Job, cron: CronJob, *, is_first: bool
-    ) -> bool:
-        """Return whether this Job should write, after recording or reusing its decision and, if it runs, waiting for older writers."""
+    ) -> parallel_coordination.JobState:
+        """Return the Job state after waiting for older writers if this Job will write."""
         factory = self.store_factory
         assert job.metadata is not None
         name, uid = job.metadata.name, job.metadata.uid
@@ -288,10 +287,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         while state is None:
             time.sleep(5)
             state = parallel_coordination.read_job_state(factory, job)
-        if state != "run":
-            return False
-        parallel_coordination.wait_for_older_jobs(factory, cronjob_name, job)
-        return True
+        if state == "run":
+            parallel_coordination.wait_for_older_jobs(factory, cronjob_name, job)
+        return state
 
     def _current_data_is_published(self) -> bool:
         check = item(

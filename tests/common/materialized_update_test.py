@@ -107,11 +107,12 @@ class Pilot:
         )
 
     def prepare(self, job: client.V1Job, *, is_first: bool = True) -> bool:
-        return self.dataset._prepare_and_wait_materialized_update(
+        state = self.dataset._prepare_and_wait_materialized_update(
             job,
             self.dataset._operational_cron_job(kubernetes.ReformatCronJob),
             is_first=is_first,
         )
+        return state == "run"
 
 
 @pytest.fixture
@@ -253,12 +254,56 @@ def test_only_last_exiting_index_cleans_expired_states_for_nonwriting_job(
     cleanup = Mock()
     monkeypatch.setattr(StoreFactory, "clear_expired_job_states", cleanup)
 
-    for worker_index in range(3):
+    for worker_index in range(2):
         pilot.dataset.update("job", worker_index=worker_index, workers_total=3)
+        pilot.validate.assert_not_called()
+        cleanup.assert_not_called()
 
+    pilot.dataset.update("job", worker_index=2, workers_total=3)
+
+    if state == "finalized":
+        pilot.validate.assert_called_once()
+    else:
+        pilot.validate.assert_not_called()
     cleanup.assert_called_once_with("job")
     pilot.process.assert_not_called()
-    pilot.validate.assert_not_called()
+
+
+def test_replaced_last_worker_submits_repass_when_finalized_update_fails_validation(
+    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _job("job")
+    pilot.jobs[:] = [job]
+    pilot.write(job, "finalized")
+    pilot.validate.side_effect = validation.OperationalValidationError("late data")
+    pilot.sleep.side_effect = None
+    submit = Mock(return_value=True)
+    monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+
+    with pytest.raises(typer.Exit) as exc:
+        pilot.dataset.update("job", worker_index=2, workers_total=3)
+
+    assert exc.value.exit_code == kubernetes.VALIDATION_FAILURE_EXIT_CODE
+    pilot.validate.assert_called_once()
+    pilot.sleep.assert_called()
+    submit.assert_called_once_with(
+        _CRON, "job-r1", skip_if_next_run_within_deadline=False
+    )
+
+
+def test_replaced_last_worker_finishes_without_repass_when_finalized_update_passes_validation(
+    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _job("job")
+    pilot.jobs[:] = [job]
+    pilot.write(job, "finalized")
+    submit = Mock()
+    monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+
+    pilot.dataset.update("job", worker_index=2, workers_total=3)
+
+    pilot.validate.assert_called_once()
+    submit.assert_not_called()
 
 
 def test_failed_publication_does_not_clean_expired_states(
@@ -480,7 +525,7 @@ def test_late_index_waits_for_pod_zero_state(pilot: Pilot) -> None:
 
 @pytest.mark.parametrize("worker_index", [0, 2])
 @pytest.mark.parametrize("state", ["skip", "finalized"])
-def test_replacement_in_nonwriting_job_exits_without_writing_or_validating(
+def test_replacement_in_nonwriting_job_skips_planning_and_processing(
     pilot: Pilot, worker_index: int, state: pc.JobState
 ) -> None:
     job = _job("job")
@@ -489,7 +534,6 @@ def test_replacement_in_nonwriting_job_exits_without_writing_or_validating(
     pilot.dataset.update("job", worker_index=worker_index, workers_total=3)
     pilot.compute.assert_not_called()
     pilot.process.assert_not_called()
-    pilot.validate.assert_not_called()
     pilot.sleep.assert_not_called()
 
 
@@ -1002,7 +1046,7 @@ def test_late_file_repass_succeeds_and_chain_stops_at_r16(
 
 
 @pytest.mark.parametrize("phase", ["after-cas", "validation", "backoff"])
-def test_eviction_after_finalize_releases_queue_and_replacement_exits(
+def test_eviction_after_finalize_releases_queue_and_replacement_validates(
     pilot: Pilot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, phase: str
 ) -> None:
     job = _job("job")
@@ -1069,11 +1113,11 @@ def test_eviction_after_finalize_releases_queue_and_replacement_exits(
     assert pilot.prepare(newer)
     pilot.compute.reset_mock()
     pilot.process.reset_mock()
-    pilot.validate.reset_mock()
+    pilot.validate.reset_mock(side_effect=True)
     pilot.dataset.update("job", worker_index=2, workers_total=3)
     pilot.compute.assert_not_called()
     pilot.process.assert_not_called()
-    pilot.validate.assert_not_called()
+    pilot.validate.assert_called_once()
     if phase != "after-cas":
         assert (
             pilot.dataset.store_factory.read_all_coordination_files("job", "setup")
