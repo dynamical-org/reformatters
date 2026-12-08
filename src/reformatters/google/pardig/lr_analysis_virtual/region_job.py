@@ -1,17 +1,16 @@
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from itertools import groupby
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import ClassVar, TypedDict
+from typing import ClassVar
 
-import httpx
+import obstore
 import pandas as pd
 import xarray as xr
 from zarr.abc.store import Store
 
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
+from reformatters.common.download import gcs_store
 from reformatters.common.iterating import item
 from reformatters.common.region_job import RegionJob, SourceFileCoord
-from reformatters.common.retry import retry
 from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
 
@@ -23,19 +22,8 @@ from .template_config import (
 )
 
 _BUCKET = "pardig_1"
-_CHUNK_PREFIX = "LR/zarr/1999_to_2023/predictions.zarr/precipitation/c/"
-_LIST_URL = f"https://storage.googleapis.com/storage/v1/b/{_BUCKET}/o"
-LOCATION_PREFIX = f"https://storage.googleapis.com/{_BUCKET}/{_CHUNK_PREFIX}"
-
-
-class _ObjectMetadata(TypedDict):
-    name: str
-    size: str
-
-
-class _ListingPage(TypedDict, total=False):
-    items: list[_ObjectMetadata]
-    nextPageToken: str
+_CHUNK_PREFIX = "LR/zarr/1999_to_2023/predictions.zarr/precipitation/c"
+LOCATION_PREFIX = f"https://storage.googleapis.com/{_BUCKET}/{_CHUNK_PREFIX}/"
 
 
 class GooglePardigLrSourceFileCoord(SourceFileCoord):
@@ -99,32 +87,25 @@ class GooglePardigLrAnalysisVirtualRegionJob(
     def discover_available(
         self, pending: list[GooglePardigLrSourceFileCoord]
     ) -> list[tuple[GooglePardigLrSourceFileCoord, int]]:
-        by_index = {coord.chunk_index: coord for coord in pending}
+        if not pending:
+            return []
+        by_key = {
+            coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in pending
+        }
+        store = gcs_store(f"gs://{_BUCKET}/{_CHUNK_PREFIX}")
+        # GCS lists in lexicographic order. Its exclusive offset must precede the first key.
+        offset = min(by_key).removesuffix("/0")
+        last_key = max(by_key)
         available = []
-        with httpx.Client(timeout=30) as client:
-            for start, end in _listing_ranges(by_index):
-                params = {
-                    "prefix": _CHUNK_PREFIX,
-                    "startOffset": f"{_CHUNK_PREFIX}{start}",
-                    "endOffset": f"{_CHUNK_PREFIX}{end}",
-                    "matchGlob": f"{_CHUNK_PREFIX}*/0/0",
-                    "fields": "nextPageToken,items(name,size)",
-                    "maxResults": "1000",
-                }
-                while True:
-                    page = _list_page(client, params)
-                    for object_metadata in page.get("items", []):
-                        key = object_metadata["name"]
-                        index = int(
-                            key.removeprefix(_CHUNK_PREFIX).removesuffix("/0/0")
-                        )
-                        if (coord := by_index.get(index)) is not None:
-                            size = int(object_metadata["size"])
-                            assert size > 0, f"Empty PARDIG-LR source chunk {key}"
-                            available.append((coord, size))
-                    if not (token := page.get("nextPageToken")):
-                        break
-                    params["pageToken"] = token
+        for batch in obstore.list(store, offset=offset, chunk_size=1000):
+            for meta in batch:
+                key = meta["path"]
+                if key > last_key:
+                    return available
+                if meta["size"] > 0 and (coord := by_key.pop(key, None)) is not None:
+                    available.append((coord, meta["size"]))
+                    if not by_key:
+                        return available
         return available
 
     def file_refs(
@@ -139,38 +120,3 @@ class GooglePardigLrAnalysisVirtualRegionJob(
                 length=file_size,
             )
         ]
-
-
-def _listing_ranges(indices: Iterable[int]) -> Iterator[tuple[str, str]]:
-    # Decimal indices sort numerically within one width. Merge overlapping GCS
-    # key ranges across widths so each worker lists any given prefix at most once.
-    ranges = []
-    for _, group in groupby(sorted(indices), key=lambda index: len(str(index))):
-        batch = list(group)
-        ranges.append((f"{batch[0]}/0/0", f"{batch[-1]}/0/1"))
-
-    sorted_ranges = iter(sorted(ranges))
-    if (first := next(sorted_ranges, None)) is None:
-        return
-    start, end = first
-    for lower, upper in sorted_ranges:
-        if lower > end:
-            yield start, end
-            start, end = lower, upper
-        else:
-            end = max(end, upper)
-    yield start, end
-
-
-def _list_page(client: httpx.Client, params: dict[str, str]) -> _ListingPage:
-    def get() -> httpx.Response:
-        response = client.get(_LIST_URL, params=params)
-        if response.status_code in {408, 429} or response.status_code >= 500:
-            response.raise_for_status()
-        return response
-
-    response = retry(
-        get, retryable_exceptions=(httpx.RequestError, httpx.HTTPStatusError)
-    )
-    response.raise_for_status()
-    return response.json()

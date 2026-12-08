@@ -1,7 +1,6 @@
 import os
 from typing import Any
 
-import httpx
 import numpy as np
 import obstore
 import pandas as pd
@@ -13,16 +12,28 @@ from zarr.storage import ObjectStore
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
 from reformatters.common import validation
 from reformatters.common.dynamical_dataset import DynamicalDataset
+from reformatters.google.pardig.lr_analysis_virtual import region_job
 
 _DATASET_ID = "google-pardig-lr-analysis-virtual"
 _SOURCE_ROOT = "LR/zarr/1999_to_2023/predictions.zarr"
-_LIST_URL = "https://storage.googleapis.com/storage/v1/b/pardig_1/o"
+_CHUNK_ROOT = f"https://storage.googleapis.com/pardig_1/{_SOURCE_ROOT}/precipitation/c"
 _VARIABLE = "precipitation_rate_surface"
 
 
 @pytest.fixture
 def local_dataset() -> DynamicalDataset[Any, Any]:
     return next(d for d in DYNAMICAL_DATASETS if d.dataset_id == _DATASET_ID)
+
+
+@pytest.fixture
+def source_objects(monkeypatch: pytest.MonkeyPatch) -> obstore.store.MemoryStore:
+    store = obstore.store.MemoryStore()
+
+    def open_source(_url: str) -> obstore.store.MemoryStore:
+        return store
+
+    monkeypatch.setattr(region_job, "gcs_store", open_source)
+    return store
 
 
 @pytest.mark.slow
@@ -88,44 +99,14 @@ def test_backfill_preserves_the_lr_grid_and_every_step_of_boundary_chunks(
         assert np.isnan(rate.isel(time=8, latitude=0, longitude=0).item())
 
 
-def test_backfill_retries_listing_and_resumes_a_missing_chunk(
-    local_dataset: DynamicalDataset[Any, Any], monkeypatch: pytest.MonkeyPatch
+def test_backfill_resumes_missing_chunks_without_losing_existing_refs(
+    local_dataset: DynamicalDataset[Any, Any], source_objects: obstore.store.MemoryStore
 ) -> None:
-    first = f"{_SOURCE_ROOT}/precipitation/c/9/0/0"
-    second = f"{_SOURCE_ROOT}/precipitation/c/10/0/0"
-    requested: list[str] = []
-    available = {first: 412}
-    fail_once = True
-
-    def get(
-        _client: httpx.Client, url: str, *, params: dict[str, str]
-    ) -> httpx.Response:
-        nonlocal fail_once
-        assert url == _LIST_URL
-        request = httpx.Request("GET", url, params=params)
-        lower = params["startOffset"]
-        upper = params["endOffset"]
-        requested.append(lower)
-        if fail_once:
-            fail_once = False
-            return httpx.Response(503, request=request)
-        if len(requested) == 2:
-            return httpx.Response(200, request=request, json={"nextPageToken": "next"})
-        if len(requested) == 3:
-            assert params["pageToken"] == "next"
-        return httpx.Response(
-            200,
-            request=request,
-            json={
-                "items": [
-                    {"name": key, "size": str(size)}
-                    for key, size in available.items()
-                    if lower <= key < upper
-                ]
-            },
-        )
-
-    monkeypatch.setattr(httpx.Client, "get", get)
+    first = "9/0/0"
+    second = "10/0/0"
+    obstore.put(source_objects, first, b"sample")
+    obstore.put(source_objects, "9/0", b"marker")
+    obstore.put(source_objects, second, b"")
     args = [
         _DATASET_ID,
         "backfill-local",
@@ -139,25 +120,48 @@ def test_backfill_retries_listing_and_resumes_a_missing_chunk(
     assert result.exit_code == 0, result.output
 
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    with xr.open_zarr(repo.readonly_session("main").store, chunks=None) as incomplete:
+    initial = repo.readonly_session("main")
+    assert list(initial.all_virtual_chunk_locations()) == [f"{_CHUNK_ROOT}/{first}"]
+    with xr.open_zarr(initial.store, chunks=None) as incomplete:
         assert np.isnan(
             incomplete[_VARIABLE].isel(time=43, latitude=0, longitude=0).item()
         )
 
-    assert requested.count(first) >= 1
-    assert requested.count(second) >= 1
-    assert len(requested) == 4
-    requested.clear()
-    available[second] = 510
+    obstore.delete(source_objects, first)
+    obstore.put(source_objects, second, b"sample")
     result = CliRunner().invoke(app, args, catch_exceptions=False)
     assert result.exit_code == 0, result.output
-    assert requested == [second]
 
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
     locations = list(repo.readonly_session("main").all_virtual_chunk_locations())
-    assert sorted(locations) == [
-        f"https://storage.googleapis.com/pardig_1/{key}" for key in (second, first)
-    ]
+    assert sorted(locations) == [f"{_CHUNK_ROOT}/{key}" for key in (second, first)]
+
+
+def test_backfill_publishes_source_attribution_and_geographic_mapping(
+    local_dataset: DynamicalDataset[Any, Any], source_objects: obstore.store.MemoryStore
+) -> None:
+    obstore.put(source_objects, "0/0/0", b"sample")
+    result = CliRunner().invoke(
+        app,
+        [_DATASET_ID, "backfill-local", "1999-01-01T01:00:00"],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+
+    with xr.open_zarr(
+        local_dataset.store_factory.primary_store(), chunks=None
+    ) as published:
+        rate = published[_VARIABLE]
+        assert (
+            rate.coords["spatial_ref"].attrs["grid_mapping_name"]
+            == "latitude_longitude"
+        )
+        assert "75 mm/h" in rate.attrs["comment"]
+        assert "0.0208 kg m-2 s-1" in rate.attrs["comment"]
+        attribution = published.attrs["attribution"]
+        assert "under CC BY 4.0 licence terms" in attribution
+        assert "experimental modelling only" in attribution
+        assert "pardig-attributions-acknowledgements.pdf" in attribution
 
 
 @pytest.mark.parametrize(
@@ -169,29 +173,15 @@ def test_backfill_retries_listing_and_resumes_a_missing_chunk(
     ],
 )
 def test_validate_rejects_an_incomplete_static_archive(
-    end: str, missing_final_ref: bool, valid: bool, monkeypatch: pytest.MonkeyPatch
+    end: str,
+    missing_final_ref: bool,
+    valid: bool,
+    source_objects: obstore.store.MemoryStore,
 ) -> None:
-    keys = [f"{_SOURCE_ROOT}/precipitation/c/219142/0/0"]
+    obstore.put(source_objects, "219142/0/0", b"sample")
     if not missing_final_ref:
-        keys.append(f"{_SOURCE_ROOT}/precipitation/c/219143/0/0")
+        obstore.put(source_objects, "219143/0/0", b"sample")
 
-    def get(
-        _client: httpx.Client, url: str, *, params: dict[str, str]
-    ) -> httpx.Response:
-        assert url == _LIST_URL
-        return httpx.Response(
-            200,
-            request=httpx.Request("GET", url, params=params),
-            json={
-                "items": [
-                    {"name": key, "size": "420"}
-                    for key in keys
-                    if params["startOffset"] <= key < params["endOffset"]
-                ]
-            },
-        )
-
-    monkeypatch.setattr(httpx.Client, "get", get)
     runner = CliRunner()
     backfill = runner.invoke(
         app,

@@ -2,7 +2,6 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 from pydantic import computed_field
 from zarr.codecs import BytesCodec, ScaleOffset, ZstdCodec
 
@@ -57,12 +56,6 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
             "longitude": np.linspace(0, 359.9, SOURCE_CHUNKS[2]),
         }
 
-    def derive_coordinates(
-        self,
-        ds: xr.Dataset,  # noqa: ARG002
-    ) -> dict[str, xr.DataArray | tuple[tuple[str, ...], np.ndarray]]:
-        return {}
-
     @computed_field
     @property
     def dataset_attributes(self) -> DatasetAttributes:
@@ -75,10 +68,15 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
                 "PARDIG Long-Record analysis by Google DeepMind and Google Research."
             ),
             attribution=(
-                "Experimental data generated using machine learning models "
-                f"© 2026 Google LLC ({_LR_CATALOG}) under CC BY 4.0. "
+                "Google PARDIG-LR analysis data processed by dynamical.org from "
+                "Google's experimental data. © 2026 Google LLC's machine learning models "
+                "used to create the experimental data made available at "
+                f"{_LR_CATALOG} under CC BY 4.0 licence terms. "
+                "This data is intended for experimental modelling only and is not "
+                "intended, validated, or approved for real world use. "
                 "Source data and products include those of ECMWF and the providers "
-                f"listed in the PARDIG acknowledgements ({_ACKNOWLEDGEMENTS})."
+                f"listed in the PARDIG acknowledgements ({_ACKNOWLEDGEMENTS}). "
+                "Third-party materials may be subject to separate terms."
             ),
             license="CC-BY-4.0",
             spatial_domain="Global",
@@ -119,6 +117,15 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
             _spatial_coordinate(
                 "longitude", "X", "degree_east", 0, 359.9, SOURCE_CHUNKS[2]
             ),
+            Coordinate(
+                name="spatial_ref",
+                encoding=Encoding(dtype="int64", fill_value=0, chunks=(), shards=None),
+                attrs=CoordinateAttrs(
+                    units=None,
+                    statistics_approximate=None,
+                    grid_mapping_name="latitude_longitude",
+                ),
+            ),
         ]
 
     @computed_field
@@ -133,6 +140,7 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(
                     standard_name="precipitation_flux",
                     units="kg m-2 s-1",
                     step_type="instant",
+                    comment="Instantaneous rates are capped at 75 mm/h (about 0.0208 kg m-2 s-1).",
                 ),
                 encoding=Encoding(
                     dtype="float32",
