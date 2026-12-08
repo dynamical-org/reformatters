@@ -5,18 +5,17 @@ from pydantic import computed_field
 
 from reformatters.common.config_models import DatasetAttributes
 from reformatters.common.types import DatetimeLike, Timestamp
-from reformatters.google.pardig.virtual_template_config import (
+from reformatters.google.pardig.template_config import (
     FREQUENCY,
+    GRID_SHAPE,
     PardigVirtualTemplateConfig,
     pardig_attribution,
 )
 
 ARCHIVE_START = pd.Timestamp("1999-01-01T00:00:00Z")
 ARCHIVE_END = pd.Timestamp("2024-01-01T00:00:00Z")
-SOURCE_CHUNKS = (4, 1801, 3600)
+SOURCE_CHUNKS = (4, *GRID_SHAPE)
 SOURCE_CHUNK_PERIOD = FREQUENCY * SOURCE_CHUNKS[0]
-
-_LR_CATALOG = "https://developers.google.com/earth-engine/datasets/catalog/projects_gcp-public-data-weathernext_assets_PARDIG_1_LR"
 
 
 class GooglePardigLrAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
@@ -39,7 +38,7 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
                 "Global 15-minute precipitation estimates from the experimental "
                 "PARDIG Long-Record analysis by Google DeepMind and Google Research."
             ),
-            attribution=pardig_attribution("LR", _LR_CATALOG),
+            attribution=pardig_attribution("LR"),
             license="CC-BY-4.0",
             spatial_domain="Global",
             spatial_resolution="0.1 degrees (~10km)",
