@@ -28,6 +28,7 @@ name: 'Manual: Backfill'
         - ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual
         - ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree
         - ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree
+        - google-pardig-lr-analysis-virtual
         - google-weathernext2-forecast-historical-virtual
         - google-weathernext2-forecast-operational-virtual
         - google-weathernext3-forecast-15-day-0-05-degree-virtual
