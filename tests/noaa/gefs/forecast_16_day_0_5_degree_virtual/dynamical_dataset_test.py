@@ -282,9 +282,9 @@ def test_operational_kubernetes_resources(
     assert (
         update_cron_job.pod_active_deadline
         == update_cron_job.active_deadline
-        == timedelta(hours=6, minutes=14, seconds=15)
+        == timedelta(hours=6, minutes=17, seconds=19)
     )
-    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=12, seconds=26)
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=15, seconds=30)
     fire = pd.Timestamp("2026-08-28T03:29")
     assert dataset._virtual_poll_deadline(fire) == pd.Timestamp("2026-08-28T09:30:49")
     fire_to_next_fire = timedelta(hours=6)
