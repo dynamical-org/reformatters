@@ -54,6 +54,10 @@ def test_historical_product_is_fixed_and_has_virtual_health_checks(
         isinstance(item, validation.CheckVirtualManifestCompleteness)
         for item in dataset.validators()
     )
+    assert not any(
+        isinstance(item, validation.CheckVirtualCellCompleteness)
+        for item in dataset.validators()
+    )
     assert any(
         isinstance(item, validation.CheckVirtualDecodeHealth)
         for item in dataset.validators()
@@ -88,7 +92,7 @@ def test_operational_product_has_virtual_health_checks_and_splits(
     assert (
         update.pod_active_deadline
         == update.active_deadline
-        == timedelta(hours=6, minutes=4, seconds=23)
+        == timedelta(hours=6, minutes=42, seconds=20)
     )
     assert update.concurrency_policy == "Allow"
     assert update.suspend is False
@@ -96,7 +100,7 @@ def test_operational_product_has_virtual_health_checks_and_splits(
     assert dataset._virtual_poll_deadline(
         fire + pd.Timedelta("1min")
     ) == fire + pd.Timedelta("6h1m16s")
-    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=3, seconds=7)
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=41, seconds=4)
     (current,) = [
         item
         for item in dataset.validators()
@@ -109,6 +113,10 @@ def test_operational_product_has_virtual_health_checks_and_splits(
         if isinstance(item, validation.CheckVirtualManifestCompleteness)
     ]
     assert completeness.min_present_fraction == (0.05, 1.0)
+    assert any(
+        isinstance(item, validation.CheckVirtualCellCompleteness)
+        for item in dataset.validators()
+    )
     (decode,) = [
         item
         for item in dataset.validators()

@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from datetime import timedelta
-from typing import ClassVar
 
 import pandas as pd
 
@@ -26,7 +25,6 @@ class GoogleWeathernext3ForecastVirtualDataset(
 ):
     template_config: GoogleWeathernext3ForecastVirtualTemplateConfig
     region_job_class: type[GoogleWeathernext3ForecastVirtualRegionJob]
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=3, seconds=7)
 
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
         prefix = (
@@ -39,8 +37,10 @@ class GoogleWeathernext3ForecastVirtualDataset(
             if self.region_job_class.init_frequency == pd.Timedelta("1h")
             else "33 0,6,12,18 * * *"
         )
-        deadline = self.region_job_class.init_frequency + timedelta(
-            minutes=4, seconds=23
+        deadline = (
+            self.region_job_class.init_frequency
+            + timedelta(minutes=1, seconds=16)
+            + self.virtual_poll_deadline_grace
         )
         return [
             ReformatCronJob(
@@ -71,6 +71,7 @@ class GoogleWeathernext3ForecastVirtualDataset(
             validation.CheckVirtualManifestCompleteness(
                 min_present_fraction=self._min_present_fraction()
             ),
+            validation.CheckVirtualCellCompleteness(),
             validation.CheckVirtualDecodeHealth(
                 positions="all",
                 max_positions=2,

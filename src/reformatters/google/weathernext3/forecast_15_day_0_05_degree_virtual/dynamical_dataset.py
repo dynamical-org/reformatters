@@ -1,3 +1,6 @@
+from datetime import timedelta
+from typing import ClassVar
+
 from pydantic import Field
 
 from reformatters.common.storage import IcechunkVirtualConfig, manifest_append_dim_split
@@ -23,6 +26,7 @@ class GoogleWeathernext3Forecast15Day005DegreeVirtualDataset(
     region_job_class: type[GoogleWeathernext3Forecast15Day005DegreeVirtualRegionJob] = (
         GoogleWeathernext3Forecast15Day005DegreeVirtualRegionJob
     )
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=3, seconds=22)
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
             containers=weathernext_virtual_chunk_containers(),
