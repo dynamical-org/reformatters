@@ -292,9 +292,9 @@ class UpstreamGriddedZarrsDatasetStorageConfig(StorageConfig):
     format: DatasetFormat = DatasetFormat.ZARR3
 
 
-class GooglePardigIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
+class GooglePardigIcechunkR2DatasetStorageConfig(StorageConfig):
     base_path: str = "s3://dynamical-google-pardig"
-    k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
+    k8s_secret_name: str = "weathernext2-storage-options-key"  # noqa: S105
     format: DatasetFormat = DatasetFormat.ICECHUNK
 
 
@@ -470,7 +470,7 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     ),
     # Google
     GooglePardigLrAnalysisVirtualDataset(
-        primary_storage_config=GooglePardigIcechunkAwsOpenDataDatasetStorageConfig(),
+        primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
     ),
     GoogleWeathernext2ForecastHistoricalVirtualDataset(
         primary_storage_config=Weathernext2IcechunkDatasetStorageConfig(),
