@@ -3,6 +3,8 @@ import importlib.util
 import pytest
 
 from reformatters import __main__ as cli
+from reformatters.common.kubernetes import ReformatCronJob
+from reformatters.common.storage import DatasetFormat
 from reformatters.deployments import aws_us_east_1, aws_us_west_2
 
 
@@ -44,6 +46,24 @@ def test_cli_registers_merged_resources_in_order() -> None:
         resource.dataset_id
         for resource in (*cli.DYNAMICAL_DATASETS, *cli.OPERATIONAL_ARCHIVERS)
     ]
+
+
+def test_pardig_lr_backfill_uses_r2_icechunk_storage() -> None:
+    dataset = next(
+        dataset
+        for dataset in cli.DYNAMICAL_DATASETS
+        if dataset.dataset_id == "google-pardig-lr-analysis-virtual"
+    )
+    assert dataset.primary_storage_config.base_path == "s3://dynamical-google-pardig"
+    assert dataset.primary_storage_config.format == DatasetFormat.ICECHUNK
+    assert dataset.store_factory.replica_urls() == []
+
+    update_cron_job = next(
+        resource
+        for resource in dataset.operational_kubernetes_resources("test-image")
+        if isinstance(resource, ReformatCronJob)
+    )
+    assert update_cron_job.secret_names == ["weathernext2-storage-options-key"]
 
 
 @pytest.mark.parametrize("collision", ["datasets", "archivers", "dataset-archiver"])
