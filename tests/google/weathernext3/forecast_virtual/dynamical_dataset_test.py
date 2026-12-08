@@ -34,15 +34,29 @@ def test_update_reserves_time_for_inline_validation(
     assert dataset._virtual_poll_deadline(now) == fire + interval + pd.Timedelta(
         minutes=1, seconds=16
     )
-    assert (
-        update.schedule
-        == {
-            "google-weathernext3-forecast-48-hour-0-1-degree-virtual": "16 * * * *",
-            "google-weathernext3-forecast-48-hour-0-05-degree-virtual": "16 * * * *",
-            "google-weathernext3-forecast-15-day-0-1-degree-virtual": "33 0,6,12,18 * * *",
-            "google-weathernext3-forecast-15-day-0-05-degree-virtual": "33 0,6,12,18 * * *",
-        }[dataset.dataset_id]
-    )
+    schedule, grace, deadline = {
+        "google-weathernext3-forecast-48-hour-0-1-degree-virtual": (
+            "16 * * * *",
+            "4m28s",
+            "1h5m44s",
+        ),
+        "google-weathernext3-forecast-48-hour-0-05-degree-virtual": (
+            "16 * * * *",
+            "3m19s",
+            "1h4m35s",
+        ),
+        "google-weathernext3-forecast-15-day-0-1-degree-virtual": (
+            "33 0,6,12,18 * * *",
+            "4m23s",
+            "6h5m39s",
+        ),
+        "google-weathernext3-forecast-15-day-0-05-degree-virtual": (
+            "33 0,6,12,18 * * *",
+            "3m22s",
+            "6h4m38s",
+        ),
+    }[dataset.dataset_id]
+    assert update.schedule == schedule
     (completeness,) = [
         check
         for check in dataset.validators()
@@ -51,16 +65,20 @@ def test_update_reserves_time_for_inline_validation(
     assert completeness.min_present_fraction == (
         (0.0, 0.0, 1.0) if dataset.template_config.horizon_hours == 48 else (1.0,)
     )
+    assert any(
+        isinstance(check, validation.CheckVirtualCellCompleteness)
+        for check in dataset.validators()
+    )
     assert not update.suspend
     assert update.concurrency_policy == "Allow"
-    assert update.pod_active_deadline == interval + pd.Timedelta(minutes=4, seconds=23)
-    assert update.active_deadline == update.pod_active_deadline
-    assert dataset.virtual_poll_deadline_grace == pd.Timedelta(minutes=3, seconds=7)
+    expected_deadline = pd.Timedelta(deadline)
+    assert update.active_deadline == update.pod_active_deadline == expected_deadline
+    assert dataset.virtual_poll_deadline_grace == pd.Timedelta(grace)
     job = update.as_kubernetes_object()["spec"]["jobTemplate"]["spec"]
-    assert job["activeDeadlineSeconds"] == int(interval.total_seconds()) + 263
     assert (
-        job["template"]["spec"]["activeDeadlineSeconds"]
-        == int(interval.total_seconds()) + 263
+        job["activeDeadlineSeconds"]
+        == job["template"]["spec"]["activeDeadlineSeconds"]
+        == expected_deadline.total_seconds()
     )
 
 
