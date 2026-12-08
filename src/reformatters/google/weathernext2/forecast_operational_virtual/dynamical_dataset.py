@@ -38,7 +38,7 @@ class GoogleWeathernext2ForecastOperationalVirtualDataset(
         GoogleWeathernext2ForecastOperationalVirtualRegionJob
     )
 
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=41, seconds=4)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=6, seconds=46)
 
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
@@ -59,8 +59,8 @@ class GoogleWeathernext2ForecastOperationalVirtualDataset(
             name=f"{cron_job_name_prefix}-update",
             schedule="3 0,6,12,18 * * *",
             concurrency_policy="Allow",
-            pod_active_deadline=timedelta(hours=6, minutes=42, seconds=20),
-            active_deadline=timedelta(hours=6, minutes=42, seconds=20),
+            pod_active_deadline=timedelta(hours=6, minutes=8, seconds=2),
+            active_deadline=timedelta(hours=6, minutes=8, seconds=2),
             image=image_tag,
             dataset_id=self.dataset_id,
             cpu="1.7",

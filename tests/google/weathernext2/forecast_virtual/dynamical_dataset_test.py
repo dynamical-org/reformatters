@@ -92,7 +92,7 @@ def test_operational_product_has_virtual_health_checks_and_splits(
     assert (
         update.pod_active_deadline
         == update.active_deadline
-        == timedelta(hours=6, minutes=42, seconds=20)
+        == timedelta(hours=6, minutes=8, seconds=2)
     )
     assert update.concurrency_policy == "Allow"
     assert update.suspend is False
@@ -100,7 +100,7 @@ def test_operational_product_has_virtual_health_checks_and_splits(
     assert dataset._virtual_poll_deadline(
         fire + pd.Timedelta("1min")
     ) == fire + pd.Timedelta("6h1m16s")
-    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=41, seconds=4)
+    assert dataset.virtual_poll_deadline_grace == timedelta(minutes=6, seconds=46)
     (current,) = [
         item
         for item in dataset.validators()
