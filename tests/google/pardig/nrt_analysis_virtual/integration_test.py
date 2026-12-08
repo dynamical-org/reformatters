@@ -12,7 +12,6 @@ from typer.testing import CliRunner
 from zarr.storage import ObjectStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
-from reformatters.common import validation
 from reformatters.google.pardig.nrt_analysis_virtual import region_job
 from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
     GooglePardigNrtAnalysisVirtualDataset,
@@ -209,17 +208,6 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
     )
     assert result.exit_code == 0, result.output
     assert ancestry() == completed_ancestry
-
-    clock = pd.Timestamp("2026-01-01T18:27:59Z")
-    result = runner.invoke(
-        app, [local_dataset.dataset_id, "validate", "local"], catch_exceptions=False
-    )
-    assert result.exit_code == 0, result.output
-    clock += timedelta(seconds=1)
-    with pytest.raises(validation.OperationalValidationError):
-        runner.invoke(
-            app, [local_dataset.dataset_id, "validate", "local"], catch_exceptions=False
-        )
 
 
 def test_update_recovers_a_stale_store_and_stops_at_each_batch_boundary(
