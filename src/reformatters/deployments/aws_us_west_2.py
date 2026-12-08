@@ -58,6 +58,9 @@ from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.dynamical_d
 from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.dynamical_dataset import (
     EcmwfIfsSubsForecast46Day15DegreeDataset,
 )
+from reformatters.google.pardig.lr_analysis_virtual import (
+    GooglePardigLrAnalysisVirtualDataset,
+)
 from reformatters.google.weathernext2.forecast_historical_virtual import (
     GoogleWeathernext2ForecastHistoricalVirtualDataset,
 )
@@ -289,6 +292,12 @@ class UpstreamGriddedZarrsDatasetStorageConfig(StorageConfig):
     format: DatasetFormat = DatasetFormat.ZARR3
 
 
+class GooglePardigIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
+    base_path: str = "s3://dynamical-google-pardig"
+    k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
+    format: DatasetFormat = DatasetFormat.ICECHUNK
+
+
 class Weathernext2IcechunkDatasetStorageConfig(StorageConfig):
     """Icechunk storage in the private WeatherNext 2 bucket.
 
@@ -460,6 +469,9 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
         primary_storage_config=EcccHrdpsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     # Google
+    GooglePardigLrAnalysisVirtualDataset(
+        primary_storage_config=GooglePardigIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
     GoogleWeathernext2ForecastHistoricalVirtualDataset(
         primary_storage_config=Weathernext2IcechunkDatasetStorageConfig(),
     ),
