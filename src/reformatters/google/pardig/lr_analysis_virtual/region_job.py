@@ -12,18 +12,18 @@ from reformatters.common.iterating import item
 from reformatters.common.region_job import RegionJob, SourceFileCoord
 from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
-from reformatters.google.pardig.source_listing import list_available_chunks
-
-from .template_config import (
+from reformatters.google.pardig.lr_archive import (
     ARCHIVE_END,
     ARCHIVE_START,
+    SOURCE_BUCKET,
     SOURCE_CHUNK_PERIOD,
     SOURCE_CHUNKS,
+    SOURCE_MAP_PREFIX,
 )
+from reformatters.google.pardig.source_listing import list_available_chunks
 
-_BUCKET = "pardig_1"
-_CHUNK_PREFIX = "LR/zarr/1999_to_2023/predictions.zarr/precipitation/c"
-LOCATION_PREFIX = f"https://storage.googleapis.com/{_BUCKET}/{_CHUNK_PREFIX}/"
+_CHUNK_PREFIX = f"{SOURCE_MAP_PREFIX}/precipitation/c"
+LOCATION_PREFIX = f"https://storage.googleapis.com/{SOURCE_BUCKET}/{_CHUNK_PREFIX}/"
 
 
 class GooglePardigLrSourceFileCoord(SourceFileCoord):
@@ -92,7 +92,7 @@ class GooglePardigLrAnalysisVirtualRegionJob(
         by_key = {
             coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in pending
         }
-        store = gcs_store(f"gs://{_BUCKET}/{_CHUNK_PREFIX}")
+        store = gcs_store(f"gs://{SOURCE_BUCKET}/{_CHUNK_PREFIX}")
         # GCS lists in lexicographic order. Its exclusive offset must precede the first key.
         offset = min(by_key).removesuffix("/0")
         return list_available_chunks(store, by_key, offset)
