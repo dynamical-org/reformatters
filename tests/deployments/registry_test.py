@@ -48,11 +48,15 @@ def test_cli_registers_merged_resources_in_order() -> None:
     ]
 
 
-def test_pardig_lr_backfill_uses_r2_icechunk_storage() -> None:
+@pytest.mark.parametrize(
+    "dataset_id",
+    ["google-pardig-lr-analysis-virtual", "google-pardig-nrt-analysis-virtual"],
+)
+def test_pardig_virtual_backfill_uses_r2_icechunk_storage(dataset_id: str) -> None:
     dataset = next(
         dataset
         for dataset in cli.DYNAMICAL_DATASETS
-        if dataset.dataset_id == "google-pardig-lr-analysis-virtual"
+        if dataset.dataset_id == dataset_id
     )
     assert dataset.primary_storage_config.base_path == "s3://dynamical-google-pardig"
     assert dataset.primary_storage_config.format == DatasetFormat.ICECHUNK
