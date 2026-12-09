@@ -6,9 +6,8 @@ from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import CronJob, ReformatCronJob
 from reformatters.common.materialized_update_trigger import MaterializedUpdateTrigger
-from reformatters.google.pardig.nrt_source import GooglePardigNrtSourceFileCoord
 
-from .region_job import GooglePardigNrtAnalysisRegionJob
+from .region_job import GooglePardigNrtAnalysisRegionJob, NrtMaterializedSourceFileCoord
 from .template_config import GooglePardigNrtAnalysisTemplateConfig
 
 NRT_ANALYSIS_UPDATE_TRIGGER = MaterializedUpdateTrigger(
@@ -17,7 +16,7 @@ NRT_ANALYSIS_UPDATE_TRIGGER = MaterializedUpdateTrigger(
 
 
 class GooglePardigNrtAnalysisDataset(
-    DynamicalDataset[DataVar[BaseInternalAttrs], GooglePardigNrtSourceFileCoord]
+    DynamicalDataset[DataVar[BaseInternalAttrs], NrtMaterializedSourceFileCoord]
 ):
     template_config: GooglePardigNrtAnalysisTemplateConfig = (
         GooglePardigNrtAnalysisTemplateConfig()

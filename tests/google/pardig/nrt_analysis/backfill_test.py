@@ -23,7 +23,6 @@ from reformatters.google.pardig.nrt_analysis import region_job
 from reformatters.google.pardig.nrt_analysis.template_config import (
     GooglePardigNrtAnalysisTemplateConfig,
 )
-from reformatters.google.pardig.nrt_source import GooglePardigNrtSourceFileCoord
 
 
 def test_backfill_publishes_scaled_frames_on_the_historical_grid(
@@ -82,7 +81,7 @@ def test_backfill_publishes_scaled_frames_on_the_historical_grid(
     config = BoundedTemplateConfig()
     config.update_template()
     dataset = DynamicalDataset[
-        DataVar[BaseInternalAttrs], GooglePardigNrtSourceFileCoord
+        DataVar[BaseInternalAttrs], region_job.NrtMaterializedSourceFileCoord
     ](
         template_config=config,
         region_job_class=region_job.GooglePardigNrtAnalysisRegionJob,
