@@ -139,7 +139,7 @@
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              2688,
+              2400,
               945,
               900
             ]
@@ -157,7 +157,7 @@
             "name": "sharding_indexed",
             "configuration": {
               "chunk_shape": [
-                2688,
+                2400,
                 45,
                 45
               ],
