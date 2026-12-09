@@ -6,6 +6,9 @@ from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import CronJob, ReformatCronJob
 from reformatters.common.materialized_update_trigger import MaterializedUpdateTrigger
+from reformatters.google.pardig.materialized_resources import (
+    MATERIALIZED_WORKER_RESOURCES,
+)
 
 from .region_job import GooglePardigNrtAnalysisRegionJob, NrtMaterializedSourceFileCoord
 from .template_config import GooglePardigNrtAnalysisTemplateConfig
@@ -33,14 +36,10 @@ class GooglePardigNrtAnalysisDataset(
                 suspend=True,
                 concurrency_policy="Allow",
                 active_deadline=timedelta(hours=6),
-                pod_active_deadline=timedelta(hours=6),
                 image=image_tag,
                 dataset_id=self.dataset_id,
-                cpu="7",
-                memory="62G",
-                shared_memory="38G",
-                ephemeral_storage="20G",
                 secret_names=self.store_factory.k8s_secret_names(),
+                **MATERIALIZED_WORKER_RESOURCES,
             )
         ]
 
