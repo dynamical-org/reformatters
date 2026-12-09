@@ -19,16 +19,9 @@ from zarr.storage import ObjectStore
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
 from reformatters.common import kubernetes, storage
 from reformatters.common.config import Config, Env
-from reformatters.common.storage import DatasetFormat, StorageConfig
-from reformatters.deployments.aws_us_west_2 import (
-    GooglePardigIcechunkR2DatasetStorageConfig,
-)
+from reformatters.common.storage import StorageConfig
 from reformatters.google.pardig.lr_analysis_virtual.template_config import (
     GooglePardigLrAnalysisVirtualTemplateConfig,
-)
-from reformatters.google.pardig.nrt_analysis.dynamical_dataset import (
-    NRT_ANALYSIS_UPDATE_TRIGGER,
-    GooglePardigNrtAnalysisDataset,
 )
 from reformatters.google.pardig.nrt_analysis_virtual import region_job
 from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
@@ -555,26 +548,23 @@ def test_update_stops_at_each_batch_boundary_and_old_gaps_require_backfill(
 
 
 def test_complete_window_requests_one_materialized_update_after_its_last_reference(
+    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    producer = GooglePardigNrtAnalysisVirtualDataset(
-        primary_storage_config=StorageConfig(
-            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
-        )
-    )
-    consumer = GooglePardigNrtAnalysisDataset(
-        primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
+    producer = local_dataset
+    consumer = next(
+        dataset
+        for dataset in DYNAMICAL_DATASETS
+        if dataset.dataset_id == "google-pardig-nrt-analysis"
     )
     (source_cron,) = producer.operational_kubernetes_resources("test")
     (target_cron,) = consumer.operational_kubernetes_resources("test")
     assert source_cron.as_kubernetes_object()["spec"]["suspend"]
     assert target_cron.as_kubernetes_object()["spec"]["suspend"]
-    monkeypatch.setattr(
-        GooglePardigNrtAnalysisVirtualDataset,
-        "materialized_update_triggers",
-        (NRT_ANALYSIS_UPDATE_TRIGGER,),
+    assert (
+        target_cron.as_kubernetes_object()["spec"]["schedule"] == "16 3,9,15,21 * * *"
     )
 
     last = pd.Timestamp("2026-01-01T10:30")
@@ -606,11 +596,12 @@ def test_complete_window_requests_one_materialized_update_after_its_last_referen
         _put_frame(source_objects, last)
         clock += timedelta(seconds=1)
 
-    monkeypatch.setattr(
-        storage,
-        "_get_icechunk_storage",
-        lambda path, _config: icechunk.local_filesystem_storage(path),
-    )
+    def local_storage(path: str, _config: StorageConfig) -> icechunk.Storage:
+        return icechunk.local_filesystem_storage(
+            str(tmp_path / path.removeprefix("s3://dynamical-google-pardig/"))
+        )
+
+    monkeypatch.setattr(storage, "_get_icechunk_storage", local_storage)
     monkeypatch.setattr(Config, "env", Env.prod)
     monkeypatch.setenv("CRON_JOB_NAME", source_cron.name)
     monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
@@ -618,8 +609,12 @@ def test_complete_window_requests_one_materialized_update_after_its_last_referen
     monkeypatch.setattr(
         pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
     )
-    producer.update("complete-window")
-    producer.update("already-complete-window")
+    runner = CliRunner()
+    for job_name in ("complete-window", "already-complete-window"):
+        result = runner.invoke(
+            app, [producer.dataset_id, "update", job_name], catch_exceptions=False
+        )
+        assert result.exit_code == 0, result.output
     assert submissions == [
         (
             "google-pardig-nrt-analysis-update",
