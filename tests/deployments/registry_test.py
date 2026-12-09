@@ -72,8 +72,12 @@ def test_pardig_virtual_backfill_uses_r2_icechunk_storage(dataset_id: str) -> No
     assert update_cron_job.secret_names == ["weathernext2-storage-options-key"]
 
 
-def test_pardig_nrt_materialized_cli_points_to_r2_without_replicas() -> None:
-    dataset_id = "google-pardig-nrt-analysis"
+@pytest.mark.parametrize(
+    "dataset_id", ["google-pardig-lr-analysis", "google-pardig-nrt-analysis"]
+)
+def test_pardig_materialized_cli_points_to_r2_without_replicas(
+    dataset_id: str,
+) -> None:
     result = CliRunner().invoke(
         app=cli.app, args=[dataset_id, "dataset-urls", "--format", "json"]
     )

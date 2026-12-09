@@ -58,6 +58,7 @@ from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.dynamical_d
 from reformatters.ecmwf.ifs_subs.forecast_46_day_daily_1_5_degree.dynamical_dataset import (
     EcmwfIfsSubsForecast46Day15DegreeDataset,
 )
+from reformatters.google.pardig.lr_analysis import GooglePardigLrAnalysisDataset
 from reformatters.google.pardig.lr_analysis_virtual import (
     GooglePardigLrAnalysisVirtualDataset,
 )
@@ -475,6 +476,9 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
         primary_storage_config=EcccHrdpsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     # Google
+    GooglePardigLrAnalysisDataset(
+        primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
+    ),
     GooglePardigLrAnalysisVirtualDataset(
         primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
     ),

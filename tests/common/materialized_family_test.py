@@ -36,10 +36,12 @@ _ADOPTIONS = {
 }
 
 
-_MATERIALIZED_DATASETS = [
+_STATIC_MATERIALIZED_IDS = {"google-pardig-lr-analysis"}
+_OPERATIONAL_MATERIALIZED_DATASETS = [
     ds
     for ds in DYNAMICAL_DATASETS
     if issubclass(ds.region_job_class, MaterializedRegionJob)
+    and ds.dataset_id not in _STATIC_MATERIALIZED_IDS
 ]
 _DERIVED_ENDS = {
     "noaa-gfs-analysis": "2026-10-26T19:00",
@@ -79,7 +81,7 @@ def test_materialized_family_budgets_and_timing(dataset_id: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "dataset", _MATERIALIZED_DATASETS, ids=lambda ds: ds.dataset_id
+    "dataset", _OPERATIONAL_MATERIALIZED_DATASETS, ids=lambda ds: ds.dataset_id
 )
 def test_materialized_builders_require_reference_time(
     dataset: DynamicalDataset,
@@ -92,7 +94,7 @@ def test_materialized_builders_require_reference_time(
 
 
 @pytest.mark.parametrize(
-    "dataset", _MATERIALIZED_DATASETS, ids=lambda ds: ds.dataset_id
+    "dataset", _OPERATIONAL_MATERIALIZED_DATASETS, ids=lambda ds: ds.dataset_id
 )
 def test_materialized_builders_use_reference_not_wall_clock(
     dataset: DynamicalDataset, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -168,7 +170,7 @@ def test_adopted_forecast_currency_requires_init_at_its_full_fire(
 def test_materialized_allow_deadlines_cap_minimum_calendar_fire_interval() -> None:
     calendar_start = pd.Timestamp("2023-01-01")
     calendar_end = pd.Timestamp("2025-01-01")
-    for dataset in _MATERIALIZED_DATASETS:
+    for dataset in _OPERATIONAL_MATERIALIZED_DATASETS:
         for cron in dataset.operational_kubernetes_resources("test"):
             if (
                 not isinstance(cron, ReformatCronJob)
@@ -203,7 +205,7 @@ def test_chirps_calendar_deadlines_are_capped_below_shortest_interval() -> None:
 
 def test_only_icechunk_primaries_use_the_queued_lifecycle() -> None:
     plain_zarr = set()
-    for dataset in _MATERIALIZED_DATASETS:
+    for dataset in _OPERATIONAL_MATERIALIZED_DATASETS:
         icechunk = dataset.primary_storage_config.format == DatasetFormat.ICECHUNK
         for cron in dataset.operational_kubernetes_resources("test"):
             if not isinstance(cron, ReformatCronJob):
