@@ -140,7 +140,7 @@
           "configuration": {
             "chunk_shape": [
               2688,
-              975,
+              945,
               900
             ]
           }
@@ -158,8 +158,8 @@
             "configuration": {
               "chunk_shape": [
                 2688,
-                75,
-                75
+                45,
+                45
               ],
               "codecs": [
                 {

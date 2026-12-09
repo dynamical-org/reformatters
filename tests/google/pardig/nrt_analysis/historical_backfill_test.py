@@ -13,9 +13,10 @@ from pydantic import computed_field
 from zarr.codecs import ZstdCodec
 from zarr.storage import ObjectStore
 
-from reformatters.common import download, dynamical_dataset
+from reformatters.common import download, dynamical_dataset, parallel_coordination
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.pydantic import replace
+from reformatters.common.region_job import SourceFileStatus
 from reformatters.common.storage import DatasetFormat, StorageConfig
 from reformatters.common.types import ArrayFloat32
 from reformatters.google.pardig import historical_source, template_config
@@ -229,6 +230,20 @@ def test_workers_trim_to_last_successful_map_plane_and_retry_partial_shard(
 
     publish(9)
     clock = _LABELS[11].tz_localize(UTC)
-    for index in range(2):
-        dataset.update("live-frame-arrived", worker_index=index, workers_total=2)
+    dataset.update("live-frame-arrived", worker_index=0, workers_total=2)
+    collected = parallel_coordination.collect_results(
+        dataset.store_factory, "live-frame-arrived", workers_total=1
+    )
+    coverage = {
+        result.out_loc["time"]
+        for result in collected["precipitation_rate_surface"]
+        if result.status == SourceFileStatus.Succeeded
+    }
+    assert coverage == {
+        slice(_LABELS[5], _LABELS[7]),
+        slice(_LABELS[8], _LABELS[8]),
+        _LABELS[9],
+    }
+
+    dataset.update("live-frame-arrived", worker_index=1, workers_total=2)
     _assert_published_rates(dataset, 10)

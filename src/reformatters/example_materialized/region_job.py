@@ -25,7 +25,7 @@ from .template_config import ExampleDataVar
 log = get_logger(__name__)
 
 
-class ExampleSourceFileCoord(SourceFileCoord):
+class ExampleSourceFileCoord(SourceFileCoord[CoordinateValue | slice]):
     """Coordinates of a single source file to process."""
 
     def get_url(self) -> str:
@@ -33,11 +33,11 @@ class ExampleSourceFileCoord(SourceFileCoord):
 
     def out_loc(
         self,
-    ) -> Mapping[Dim, CoordinateValue]:
+    ) -> Mapping[Dim, CoordinateValue | slice]:
         """
         Returns a data array indexer which identifies the region in the output dataset
         to write the data from the source file. The indexer is a dict from dimension
-        names to coordinate values.
+        names to coordinate labels or inclusive label slices.
         """
         # If the names of the coordinate attributes of your SourceFileCoord subclass are also all
         # dimension names in the output dataset (e.g. init_time and lead_time),
@@ -185,28 +185,7 @@ class ExampleRegionJob(MaterializedRegionJob[ExampleDataVar, ExampleSourceFileCo
         xr.Dataset
             Updated template dataset reflecting the actual processing results.
         """
-        # The super() implementation looks like this:
-        #
-        # max_append_dim_processed = max(
-        #     (
-        #         c.out_loc[self.append_dim]
-        #         for c in chain.from_iterable(process_results.values())
-        #         if c.status == SourceFileStatus.Succeeded
-        #     ),
-        #     default=None,
-        # )
-        # if max_append_dim_processed is None:
-        #     # No data was processed, trim the template to stop before this job's region
-        #     # This is using isel's exclusive slice end behavior
-        #     return self.template_ds.isel(
-        #         {self.append_dim: slice(None, self.region.start)}
-        #     )
-        # else:
-        #     return self.template_ds.sel(
-        #         {self.append_dim: slice(None, max_append_dim_processed)}
-        #     )
-        #
-        # If you like the above behavior, skip implementing this method.
+        # To use the default behavior described above, skip implementing this method.
         # If you need to customize the behavior, implement this method.
 
         raise NotImplementedError(

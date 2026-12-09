@@ -11,7 +11,7 @@ from zarr.codecs import BytesCodec, ZstdCodec
 from zarr.storage import ObjectStore
 
 from reformatters.common.download import download_to_disk, gcs_store, get_local_path
-from reformatters.common.region_job import CoordinateValue, SourceFileCoord
+from reformatters.common.region_job import SourceFileCoord
 from reformatters.common.types import ArrayFloat32, Dim, Timestamp
 from reformatters.google.pardig.template_config import (
     FREQUENCY,
@@ -22,7 +22,7 @@ from reformatters.google.pardig.template_config import (
 _PLANES_PER_MAP = 4
 
 
-class HistoricalMapCoord(SourceFileCoord):
+class HistoricalMapCoord(SourceFileCoord[slice]):
     source_url: str
     chunk_index: int
     time: Timestamp
@@ -36,10 +36,7 @@ class HistoricalMapCoord(SourceFileCoord):
     def get_url(self) -> str:
         return f"https://storage.googleapis.com/{self.source_url.removeprefix('gs://')}/{self.key}"
 
-    def out_loc(self) -> Mapping[Dim, CoordinateValue]:
-        return {"time": self.time}
-
-    def write_indexer(self) -> Mapping[Dim, CoordinateValue | slice]:
+    def out_loc(self) -> Mapping[Dim, slice]:
         start = self.time - (self.last_plane - self.first_plane) * FREQUENCY
         return {"time": slice(start, self.time)}
 

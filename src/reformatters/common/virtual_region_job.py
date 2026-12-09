@@ -227,7 +227,8 @@ class VirtualRegionJob(
         out_loc plus the first label along each multi-chunk dim of `var` that out_loc
         leaves unpinned. Override when a file covers only part of such a dim.
         """
-        return {**self._multi_chunk_dim_first_labels(var.path), **coord.out_loc()}
+        out_loc = cast("Mapping[Dim, CoordinateValue]", coord.out_loc())
+        return {**self._multi_chunk_dim_first_labels(var.path), **out_loc}
 
     def filter_already_present(
         self,

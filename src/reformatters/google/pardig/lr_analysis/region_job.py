@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -6,8 +6,7 @@ import xarray as xr
 
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.materialized_region_job import MaterializedRegionJob
-from reformatters.common.region_job import CoordinateValue
-from reformatters.common.types import ArrayFloat32, Dim
+from reformatters.common.types import ArrayFloat32
 from reformatters.google.pardig.historical_source import (
     HistoricalMapCoord,
     download_historical_map,
@@ -40,11 +39,6 @@ class GooglePardigLrAnalysisRegionJob(
             archive_start=ARCHIVE_START,
             archive_end=ARCHIVE_END,
         )
-
-    def write_indexer(
-        self, coord: HistoricalMapCoord
-    ) -> Mapping[Dim, CoordinateValue | slice]:
-        return coord.write_indexer()
 
     def download_file(self, coord: HistoricalMapCoord) -> Path:
         return download_historical_map(coord, self.template_ds, self.dataset_id)

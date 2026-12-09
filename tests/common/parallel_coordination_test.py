@@ -480,6 +480,42 @@ class TestWaitForWorkers:
 
 
 class TestCollectResults:
+    def test_collect_preserves_slice_bounds_and_legacy_scalar_labels(self) -> None:
+        factory = FakeStoreFactory()
+        location = {
+            "time": slice(
+                pd.Timestamp("2025-12-31T23:45"), pd.Timestamp("2025-12-31T23:45")
+            ),
+            "lead_time": slice(pd.Timedelta("6h"), None, 2),
+        }
+        worker = {
+            "rate": [
+                SourceFileResult(
+                    status=SourceFileStatus.Succeeded, out_loc=location, url="map"
+                )
+            ]
+        }
+        factory.write_coordination_file(
+            "job", "results/worker-0.json", pc.dump_worker_results_json(worker)
+        )
+        factory.write_coordination_file(
+            "job",
+            "results/worker-1.json",
+            b'{"rate":[{"status":4,"out_loc":{"init_time":{"__t":"ts","v":"2026-01-01T00:00:00"},'
+            b'"lead_time":{"__t":"td","v":"P0DT6H0M0S"},"ensemble_member":0},"url":"frame"}]}',
+        )
+
+        merged = pc.collect_results(factory, "job", workers_total=2)  # ty: ignore[invalid-argument-type]
+
+        assert {result.url: result.out_loc for result in merged["rate"]} == {
+            "map": location,
+            "frame": {
+                "init_time": pd.Timestamp("2026-01-01T00:00"),
+                "lead_time": pd.Timedelta("6h"),
+                "ensemble_member": 0,
+            },
+        }
+
     def test_merges_json_results_across_workers(self) -> None:
         factory = FakeStoreFactory()
 
