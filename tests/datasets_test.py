@@ -174,13 +174,6 @@ def test_operational_kubernetes_resources_are_valid(
 ) -> None:
     cron_jobs = list(dataset.operational_kubernetes_resources("test-image"))
 
-    if dataset.dataset_id in {
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-        "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
-    }:
-        assert not cron_jobs, f"{dataset.dataset_id}: retired operational schedule"
-        return
-
     reformat_jobs = [c for c in cron_jobs if isinstance(c, ReformatCronJob)]
     assert len(reformat_jobs) == 1, (
         f"{dataset.dataset_id}: expected one ReformatCronJob"

@@ -30,8 +30,6 @@ from scripts.timing_profile.sources import Listing, TimestampSource, listing_pre
 @pytest.mark.parametrize(
     "dataset_id",
     [
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-        "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree",
         "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
         "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree",
     ],

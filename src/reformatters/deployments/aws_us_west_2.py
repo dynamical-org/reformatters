@@ -46,12 +46,6 @@ from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree.dynamical_dataset im
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_virtual.dynamical_dataset import (
     EcmwfIfsEnsForecast15Day025DegreeVirtualDataset,
 )
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day15DegreeDataset,
-)
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
-)
 from reformatters.ecmwf.ifs_subs.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
     EcmwfIfsSubsForecast46Day6Hourly15DegreeDataset,
 )
@@ -434,12 +428,6 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     ),
     EcmwfIfsEnsForecast15Day025DegreeDeprecatedZarrV3Dataset(
         primary_storage_config=SourceCoopZarrDatasetStorageConfig(),
-    ),
-    EcmwfIfsEnsForecast46Day15DegreeDataset(
-        primary_storage_config=EcmwfIfsEnsIcechunkAwsOpenDataDatasetStorageConfig(),
-    ),
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset(
-        primary_storage_config=EcmwfIfsEnsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     EcmwfIfsSubsForecast46Day15DegreeDataset(
         primary_storage_config=EcmwfIfsSubsIcechunkAwsOpenDataDatasetStorageConfig(),

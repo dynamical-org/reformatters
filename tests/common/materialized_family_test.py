@@ -42,9 +42,7 @@ _MATERIALIZED_DATASETS = [
 _DERIVED_ENDS = {
     "noaa-gfs-analysis": "2026-10-26T19:00",
     "noaa-gefs-analysis": "2026-10-26T21:00",
-    "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": "2026-10-25",
     "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree": "2026-10-25",
-    "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-aifs-ens-forecast": "2026-10-26T08:50",
 }
