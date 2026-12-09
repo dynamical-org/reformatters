@@ -2281,6 +2281,78 @@ def test_check_virtual_manifest_completeness_detects_hole_below_extent(
     assert "Incomplete" in result.message
 
 
+@pytest.fixture
+def manifest_with_source_gaps(tmp_path: Path) -> validation.ValidationContext:
+    dataset = _make_dataset(tmp_path)
+    template_ds = _create_template_ds(4)
+    template_utils.write_metadata(_create_template_ds(0), dataset.store_factory)
+    repo = _primary_repo(dataset.store_factory)
+    _process_virtual(_make_region_job(template_ds, region=slice(0, 2)), repo)
+    newest_job = _make_region_job(template_ds, region=slice(3, 4))
+    first_file, _ = newest_job.source_file_coords()
+    newest_job.process_virtual(repo, [], "main", [first_file])
+    store = repo.readonly_session("main").store
+    return _virtual_context(
+        _make_region_job(template_ds, region=slice(0, 4)),
+        store,
+        xr.open_zarr(store, decode_timedelta=True),
+    )
+
+
+def test_manifest_completeness_rejects_unpublished_hole_by_default(
+    manifest_with_source_gaps: validation.ValidationContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        VirtualTestRegionJob, "discover_available", lambda self, pending: []
+    )
+    assert (
+        not validation.CheckVirtualManifestCompleteness(min_present_fraction=(0.5, 1.0))
+        .check(manifest_with_source_gaps)
+        .passed
+    )
+
+
+def test_manifest_completeness_excuses_unpublished_files_at_every_position(
+    manifest_with_source_gaps: validation.ValidationContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        VirtualTestRegionJob, "discover_available", lambda self, pending: []
+    )
+    result = validation.CheckVirtualManifestCompleteness(
+        source_has_permanent_gaps=True
+    ).check(manifest_with_source_gaps)
+    assert result.passed, result.message
+
+
+@pytest.mark.parametrize("missing_init", [2, 3], ids=["interior", "leading"])
+def test_manifest_completeness_rejects_published_file_missing_from_manifest(
+    manifest_with_source_gaps: validation.ValidationContext,
+    monkeypatch: pytest.MonkeyPatch,
+    missing_init: int,
+) -> None:
+    published = APPEND_DIM_START + missing_init * APPEND_DIM_FREQ
+
+    def discover(
+        self: VirtualTestRegionJob, pending: list[VirtualTestSourceFileCoord]
+    ) -> list[tuple[VirtualTestSourceFileCoord, int]]:
+        return [
+            (coord, BLOCK_NBYTES)
+            for coord in pending
+            if coord.init_time == published and coord.lead_time == LEAD_TIMES[-1]
+        ]
+
+    monkeypatch.setattr(VirtualTestRegionJob, "discover_available", discover)
+    assert (
+        not validation.CheckVirtualManifestCompleteness(
+            source_has_permanent_gaps=True, min_present_fraction=(0.5, 1.0)
+        )
+        .check(manifest_with_source_gaps)
+        .passed
+    )
+
+
 def test_check_virtual_manifest_completeness_ignores_unpublished_newest(
     tmp_path: Path,
 ) -> None:

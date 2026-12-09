@@ -30,7 +30,7 @@ class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
 ):
     update_deadline: ClassVar[timedelta] = timedelta(minutes=7, seconds=55)
     virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=35)
-    min_present_fraction: ClassVar[tuple[float, ...]]
+    decode_health_positions: ClassVar[int]
 
     template_config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig
     region_job_class: type[NoaaMrmsConusAnalysis2MinuteVirtualRegionJob] = (
@@ -72,11 +72,9 @@ class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
     def validators(self) -> Sequence[validation.Validator]:
         return (
             validation.CheckCurrentData(max_delay=timedelta(minutes=9)),
-            validation.CheckVirtualManifestCompleteness(
-                min_present_fraction=self.min_present_fraction
-            ),
+            validation.CheckVirtualManifestCompleteness(source_has_permanent_gaps=True),
             validation.CheckVirtualDecodeHealth(
-                positions=len(self.min_present_fraction), max_workers=2
+                positions=self.decode_health_positions, max_workers=2
             ),
             validation.CheckVirtualCellCompleteness(),
         )
@@ -86,11 +84,11 @@ class NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid01TemplateConfig = Grid01TemplateConfig()
-    min_present_fraction: ClassVar[tuple[float, ...]] = (1 / 7, 4 / 7, 6 / 7, 1.0)
+    decode_health_positions: ClassVar[int] = 4
 
 
 class NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid005TemplateConfig = Grid005TemplateConfig()
-    min_present_fraction: ClassVar[tuple[float, ...]] = (1 / 6, 1.0)
+    decode_health_positions: ClassVar[int] = 2

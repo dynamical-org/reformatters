@@ -959,6 +959,9 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
                   times); older append-dim positions whole.
       (0.0, 1.0)  the newest is excused entirely; every older position whole.
 
+    With `source_has_permanent_gaps`, every position requires all published files.
+    The region job's discovery determines which missing files have been published.
+
     `include_vars` / `exclude_vars` narrow the check to the source files carrying those
     variables — a file is expected when it carries any of them — so variables publishing
     on different schedules can be checked separately, each held to a whole 1.0 from the
@@ -969,14 +972,13 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
     """
 
     min_present_fraction: tuple[float, ...] = (1.0,)
+    source_has_permanent_gaps: bool = False
 
     requires_virtual_dataset: ClassVar[bool] = True
 
     @pydantic.model_validator(mode="after")
     def _validate_thresholds(self) -> CheckVirtualManifestCompleteness:
         assert self.min_present_fraction, "min_present_fraction must be non-empty"
-        # If a real source ever leaves append-dim positions permanently incomplete, add
-        # an explicit opt-out field rather than relaxing this into a soft convention.
         assert self.min_present_fraction[-1] == 1.0, (
             "the last min_present_fraction tier holds for every older append-dim "
             "position, so it must be 1.0; loosen only the leading tiers, which cover "
@@ -1000,28 +1002,33 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
         ]
         expected_per_position = Counter(c.out_loc()[append_dim] for c in candidates)
         positions = sorted(expected_per_position, reverse=True)  # newest first
-        if len(positions) < len(self.min_present_fraction):
+        thresholds = (
+            (1.0,) if self.source_has_permanent_gaps else self.min_present_fraction
+        )
+        if len(positions) < len(thresholds):
             return ValidationResult(
                 passed=False,
                 message=(
                     f"Only {len(positions)} ingested {append_dim} position(s) in the "
-                    f"validation window, need at least {len(self.min_present_fraction)} "
-                    f"to check the {self.min_present_fraction} completeness thresholds"
+                    f"validation window, need at least {len(thresholds)} "
+                    f"to check the {thresholds} completeness thresholds"
                 ),
             )
 
-        missing_per_position = Counter(
-            c.out_loc()[append_dim]
-            for c in region_job.filter_already_present(candidates, store)
-        )
+        missing = region_job.filter_already_present(candidates, store)
+        missing_per_position = Counter(c.out_loc()[append_dim] for c in missing)
+        present_per_position = expected_per_position - missing_per_position
+        if self.source_has_permanent_gaps and missing:
+            missing_per_position = Counter(
+                c.out_loc()[append_dim]
+                for c, _ in region_job.discover_available(missing)
+            )
         problems = []
         for recency, position in enumerate(positions):
-            required = self.min_present_fraction[
-                min(recency, len(self.min_present_fraction) - 1)
-            ]
-            expected = expected_per_position[position]
-            present = expected - missing_per_position[position]
-            if present / expected < required:
+            required = thresholds[min(recency, len(thresholds) - 1)]
+            present = present_per_position[position]
+            expected = present + missing_per_position[position]
+            if expected and present / expected < required:
                 problems.append(
                     f"{append_dim}={position}: {present}/{expected} present "
                     f"({present / expected:.1%} < required {required:.0%})"
@@ -1037,7 +1044,7 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
             message=(
                 f"All {len(positions)} ingested {append_dim} positions (through "
                 f"{ingested_through}) meet completeness thresholds "
-                f"{self.min_present_fraction}"
+                f"{thresholds}"
             ),
         )
 
