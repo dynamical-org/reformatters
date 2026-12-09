@@ -27,6 +27,7 @@ from reformatters.google.pardig.nrt_analysis.dynamical_dataset import (
 from reformatters.google.pardig.nrt_analysis.template_config import (
     GooglePardigNrtAnalysisTemplateConfig,
 )
+from reformatters.google.pardig.nrt_source import CURRENT_START, HISTORICAL_START
 
 _LABELS = pd.date_range("2025-12-31T21:45", periods=12, freq="15min")
 _GRID_SHAPE = (2, 2)
@@ -173,6 +174,13 @@ def test_backfill_clips_maps_at_shard_boundary_and_live_seam(
     dataset.backfill_local(_LABELS[10])
 
     _assert_published_rates(dataset, 10)
+    (clipped_map,) = historical_source.historical_map_coords(
+        _LABELS[5:8],
+        source_url=_HISTORICAL_ZARR,
+        archive_start=HISTORICAL_START,
+        archive_end=CURRENT_START,
+    )
+    assert clipped_map.append_dim_coord == _LABELS[7]
     assert fetched == {
         "precipitation/c/87662/0/0": 1,
         "precipitation/c/87663/0/0": 2,
