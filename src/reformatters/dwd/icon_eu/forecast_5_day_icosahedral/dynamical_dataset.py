@@ -19,7 +19,7 @@ from .region_job import (
 from .template_config import DwdIconEuForecast5DayIcosahedralTemplateConfig
 
 ARCHIVE_GRIB_FILES_DEADLINE: Final[timedelta] = timedelta(hours=4)
-# Time reserved for the final copy to finish before the pod deadline.
+# The copier starts no listing or run within this long of the pod deadline.
 ICOSAHEDRAL_RUN_ALLOWANCE: Final[timedelta] = timedelta(minutes=30)
 ICOSAHEDRAL_NWP_INIT_HOURS: Final[tuple[int, ...]] = (0, 3, 6, 9, 12, 15, 18, 21)
 # DWD `lvt1` level types archived alongside single-level parameters: pressure and soil.
@@ -37,7 +37,8 @@ class DwdIconEuForecast5DayIcosahedralDataset(
         DwdIconEuForecast5DayIcosahedralRegionJob
     )
 
-    # The leading colon in `:s3:<bucket>/<path>` tells rclone to configure the backend from the environment.
+    # The leading colon in `:s3:<bucket>/<path>` tells rclone to configure the backend
+    # from the environment. There is no double slash after `:s3:`.
     dynamical_icosahedral_grib_archive_rclone_root: ClassVar[str] = (
         ":s3:us-west-2.opendata.source.coop/dynamical/dwd-icon-grib/icon-eu/icosahedral/"
     )
