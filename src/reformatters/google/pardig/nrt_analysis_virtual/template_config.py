@@ -5,17 +5,16 @@ from pydantic import computed_field
 
 from reformatters.common.config_models import DatasetAttributes
 from reformatters.common.types import Timestamp
-from reformatters.google.pardig.virtual_template_config import (
+from reformatters.google.pardig.template_config import (
+    GRID_SHAPE,
     PardigVirtualTemplateConfig,
     pardig_attribution,
 )
 
-_NRT_CATALOG = "https://developers.google.com/earth-engine/datasets/catalog/projects_gcp-public-data-weathernext_assets_PARDIG_1_NRT"
-
 
 class GooglePardigNrtAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
     append_dim_start: Timestamp = pd.Timestamp("2026-01-01T00:00:00Z").tz_convert(None)
-    source_chunks: ClassVar[tuple[int, int, int]] = (1, 1801, 3600)
+    source_chunks: ClassVar[tuple[int, int, int]] = (1, *GRID_SHAPE)
 
     @computed_field
     @property
@@ -28,7 +27,7 @@ class GooglePardigNrtAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
                 "Global 15-minute precipitation estimates from the experimental "
                 "PARDIG Near-Real-Time analysis by Google DeepMind and Google Research."
             ),
-            attribution=pardig_attribution("NRT", _NRT_CATALOG),
+            attribution=pardig_attribution("NRT"),
             license="CC-BY-4.0",
             spatial_domain="Global",
             spatial_resolution="0.1 degrees (~10km)",

@@ -22,6 +22,7 @@ def test_trigger_family_mappings_use_only_the_designated_producers() -> None:
         "noaa-gfs-forecast-virtual": "noaa-gfs-forecast-update",
         "noaa-gefs-forecast-16-day-0-5-degree-virtual": "noaa-gefs-forecast-35-day-update",
         "ecmwf-aifs-single-forecast-virtual": "ecmwf-aifs-single-forecast-update",
+        "google-pardig-nrt-analysis-virtual": "google-pardig-nrt-analysis-update",
     }
     mappings = {
         dataset.dataset_id: tuple(

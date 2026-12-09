@@ -12,28 +12,17 @@ from zarr.storage import ObjectStore
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import gcs_store
 from reformatters.common.iterating import group_by, item
-from reformatters.common.region_job import RegionJob, SourceFileCoord
+from reformatters.common.region_job import RegionJob
 from reformatters.common.types import AppendDim, DatetimeLike, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
+from reformatters.google.pardig.nrt_source import (
+    SOURCE_URL,
+    GooglePardigNrtSourceFileCoord,
+)
 from reformatters.google.pardig.source_listing import list_available_chunks
 
-_BUCKET = "pardig_1"
-_SOURCE_PREFIX = "NRT/zarr/2026_to_present"
-_SOURCE_URL = f"gs://{_BUCKET}/{_SOURCE_PREFIX}"
-LOCATION_PREFIX = f"https://storage.googleapis.com/{_BUCKET}/{_SOURCE_PREFIX}/"
 # The :47 fire selects the batch ending at :30, before the next batch starts at :45.
 _BATCH_END_LAG = pd.Timedelta(minutes=75)
-
-
-class GooglePardigNrtSourceFileCoord(SourceFileCoord):
-    time: Timestamp
-
-    @property
-    def source_path(self) -> str:
-        return f"{self.time:%Y%m%dT%H%M%S}/predictions.zarr"
-
-    def get_url(self) -> str:
-        return f"{LOCATION_PREFIX}{self.source_path}/precipitation/c/0/0"
 
 
 class GooglePardigNrtAnalysisVirtualRegionJob(
@@ -83,13 +72,11 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
     ) -> list[tuple[GooglePardigNrtSourceFileCoord, int]]:
         if not pending:
             return []
-        store = gcs_store(_SOURCE_URL)
+        store = gcs_store(SOURCE_URL)
         available = []
         # Bound each listing even when the pending days are far apart.
         for day in group_by(pending, lambda coord: coord.time.date()):
-            by_key = {
-                coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in day
-            }
+            by_key = {coord.precipitation_key: coord for coord in day}
             required_before = {
                 key: (
                     f"{coord.source_path}/longitude/c/0",
@@ -109,7 +96,7 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
         self, coord: GooglePardigNrtSourceFileCoord, file_size: int
     ) -> list[VirtualRef]:
         longitude = zarr.open_array(
-            ObjectStore(gcs_store(_SOURCE_URL), read_only=True),
+            ObjectStore(gcs_store(SOURCE_URL), read_only=True),
             path=f"{coord.source_path}/longitude",
             mode="r",
             zarr_format=3,

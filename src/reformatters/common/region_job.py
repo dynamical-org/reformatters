@@ -47,6 +47,17 @@ log = get_logger(__name__)
 type CoordinateValue = int | float | pd.Timestamp | pd.Timedelta | str
 
 
+def _last_append_label(location: CoordinateValue | slice) -> CoordinateValue:
+    if isinstance(location, slice):
+        assert None not in (location.start, location.stop), (
+            "Append dimension slices must use the first and last included labels"
+        )
+        assert location.step is None, "Append dimension slices cannot specify a step"
+        assert location.start <= location.stop, "Append dimension slices must ascend"
+        return location.stop
+    return location
+
+
 class SourceFileStatus(Enum):
     Processing = auto()
     DownloadFailed = auto()
@@ -54,7 +65,9 @@ class SourceFileStatus(Enum):
     Succeeded = auto()
 
 
-class SourceFileCoord(FrozenBaseModel):
+class SourceFileCoord[Label: CoordinateValue | slice = CoordinateValue](
+    FrozenBaseModel
+):
     """
     Base class representing the coordinates and status of a single source file required for processing.
 
@@ -82,11 +95,13 @@ class SourceFileCoord(FrozenBaseModel):
 
     def out_loc(
         self,
-    ) -> Mapping[Dim, CoordinateValue]:
+    ) -> Mapping[Dim, Label]:
         """
         Return a data array indexer which identifies the region in the output dataset
         to write the data from the source file. The indexer is a dict from dimension
-        names to coordinate values.
+        names to coordinate labels. Materialized files can use inclusive label slices.
+        A slice along the append dimension must give the first and last included labels
+        and have no step. Virtual files use scalar labels.
 
         If the names of the coordinate attributes of your SourceFileCoord subclass are also all
         dimension names in the output dataset, use the default implementation of this method.
@@ -96,28 +111,28 @@ class SourceFileCoord(FrozenBaseModel):
         """
         # .model_dump() returns a dict from attribute names to values
         return cast(
-            Mapping[Dim, CoordinateValue],
+            Mapping[Dim, Label],
             self.model_dump(exclude={"status", "downloaded_path"}),
         )
 
     @property
     def append_dim_coord(self) -> CoordinateValue:
-        """Return the coordinate value for the append dimension."""
+        """Return the last included label along the append dimension."""
         out_loc = self.out_loc()
         for d in get_args(AppendDim.__value__):
             if coord := out_loc.get(d):
-                return coord
+                return _last_append_label(coord)
         return pd.Timestamp.min
 
     def variable_out_loc(
         self,
         var: DataVar[Any],  # noqa: ARG002
-    ) -> Mapping[Dim, CoordinateValue | tuple[CoordinateValue, ...]]:
+    ) -> Mapping[Dim, Label | tuple[CoordinateValue, ...]]:
         """Declared output coverage for a variable; omitted dimensions are unrestricted."""
         return self.out_loc()
 
 
-class InitLeadSourceFileCoord(SourceFileCoord):
+class InitLeadSourceFileCoord(SourceFileCoord[CoordinateValue]):
     """A source file holding one forecast step: the run it came from and how far ahead
     it is valid. Analysis datasets use it too, reading a chosen lead of each run."""
 
@@ -126,7 +141,9 @@ class InitLeadSourceFileCoord(SourceFileCoord):
 
 
 DATA_VAR = TypeVar("DATA_VAR", bound=DataVar[Any])
-SOURCE_FILE_COORD = TypeVar("SOURCE_FILE_COORD", bound=SourceFileCoord)
+SOURCE_FILE_COORD = TypeVar(
+    "SOURCE_FILE_COORD", bound=SourceFileCoord[CoordinateValue | slice]
+)
 
 
 def region_slice(s: slice) -> slice:
@@ -230,7 +247,7 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         """
         max_append_dim_processed = max(
             (
-                c.out_loc[self.append_dim]
+                _last_append_label(c.out_loc[self.append_dim])
                 for c in chain.from_iterable(process_results.values())
                 if c.status == SourceFileStatus.Succeeded
             ),
@@ -463,21 +480,34 @@ class SourceFileResult(FrozenBaseModel):
             return v
         return {k: cls._val_out_loc_value(val) for k, val in v.items()}
 
-    @staticmethod
-    def _ser_out_loc_value(v: Any) -> Any:  # noqa: ANN401
-        # pd.Timestamp / pd.Timedelta values are round-tripped via tagged dicts
-        # so JSON deserialization reconstructs the original pandas type.
+    @classmethod
+    def _ser_out_loc_value(cls, v: Any) -> Any:  # noqa: ANN401
+        # Tags preserve coordinate values that JSON cannot reconstruct on its own.
         if isinstance(v, pd.Timestamp):
             return {"__t": "ts", "v": v.isoformat()}
         if isinstance(v, pd.Timedelta):
             return {"__t": "td", "v": v.isoformat()}
+        if isinstance(v, slice):
+            return {
+                "__t": "slice",
+                "v": [
+                    cls._ser_out_loc_value(part) for part in (v.start, v.stop, v.step)
+                ],
+            }
         return v
 
-    @staticmethod
-    def _val_out_loc_value(v: Any) -> Any:  # noqa: ANN401
+    @classmethod
+    def _val_out_loc_value(cls, v: Any) -> Any:  # noqa: ANN401
         if isinstance(v, dict) and "__t" in v:
             if v["__t"] == "ts":
                 return pd.Timestamp(v["v"])
             if v["__t"] == "td":
                 return pd.Timedelta(v["v"])
+            if v["__t"] == "slice":
+                start, stop, step = v["v"]
+                return slice(
+                    cls._val_out_loc_value(start),
+                    cls._val_out_loc_value(stop),
+                    cls._val_out_loc_value(step),
+                )
         return v

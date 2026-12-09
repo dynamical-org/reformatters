@@ -9,13 +9,17 @@ from reformatters.common import validation
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import CronJob, ReformatCronJob
+from reformatters.common.materialized_update_trigger import MaterializedUpdateTrigger
 from reformatters.common.storage import IcechunkVirtualConfig, manifest_append_dim_split
-
-from .region_job import (
+from reformatters.google.pardig.nrt_analysis.dynamical_dataset import (
+    NRT_ANALYSIS_UPDATE_TRIGGER,
+)
+from reformatters.google.pardig.nrt_source import (
     LOCATION_PREFIX,
-    GooglePardigNrtAnalysisVirtualRegionJob,
     GooglePardigNrtSourceFileCoord,
 )
+
+from .region_job import GooglePardigNrtAnalysisVirtualRegionJob
 from .template_config import GooglePardigNrtAnalysisVirtualTemplateConfig
 
 
@@ -27,6 +31,9 @@ class GooglePardigNrtAnalysisVirtualDataset(
     )
     region_job_class: type[GooglePardigNrtAnalysisVirtualRegionJob] = (
         GooglePardigNrtAnalysisVirtualRegionJob
+    )
+    materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
+        NRT_ANALYSIS_UPDATE_TRIGGER,
     )
     virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=6, seconds=46)
 

@@ -1,6 +1,8 @@
 import importlib.util
+import json
 
 import pytest
+from typer.testing import CliRunner
 
 from reformatters import __main__ as cli
 from reformatters.common.kubernetes import ReformatCronJob
@@ -48,11 +50,15 @@ def test_cli_registers_merged_resources_in_order() -> None:
     ]
 
 
-def test_pardig_lr_backfill_uses_r2_icechunk_storage() -> None:
+@pytest.mark.parametrize(
+    "dataset_id",
+    ["google-pardig-lr-analysis-virtual", "google-pardig-nrt-analysis-virtual"],
+)
+def test_pardig_virtual_backfill_uses_r2_icechunk_storage(dataset_id: str) -> None:
     dataset = next(
         dataset
         for dataset in cli.DYNAMICAL_DATASETS
-        if dataset.dataset_id == "google-pardig-lr-analysis-virtual"
+        if dataset.dataset_id == dataset_id
     )
     assert dataset.primary_storage_config.base_path == "s3://dynamical-google-pardig"
     assert dataset.primary_storage_config.format == DatasetFormat.ICECHUNK
@@ -64,6 +70,31 @@ def test_pardig_lr_backfill_uses_r2_icechunk_storage() -> None:
         if isinstance(resource, ReformatCronJob)
     )
     assert update_cron_job.secret_names == ["weathernext2-storage-options-key"]
+
+
+def test_pardig_nrt_materialized_cli_points_to_r2_without_replicas() -> None:
+    dataset_id = "google-pardig-nrt-analysis"
+    result = CliRunner().invoke(
+        app=cli.app, args=[dataset_id, "dataset-urls", "--format", "json"]
+    )
+    assert result.exit_code == 0, result.output
+    urls = json.loads(result.output)
+    assert (
+        urls["primary"] == f"s3://dynamical-google-pardig/{dataset_id}/v0.1.0.icechunk"
+    )
+    assert urls["replicas"] == []
+
+    dataset = next(
+        d
+        for d in aws_us_west_2.CLUSTER_DYNAMICAL_DATASETS
+        if d.dataset_id == dataset_id
+    )
+    (cron,) = [
+        resource
+        for resource in dataset.operational_kubernetes_resources("test-image")
+        if isinstance(resource, ReformatCronJob)
+    ]
+    assert cron.secret_names == ["weathernext2-storage-options-key"]
 
 
 @pytest.mark.parametrize("collision", ["datasets", "archivers", "dataset-archiver"])

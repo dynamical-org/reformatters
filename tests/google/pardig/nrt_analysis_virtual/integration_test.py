@@ -2,7 +2,9 @@ import os
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import timedelta
+from pathlib import Path
 
+import icechunk
 import numpy as np
 import obstore
 import pandas as pd
@@ -15,6 +17,9 @@ from zarr.core.buffer import Buffer, BufferPrototype
 from zarr.storage import ObjectStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
+from reformatters.common import kubernetes, storage
+from reformatters.common.config import Config, Env
+from reformatters.common.storage import StorageConfig
 from reformatters.google.pardig.lr_analysis_virtual.template_config import (
     GooglePardigLrAnalysisVirtualTemplateConfig,
 )
@@ -540,3 +545,77 @@ def test_update_stops_at_each_batch_boundary_and_old_gaps_require_backfill(
     assert set(repo.readonly_session("main").all_virtual_chunk_locations()) == {
         f"{_LOCATION_PREFIX}{_source_key(label)}" for label in labels[:-1]
     }
+
+
+def test_complete_window_requests_one_materialized_update_after_its_last_reference(
+    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
+    source_objects: obstore.store.MemoryStore,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    producer = local_dataset
+    consumer = next(
+        dataset
+        for dataset in DYNAMICAL_DATASETS
+        if dataset.dataset_id == "google-pardig-nrt-analysis"
+    )
+    (source_cron,) = producer.operational_kubernetes_resources("test")
+    (target_cron,) = consumer.operational_kubernetes_resources("test")
+    assert source_cron.as_kubernetes_object()["spec"]["suspend"]
+    assert target_cron.as_kubernetes_object()["spec"]["suspend"]
+
+    last = pd.Timestamp("2026-01-01T10:30")
+    first = pd.Timestamp("2026-01-01T04:45")
+    for label in pd.date_range("2026-01-01", first, freq="15min", inclusive="left"):
+        _put_frame(source_objects, label)
+    producer.backfill_local(first)
+    for label in pd.date_range(first, last, freq="15min", inclusive="left"):
+        _put_frame(source_objects, label)
+    repo, _ = producer.store_factory.icechunk_primary_and_replica_repos()
+    clock = pd.Timestamp("2026-01-01T12:46:00Z")
+    submissions: list[tuple[str, str, str]] = []
+
+    def submit(cronjob_name: str, job_name: str, *, kind: str) -> bool:
+        assert f"{_LOCATION_PREFIX}{_source_key(last)}" in (
+            repo.readonly_session("main").all_virtual_chunk_locations()
+        )
+        submissions.append((cronjob_name, job_name, kind))
+        return True
+
+    def next_poll(_seconds: float) -> None:
+        nonlocal clock
+        if clock.second != 0:
+            pytest.fail("The completed batch should end polling")
+        assert not submissions
+        assert f"{_LOCATION_PREFIX}{_source_key(last)}" not in (
+            repo.readonly_session("main").all_virtual_chunk_locations()
+        )
+        _put_frame(source_objects, last)
+        clock += timedelta(seconds=1)
+
+    def local_storage(path: str, _config: StorageConfig) -> icechunk.Storage:
+        return icechunk.local_filesystem_storage(
+            str(tmp_path / path.removeprefix("s3://dynamical-google-pardig/"))
+        )
+
+    monkeypatch.setattr(storage, "_get_icechunk_storage", local_storage)
+    monkeypatch.setattr(Config, "env", Env.prod)
+    monkeypatch.setenv("CRON_JOB_NAME", source_cron.name)
+    monkeypatch.setattr(kubernetes, "create_job_from_cronjob", submit)
+    monkeypatch.setattr(time, "sleep", next_poll)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
+    )
+    runner = CliRunner()
+    for job_name in ("complete-window", "already-complete-window"):
+        result = runner.invoke(
+            app, [producer.dataset_id, "update", job_name], catch_exceptions=False
+        )
+        assert result.exit_code == 0, result.output
+    assert submissions == [
+        (
+            "google-pardig-nrt-analysis-update",
+            "google-pardig-nrt-analysis-t202601011030z",
+            "trigger",
+        )
+    ]

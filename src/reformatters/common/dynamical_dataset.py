@@ -39,8 +39,8 @@ from reformatters.common.logging import get_logger
 from reformatters.common.materialized_region_job import MaterializedRegionJob
 from reformatters.common.operational import OperationalResources
 from reformatters.common.region_job import (
+    SOURCE_FILE_COORD,
     RegionJob,
-    SourceFileCoord,
     SourceFileResult,
 )
 from reformatters.common.retry import retry, retry_until
@@ -59,7 +59,6 @@ from reformatters.common.virtual_region_job import VirtualRegionJob
 from reformatters.deployments import targets
 
 DATA_VAR = TypeVar("DATA_VAR", bound=DataVar[Any])
-SOURCE_FILE_COORD = TypeVar("SOURCE_FILE_COORD", bound=SourceFileCoord)
 
 log = get_logger(__name__)
 
