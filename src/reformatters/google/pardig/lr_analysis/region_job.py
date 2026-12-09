@@ -46,6 +46,9 @@ class GooglePardigLrAnalysisRegionJob(
     def read_data(
         self,
         coord: HistoricalMapCoord,
-        data_var: DataVar[BaseInternalAttrs],  # noqa: ARG002
+        data_var: DataVar[BaseInternalAttrs],
     ) -> ArrayFloat32:
+        assert data_var.name == "precipitation_rate_surface", (
+            f"Cannot read {data_var.name} from PARDIG-LR precipitation"
+        )
         return read_historical_map(coord)

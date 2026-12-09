@@ -131,8 +131,11 @@ class GooglePardigNrtAnalysisRegionJob(
     def read_data(
         self,
         coord: NrtMaterializedSourceFileCoord,
-        data_var: DataVar[BaseInternalAttrs],  # noqa: ARG002
+        data_var: DataVar[BaseInternalAttrs],
     ) -> ArrayFloat32:
+        assert data_var.name == "precipitation_rate_surface", (
+            f"Cannot read {data_var.name} from PARDIG-NRT precipitation"
+        )
         if isinstance(coord, HistoricalMapCoord):
             return read_historical_map(coord)
         assert coord.downloaded_path is not None
