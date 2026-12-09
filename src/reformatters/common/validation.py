@@ -955,12 +955,13 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
     interior gap still fails here.
 
       (1.0,)      every append-dim position whole (default).
-      (0.5, 1.0)  the newest may be half-published (e.g. GEFS 35-day's slow long lead
+      (0.5, 1.0)  the newest may be half-ingested (e.g. GEFS 35-day's slow long lead
                   times); older append-dim positions whole.
       (0.0, 1.0)  the newest is excused entirely; every older position whole.
 
-    With `source_has_permanent_gaps`, every position requires all published files.
-    The region job's discovery determines which missing files have been published.
+    With `source_has_permanent_gaps`, expected files are those already in the manifest
+    or reported as published by the region job's discovery. The same tiers apply,
+    and a position with no expected files passes.
 
     `include_vars` / `exclude_vars` narrow the check to the source files carrying those
     variables — a file is expected when it carries any of them — so variables publishing
@@ -1002,9 +1003,7 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
         ]
         expected_per_position = Counter(c.out_loc()[append_dim] for c in candidates)
         positions = sorted(expected_per_position, reverse=True)  # newest first
-        thresholds = (
-            (1.0,) if self.source_has_permanent_gaps else self.min_present_fraction
-        )
+        thresholds = self.min_present_fraction
         if len(positions) < len(thresholds):
             return ValidationResult(
                 passed=False,

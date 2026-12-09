@@ -2326,11 +2326,16 @@ def test_manifest_completeness_excuses_unpublished_files_at_every_position(
     assert result.passed, result.message
 
 
-@pytest.mark.parametrize("missing_init", [2, 3], ids=["interior", "leading"])
-def test_manifest_completeness_rejects_published_file_missing_from_manifest(
+@pytest.mark.parametrize(
+    ("missing_init", "passes"),
+    [(2, False), (3, True)],
+    ids=["interior-requires-all-published-files", "newest-allows-half-ingested"],
+)
+def test_manifest_completeness_applies_tiers_to_published_files(
     manifest_with_source_gaps: validation.ValidationContext,
     monkeypatch: pytest.MonkeyPatch,
     missing_init: int,
+    passes: bool,
 ) -> None:
     published = APPEND_DIM_START + missing_init * APPEND_DIM_FREQ
 
@@ -2344,13 +2349,10 @@ def test_manifest_completeness_rejects_published_file_missing_from_manifest(
         ]
 
     monkeypatch.setattr(VirtualTestRegionJob, "discover_available", discover)
-    assert (
-        not validation.CheckVirtualManifestCompleteness(
-            source_has_permanent_gaps=True, min_present_fraction=(0.5, 1.0)
-        )
-        .check(manifest_with_source_gaps)
-        .passed
-    )
+    result = validation.CheckVirtualManifestCompleteness(
+        source_has_permanent_gaps=True, min_present_fraction=(0.5, 1.0)
+    ).check(manifest_with_source_gaps)
+    assert result.passed is passes, result.message
 
 
 def test_check_virtual_manifest_completeness_ignores_unpublished_newest(
