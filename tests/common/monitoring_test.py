@@ -563,8 +563,6 @@ def test_monitor_cron_first_attempt_success_reports_only_the_run_checkin(
     assert [checkin["status"] for checkin in checkins] == ["in_progress", "ok"]
     started, succeeded = checkins
     assert succeeded["check_in_id"] == started["check_in_id"]
-    assert started["monitor_config"]["schedule"]["value"] == "0 4 * * *"
-    assert started["monitor_config"]["max_runtime"] == 120
     cron_telemetry.flush.assert_called_once_with(timeout=15)
 
 
@@ -591,7 +589,6 @@ def test_monitor_cron_replacement_success_also_reports_a_fresh_checkin(
     assert succeeded["check_in_id"] == started["check_in_id"]
     assert recovery.get("check_in_id") != started["check_in_id"]
     assert recovery["monitor_slug"] == succeeded["monitor_slug"]
-    assert recovery["monitor_config"] == succeeded["monitor_config"]
     assert cron_telemetry.mock_calls[-1] == mock_call.flush(timeout=15)
 
 

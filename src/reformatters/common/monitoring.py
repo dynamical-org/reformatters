@@ -188,19 +188,19 @@ def monitor_cron(
     # Use the actual cronjob name from k8s env when available. This ensures
     # staging cronjobs report to their own Sentry monitor, not production's.
     monitor_slug = monitor_name or os.getenv("CRON_JOB_NAME") or cron_job.name
+    monitor_config: MonitorConfig = {
+        "schedule": {
+            "type": "crontab",
+            "value": schedule or cron_job.schedule,
+        },
+        "timezone": "UTC",
+        "checkin_margin": checkin_margin,
+        "max_runtime": math.ceil(cron_job.pod_active_deadline.total_seconds() / 60),
+        "failure_issue_threshold": 1,
+        "recovery_threshold": 1,
+    }
 
     def capture_checkin(status: Literal["ok", "in_progress", "error"]) -> None:
-        monitor_config: MonitorConfig = {
-            "schedule": {
-                "type": "crontab",
-                "value": schedule or cron_job.schedule,
-            },
-            "timezone": "UTC",
-            "checkin_margin": checkin_margin,
-            "max_runtime": math.ceil(cron_job.pod_active_deadline.total_seconds() / 60),
-            "failure_issue_threshold": 1,
-            "recovery_threshold": 1,
-        }
         sentry_sdk.crons.capture_checkin(
             monitor_slug=monitor_slug,
             check_in_id=digest([monitor_slug, reformat_job_name], length=32),
