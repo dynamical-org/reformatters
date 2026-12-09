@@ -9,15 +9,13 @@ import xarray as xr
 import zarr
 from pydantic import computed_field
 
+from reformatters.__main__ import DYNAMICAL_DATASETS
 from reformatters.common import dynamical_dataset
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, commit_if_icechunk
 from reformatters.common.types import ArrayFloat32
 from reformatters.common.validation import OperationalValidationError
-from reformatters.deployments.aws_us_west_2 import (
-    GooglePardigIcechunkR2DatasetStorageConfig,
-)
 from reformatters.google.pardig import template_config
 from reformatters.google.pardig.nrt_analysis.dynamical_dataset import (
     GooglePardigNrtAnalysisDataset,
@@ -138,8 +136,10 @@ def test_update_extends_partial_shard_and_repairs_late_frame_on_rerun(
 def test_backstop_currency_expires_for_the_first_batch_label_and_validation_catches_an_interior_gap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    dataset = GooglePardigNrtAnalysisDataset(
-        primary_storage_config=GooglePardigIcechunkR2DatasetStorageConfig(),
+    dataset = next(
+        dataset
+        for dataset in DYNAMICAL_DATASETS
+        if dataset.dataset_id == "google-pardig-nrt-analysis"
     )
     (cron,) = dataset.operational_kubernetes_resources("test")
     anchor = pd.Timestamp("2026-11-11T00:00", tz=UTC)

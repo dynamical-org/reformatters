@@ -32,6 +32,7 @@ name: 'Manual: Create Job from CronJob'
         - ecmwf-ifs-subs-46-day-6-hourly-update
         - ecmwf-ifs-subs-46-day-daily-update
         - google-pardig-lr-analysis-virtual-update
+        - google-pardig-nrt-analysis-update
         - google-pardig-nrt-analysis-virtual-update
         - google-wn2-forecast-historical-virtual-update
         - google-wn2-forecast-operational-virtual-update
