@@ -123,6 +123,10 @@ from reformatters.noaa.hrrr.forecast_48_hour_virtual.dynamical_dataset import (
     NoaaHrrrForecast48HourVirtualDataset,
 )
 from reformatters.noaa.hrrr.nomads_mirror import NoaaHrrrNomadsMirror
+from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.dynamical_dataset import (
+    NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset,
+    NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset,
+)
 from reformatters.noaa.mrms.conus_analysis_hourly.dynamical_dataset import (
     NoaaMrmsConusAnalysisHourlyDataset,
 )
@@ -418,6 +422,12 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     NoaaMrmsConusAnalysisHourlyDataset(
         primary_storage_config=NoaaMrmsIcechunkAwsOpenDataDatasetStorageConfig(),
         replica_storage_configs=[SourceCoopZarrDatasetStorageConfig()],
+    ),
+    NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
+        primary_storage_config=NoaaMrmsIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset(
+        primary_storage_config=NoaaMrmsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     # ECMWF
     EcmwfIfsEnsForecast6Day025DegreeVirtualDataset(

@@ -59,6 +59,8 @@ name: 'Manual: Create Job from CronJob'
         - noaa-hrrr-forecast-48-hour-update
         - noaa-hrrr-forecast-48-hour-virtual-update
         - noaa-hrrr-nomads-mirror-gribs
+        - noaa-mrms-conus-2-minute-0-005-degree-virtual-update
+        - noaa-mrms-conus-2-minute-0-01-degree-virtual-update
         - noaa-mrms-conus-analysis-hourly-update
         - noaa-ndvi-cdr-analysis-update
         - noaa-refs-forecast-3-hourly-virtual-update

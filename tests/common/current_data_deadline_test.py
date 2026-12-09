@@ -42,6 +42,12 @@ _FRESHNESS_DEADLINES = [
     ("noaa-refs-forecast-hourly-virtual", "2026-09-27 00:00", "150m"),
     ("noaa-refs-forecast-3-hourly-virtual", "2026-09-27 00:00", "2h36m"),
     ("noaa-mrms-conus-analysis-hourly", "2026-09-27 00:00", "3m"),
+    ("noaa-mrms-conus-analysis-2-minute-0-01-degree-virtual", "2026-09-27 00:00", "9m"),
+    (
+        "noaa-mrms-conus-analysis-2-minute-0-005-degree-virtual",
+        "2026-09-27 00:00",
+        "9m",
+    ),
     ("ecmwf-ifs-ens-forecast-15-day-0-25-degree", "2026-09-27 00:00", "8h40m"),
     ("ecmwf-ifs-ens-15-day-deprecated-zarr-v3", "2026-09-27 00:00", "9h20m"),
     ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "2026-09-23 00:00", "58h05m"),
