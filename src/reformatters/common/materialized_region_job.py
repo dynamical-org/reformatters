@@ -23,6 +23,7 @@ from reformatters.common.pydantic import replace
 from reformatters.common.region_job import (
     DATA_VAR,
     SOURCE_FILE_COORD,
+    CoordinateValue,
     RegionJob,
     SourceFileResult,
     SourceFileStatus,
@@ -32,7 +33,7 @@ from reformatters.common.shared_memory_utils import (
     make_shared_buffer,
     write_shards,
 )
-from reformatters.common.types import AppendDim, ArrayND, DatetimeLike, Timestamp
+from reformatters.common.types import AppendDim, ArrayND, DatetimeLike, Dim, Timestamp
 from reformatters.common.zarr import copy_data_var
 
 log = get_logger(__name__)
@@ -109,6 +110,11 @@ class MaterializedRegionJob(
         raise NotImplementedError(
             "Read and return data for the given variable and source file coordinate."
         )
+
+    def write_indexer(
+        self, coord: SOURCE_FILE_COORD
+    ) -> Mapping[Dim, CoordinateValue | slice]:
+        return coord.out_loc()
 
     def apply_data_transformations(
         self, data_array: xr.DataArray, data_var: DATA_VAR
@@ -383,7 +389,7 @@ class MaterializedRegionJob(
             for future in concurrent.futures.as_completed(futures):
                 index, coord = futures[future]
                 try:
-                    out.loc[coord.out_loc()] = future.result()
+                    out.loc[self.write_indexer(coord)] = future.result()
                     updated_coords[index] = replace(
                         coord, status=SourceFileStatus.Succeeded
                     )

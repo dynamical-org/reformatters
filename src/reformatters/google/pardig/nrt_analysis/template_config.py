@@ -1,8 +1,8 @@
-import pandas as pd
 from pydantic import computed_field
 
 from reformatters.common.config_models import DatasetAttributes
 from reformatters.common.types import Timestamp
+from reformatters.google.pardig.nrt_source import HISTORICAL_START
 from reformatters.google.pardig.template_config import (
     PardigMaterializedTemplateConfig,
     pardig_attribution,
@@ -10,7 +10,7 @@ from reformatters.google.pardig.template_config import (
 
 
 class GooglePardigNrtAnalysisTemplateConfig(PardigMaterializedTemplateConfig):
-    append_dim_start: Timestamp = pd.Timestamp("2016-01-01T07:45:00Z").tz_convert(None)
+    append_dim_start: Timestamp = HISTORICAL_START.tz_convert(None)
 
     @computed_field
     @property
