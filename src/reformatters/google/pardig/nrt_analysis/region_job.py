@@ -26,6 +26,7 @@ from reformatters.google.pardig.historical_source import (
     download_historical_map,
     historical_map_coords,
     read_historical_map,
+    validate_precipitation_metadata,
 )
 from reformatters.google.pardig.nrt_source import (
     CURRENT_START,
@@ -122,6 +123,14 @@ class GooglePardigNrtAnalysisRegionJob(
             assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
                 f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
             )
+
+        rate = zarr.open_array(
+            store, path=f"{coord.source_path}/precipitation", mode="r", zarr_format=3
+        )
+        assert rate.shape == GRID_SHAPE, (
+            f"{coord.time}: PARDIG-NRT precipitation shape {rate.shape} != {GRID_SHAPE}"
+        )
+        validate_precipitation_metadata(rate, GRID_SHAPE, coord.source_path)
 
         key = coord.precipitation_key
         path = get_local_path(self.dataset_id, key)

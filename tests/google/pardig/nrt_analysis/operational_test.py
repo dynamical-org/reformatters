@@ -5,12 +5,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import typer
 import xarray as xr
 import zarr
 from pydantic import computed_field
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
-from reformatters.common import dynamical_dataset
+from reformatters.common import dynamical_dataset, kubernetes
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, commit_if_icechunk
@@ -28,12 +29,15 @@ from reformatters.google.pardig.nrt_analysis.template_config import (
 )
 from reformatters.google.pardig.nrt_source import GooglePardigNrtSourceFileCoord
 
-_LABELS = pd.date_range("2026-01-01T00:00", periods=9, freq="15min")
+_LABELS = pd.date_range("2026-01-01T00:00", periods=102, freq="15min")
 
 
-@pytest.fixture
-def materialized_tail(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def _materialized_tail(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    shard_size: int,
+    published_frames: int,
 ) -> tuple[GooglePardigNrtAnalysisDataset, dict[pd.Timestamp, float]]:
     class BoundedTemplateConfig(GooglePardigNrtAnalysisTemplateConfig):
         def template_path(self) -> Path:
@@ -46,18 +50,22 @@ def materialized_tail(
             return [
                 replace(
                     rate,
-                    encoding=replace(rate.encoding, chunks=(4, 1, 1), shards=(4, 2, 2)),
+                    encoding=replace(
+                        rate.encoding,
+                        chunks=(shard_size, 1, 1),
+                        shards=(shard_size, 2, 2),
+                    ),
                 )
             ]
 
-    frames = {_LABELS[0]: 1.0, _LABELS[1]: 2.0}
+    frames = {label: float(i) for i, label in enumerate(_LABELS[:published_frames], 1)}
 
     def download_frame(
         _job: GooglePardigNrtAnalysisRegionJob, coord: GooglePardigNrtSourceFileCoord
     ) -> Path:
         if coord.time not in frames:
             raise FileNotFoundError(str(coord.time))
-        path = tmp_path / f"{coord.time:%H%M}.bin"
+        path = tmp_path / f"{coord.time:%Y%m%dT%H%M}.bin"
         path.write_bytes(
             np.full((2, 2), frames[coord.time], dtype=np.float32).tobytes()
         )
@@ -88,7 +96,7 @@ def materialized_tail(
             base_path=str(tmp_path / "output"), format=DatasetFormat.ICECHUNK
         ),
     )
-    dataset.backfill_local(_LABELS[2])
+    dataset.backfill_local(_LABELS[published_frames])
     return dataset, frames
 
 
@@ -103,10 +111,12 @@ def _assert_published_rates(
 
 
 def test_update_extends_partial_shard_and_repairs_late_frame_on_rerun(
-    materialized_tail: tuple[GooglePardigNrtAnalysisDataset, dict[pd.Timestamp, float]],
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    dataset, frames = materialized_tail
+    dataset, frames = _materialized_tail(
+        monkeypatch, tmp_path, shard_size=4, published_frames=2
+    )
     _assert_published_rates(dataset, [1, 2])
 
     clock = _LABELS[3].tz_localize(UTC)
@@ -131,6 +141,28 @@ def test_update_extends_partial_shard_and_repairs_late_frame_on_rerun(
     frames[_LABELS[7]] = 10
     dataset.update("rewrite-existing-tail")
     _assert_published_rates(dataset, [1, 2, 9, 4, 5, 6, 7, 10])
+
+
+def test_update_fails_validation_when_a_withdrawn_frame_is_overwritten_in_the_previous_shard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dataset, frames = _materialized_tail(
+        monkeypatch, tmp_path, shard_size=100, published_frames=100
+    )
+    _assert_published_rates(dataset, list(range(1, 101)))
+
+    clock = _LABELS[101].tz_localize(UTC)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
+    )
+    del frames[_LABELS[0]]
+    frames[_LABELS[100]] = 101.0
+
+    with pytest.raises(typer.Exit) as exc:
+        dataset.update("rewrite-withdrawn-frame")
+    assert exc.value.exit_code == kubernetes.VALIDATION_FAILURE_EXIT_CODE
+
+    _assert_published_rates(dataset, [np.nan, *range(2, 102)])
 
 
 def test_backstop_currency_expires_for_the_first_batch_label_and_validation_catches_an_interior_gap(

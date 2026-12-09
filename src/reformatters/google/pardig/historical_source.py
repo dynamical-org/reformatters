@@ -7,7 +7,7 @@ import pandas as pd
 import xarray as xr
 import zarr
 from numcodecs import Zstd
-from zarr.codecs import BytesCodec
+from zarr.codecs import BytesCodec, ZstdCodec
 from zarr.storage import ObjectStore
 
 from reformatters.common.download import download_to_disk, gcs_store, get_local_path
@@ -83,21 +83,34 @@ def historical_map_coords(
     return coords
 
 
+def validate_precipitation_metadata(
+    rate: zarr.Array, expected_chunks: tuple[int, ...], source: str
+) -> None:
+    assert rate.chunks == expected_chunks, f"{source}: unexpected precipitation chunks"
+    assert rate.shards is None, f"{source}: expected unsharded precipitation"
+    assert rate.dtype == np.dtype("float32"), (
+        f"{source}: expected float32 precipitation"
+    )
+    assert rate.serializer == BytesCodec(endian="little"), (
+        f"{source}: expected little-endian precipitation"
+    )
+    assert not rate.filters, f"{source}: unexpected precipitation filters"
+    compressors = rate.compressors
+    assert len(compressors) == 1, f"{source}: expected one precipitation compressor"
+    assert isinstance(compressors[0], ZstdCodec), (
+        f"{source}: expected Zstd precipitation"
+    )
+    assert rate.attrs.get("units") == "m h**-1", (
+        f"{source}: unexpected precipitation units"
+    )
+    assert np.isnan(rate.fill_value), f"{source}: expected NaN fill"
+
+
 @cache
 def _historical_grid(source_url: str) -> dict[str, np.ndarray]:
     store = ObjectStore(gcs_store(source_url), read_only=True)
     rate = zarr.open_array(store, path="precipitation", mode="r", zarr_format=3)
-    assert rate.chunks == (_PLANES_PER_MAP, *GRID_SHAPE), (
-        f"{source_url}: unexpected map chunks"
-    )
-    assert rate.dtype == np.dtype("float32"), f"{source_url}: expected float32 maps"
-    assert rate.serializer == BytesCodec(endian="little"), (
-        f"{source_url}: expected little-endian maps"
-    )
-    assert rate.attrs["units"] == "m h**-1", (
-        f"{source_url}: unexpected precipitation units"
-    )
-    assert np.isnan(rate.fill_value), f"{source_url}: expected NaN fill"
+    validate_precipitation_metadata(rate, (_PLANES_PER_MAP, *GRID_SHAPE), source_url)
     return {
         axis: np.asarray(
             zarr.open_array(
