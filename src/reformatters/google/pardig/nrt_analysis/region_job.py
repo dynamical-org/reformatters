@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Self
 
@@ -13,12 +13,10 @@ from zarr.storage import ObjectStore
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import download_to_disk, gcs_store, get_local_path
 from reformatters.common.materialized_region_job import MaterializedRegionJob
-from reformatters.common.region_job import CoordinateValue
 from reformatters.common.types import (
     AppendDim,
     ArrayFloat32,
     DatetimeLike,
-    Dim,
     Timestamp,
 )
 from reformatters.google.pardig.historical_source import (
@@ -94,13 +92,6 @@ class GooglePardigNrtAnalysisRegionJob(
                 for time in times[times.searchsorted(CURRENT_START.tz_convert(None)) :]
             ),
         ]
-
-    def write_indexer(
-        self, coord: NrtMaterializedSourceFileCoord
-    ) -> Mapping[Dim, CoordinateValue | slice]:
-        if isinstance(coord, HistoricalMapCoord):
-            return coord.write_indexer()
-        return super().write_indexer(coord)
 
     def download_file(self, coord: NrtMaterializedSourceFileCoord) -> Path:
         if isinstance(coord, HistoricalMapCoord):

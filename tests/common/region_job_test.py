@@ -293,6 +293,59 @@ def test_update_template_with_results(template_ds: xr.DataTree) -> None:
     assert updated_template.time.max() == pd.Timestamp("2025-01-02T00")
 
 
+@pytest.mark.parametrize("latest_success", ["map", "live", None])
+def test_trim_uses_last_included_label_and_ignores_unsuccessful_or_unlocated_results(
+    template_ds: xr.DataTree, latest_success: str | None
+) -> None:
+    job = ExampleRegionJob(
+        tmp_store=get_local_tmp_store(),
+        template_ds=template_ds,
+        data_vars=[ExampleDataVar(name=str(name)) for name in template_ds.data_vars],
+        append_dim="time",
+        region=slice(12, 36),
+        reformat_job_name="test-job",
+    )
+    times = template_ds.to_dataset().get_index("time")
+    results = [
+        SourceFileResult(
+            status=SourceFileStatus.DownloadFailed,
+            out_loc={"time": slice(times[28], times[31])},
+            url="unavailable-map",
+        ),
+        SourceFileResult(
+            status=SourceFileStatus.Succeeded,
+            out_loc={},
+            url="no-output-location",
+        ),
+    ]
+    expected_stop = 12
+    if latest_success is not None:
+        results += [
+            SourceFileResult(
+                status=SourceFileStatus.Succeeded,
+                out_loc={"time": slice(times[12], times[15])},
+                url="map",
+            ),
+            SourceFileResult(
+                status=SourceFileStatus.Succeeded,
+                out_loc={"time": slice(times[16], times[16])},
+                url="clipped-map",
+            ),
+            SourceFileResult(
+                status=SourceFileStatus.Succeeded,
+                out_loc={"time": times[17] if latest_success == "live" else times[13]},
+                url="frame",
+            ),
+        ]
+        expected_stop = 18 if latest_success == "live" else 17
+
+    updated = job.update_template_with_results({"rate": results})
+
+    pd.testing.assert_index_equal(
+        updated.to_dataset().get_index("time"), times[:expected_stop]
+    )
+
+
 def test_source_file_coord_out_loc_default_impl() -> None:
     coord = ExampleSourceFileCoords(time=pd.Timestamp("2025-01-01T00"))
     assert coord.out_loc() == {"time": pd.Timestamp("2025-01-01T00")}
