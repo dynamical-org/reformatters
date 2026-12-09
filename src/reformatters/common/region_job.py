@@ -47,17 +47,6 @@ log = get_logger(__name__)
 type CoordinateValue = int | float | pd.Timestamp | pd.Timedelta | str
 
 
-def _last_append_label(location: CoordinateValue | slice) -> CoordinateValue:
-    if isinstance(location, slice):
-        assert None not in (location.start, location.stop), (
-            "Append dimension slices must use the first and last included labels"
-        )
-        assert location.step is None, "Append dimension slices cannot specify a step"
-        assert location.start <= location.stop, "Append dimension slices must ascend"
-        return location.stop
-    return location
-
-
 class SourceFileStatus(Enum):
     Processing = auto()
     DownloadFailed = auto()
@@ -453,6 +442,17 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(region=({self.region.start}, {self.region.stop}), data_vars={[v.name for v in self.data_vars]})"
+
+
+def _last_append_label(location: CoordinateValue | slice) -> CoordinateValue:
+    if isinstance(location, slice):
+        assert None not in (location.start, location.stop), (
+            "Append dimension slices must use the first and last included labels"
+        )
+        assert location.step is None, "Append dimension slices cannot specify a step"
+        assert location.start <= location.stop, "Append dimension slices must ascend"
+        return location.stop
+    return location
 
 
 class SourceFileResult(FrozenBaseModel):
