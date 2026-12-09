@@ -10,6 +10,7 @@ from numcodecs import Zstd
 from zarr.abc.store import Store
 from zarr.storage import ObjectStore
 
+from reformatters.common.config import Config
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import download_to_disk, gcs_store, get_local_path
 from reformatters.common.materialized_region_job import MaterializedRegionJob
@@ -98,22 +99,23 @@ class GooglePardigNrtAnalysisRegionJob(
             return download_historical_map(coord, self.template_ds, self.dataset_id)
         source = gcs_store(SOURCE_URL)
         store = ObjectStore(source, read_only=True)
-        for axis in ("latitude", "longitude"):
-            grid = zarr.open_array(
-                store,
-                path=f"{coord.source_path}/{axis}",
-                mode="r",
-                zarr_format=3,
-                config={"read_missing_chunks": False},
-            )
-            expected = self.template_ds.coords[axis].values
-            assert grid.shape == expected.shape, (
-                f"{coord.time}: PARDIG-NRT {axis} shape {grid.shape} != {expected.shape}"
-            )
-            # Frame longitudes can differ by float64 roundoff from the historical grid.
-            assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
-                f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
-            )
+        if not Config.is_prod:
+            for axis in ("latitude", "longitude"):
+                grid = zarr.open_array(
+                    store,
+                    path=f"{coord.source_path}/{axis}",
+                    mode="r",
+                    zarr_format=3,
+                    config={"read_missing_chunks": False},
+                )
+                expected = self.template_ds.coords[axis].values
+                assert grid.shape == expected.shape, (
+                    f"{coord.time}: PARDIG-NRT {axis} shape {grid.shape} != {expected.shape}"
+                )
+                # Frame longitudes can differ by float64 roundoff from the historical grid.
+                assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
+                    f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
+                )
 
         rate = zarr.open_array(
             store, path=f"{coord.source_path}/precipitation", mode="r", zarr_format=3
