@@ -124,10 +124,6 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
     """Retrieves ECMWF IFS ENS 46-day initializations from ECDS into dynamical's GRIB archive."""
 
     materialized_update_triggers: ClassVar[tuple[MaterializedUpdateTrigger, ...]] = (
-        MaterializedUpdateTrigger(target_cronjob="ecmwf-ifs-ens-46-day-daily-update"),
-        MaterializedUpdateTrigger(
-            target_cronjob="ecmwf-ifs-ens-46-day-6-hourly-update"
-        ),
         MaterializedUpdateTrigger(target_cronjob="ecmwf-ifs-subs-46-day-daily-update"),
         MaterializedUpdateTrigger(
             target_cronjob="ecmwf-ifs-subs-46-day-6-hourly-update"

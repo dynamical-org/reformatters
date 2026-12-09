@@ -11,6 +11,8 @@ Run a backfill only after the dataset's code is merged to `main`: the GitHub act
 
 ## Where to run
 
+Kubernetes backfills that write chunks use the dataset's update CronJob to size the workers. Use `uv run main <dataset-id> backfill-local --help` for local backfills of datasets without a scheduled update.
+
 - **GitHub Action (preferred).** The [Manual: Backfill](https://github.com/dynamical-org/reformatters/actions/workflows/manual-backfill.yml) action (workflow_dispatch, requires repo write access) runs only from `main`, waits for main's tip to finish deploying, and submits the job with that deploy's image. It exposes only the safe operations, plus the `keep_branch` and `from_branch` inputs for [private branch backfills](#prepare-a-private-icechunk-branch).
 - **Kubernetes from your machine.** `DYNAMICAL_ENV=prod uv run main <dataset-id> backfill-kubernetes [flags]`, then track with `kubectl get jobs`. Complete README.md > Deploying to the cloud > Setup first.
 

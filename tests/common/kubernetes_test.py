@@ -244,7 +244,6 @@ def _assert_restricted_security(pod_spec: dict[str, Any]) -> None:
 def test_registry_workload_templates_use_restricted_security() -> None:
     for resource in (*DYNAMICAL_DATASETS, *OPERATIONAL_ARCHIVERS):
         workloads = list(resource.operational_kubernetes_resources("test-image"))
-        assert workloads, resource.dataset_id
         for workload in workloads:
             manifest = workload.as_kubernetes_object()
             assert manifest["kind"] == "CronJob", workload.name
