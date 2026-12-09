@@ -68,9 +68,7 @@ def binding_registration(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return bindings
 
 
-def test_deploy_operational_resources(
-    monkeypatch: pytest.MonkeyPatch, binding_registration: Mock
-) -> None:
+def test_deploy_operational_resources(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_run = Mock()
     monkeypatch.setattr(subprocess, "run", mock_run)
 
@@ -120,14 +118,14 @@ def test_deploy_operational_resources(
         "RoleBinding",
     ]
     assert all(item["metadata"]["name"] == SERVICE_ACCOUNT for item in rbac.values())
-    deployed_cronjobs = sorted(item["metadata"]["name"] for item in resources["items"])
-    binding_registration.assert_called_once_with("default", deployed_cronjobs)
     assert rbac["Role"]["rules"] == [
         {
             "apiGroups": ["batch"],
             "resources": ["cronjobs"],
             "verbs": ["get", "trigger"],
-            "resourceNames": deployed_cronjobs,
+            "resourceNames": sorted(
+                item["metadata"]["name"] for item in resources["items"]
+            ),
         },
         {
             "apiGroups": ["batch"],

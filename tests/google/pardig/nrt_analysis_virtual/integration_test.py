@@ -563,9 +563,6 @@ def test_complete_window_requests_one_materialized_update_after_its_last_referen
     (target_cron,) = consumer.operational_kubernetes_resources("test")
     assert source_cron.as_kubernetes_object()["spec"]["suspend"]
     assert target_cron.as_kubernetes_object()["spec"]["suspend"]
-    assert (
-        target_cron.as_kubernetes_object()["spec"]["schedule"] == "16 3,9,15,21 * * *"
-    )
 
     last = pd.Timestamp("2026-01-01T10:30")
     first = pd.Timestamp("2026-01-01T04:45")

@@ -46,7 +46,5 @@ class GooglePardigNrtAnalysisDataset(
     def validators(self) -> Sequence[validation.Validator]:
         return (
             validation.CheckCurrentData(max_delay=timedelta(hours=10, minutes=31)),
-            validation.CheckRecentNans(
-                max_nan_fraction=0.99, append_dim_window=96, sampled_points=4
-            ),
+            validation.CheckRecentNans(max_nan_fraction=0.99, sampled_points=4),
         )

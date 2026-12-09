@@ -34,8 +34,15 @@ _LIVE_ZARR = "gs://pardig_1/NRT/zarr/2026_to_present"
 
 
 @pytest.fixture
+def live_source() -> obstore.store.MemoryStore:
+    return obstore.store.MemoryStore()
+
+
+@pytest.fixture
 def sources(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    live_source: obstore.store.MemoryStore,
 ) -> Iterator[
     tuple[GooglePardigNrtAnalysisDataset, Callable[[int], None], Counter[str]]
 ]:
@@ -68,9 +75,7 @@ def sources(
     def frame(index: int) -> ArrayFloat32:
         return np.array([[index * 3.6, 0.0], [np.nan, 0.0]], dtype="<f4")
 
-    stores = {
-        url: obstore.store.MemoryStore() for url in (_HISTORICAL_ZARR, _LIVE_ZARR)
-    }
+    stores = {_HISTORICAL_ZARR: obstore.store.MemoryStore(), _LIVE_ZARR: live_source}
     historical = ObjectStore(stores[_HISTORICAL_ZARR])
     write_grid(historical)
     maps = zarr.create_array(
@@ -101,6 +106,8 @@ def sources(
                 data=frame(first_index),
                 chunks=_GRID_SHAPE,
                 compressors=[ZstdCodec(level=0, checksum=False)],
+                fill_value=np.nan,
+                attributes={"units": "m h**-1"},
             )
 
     fetched: Counter[str] = Counter()
@@ -171,6 +178,30 @@ def test_backfill_clips_maps_at_shard_boundary_and_live_seam(
         "precipitation/c/87664/0/0": 1,
         "20260101T000000/predictions.zarr/precipitation/c/0/0": 1,
     }
+
+
+def test_backfill_does_not_publish_a_live_frame_with_incompatible_precipitation_units(
+    sources: tuple[GooglePardigNrtAnalysisDataset, Callable[[int], None], Counter[str]],
+    live_source: obstore.store.MemoryStore,
+) -> None:
+    dataset, publish, _ = sources
+    for first_index in (0, 4, 8, 9, 10):
+        publish(first_index)
+    zarr.open_array(
+        ObjectStore(live_source),
+        path="20260101T000000/predictions.zarr/precipitation",
+        mode="r+",
+    ).attrs["units"] = "mm h**-1"
+
+    dataset.backfill_local(_LABELS[11])
+
+    with xr.open_zarr(dataset.store_factory.primary_store(), chunks=None) as ds:
+        np.testing.assert_array_equal(
+            ds.precipitation_rate_surface.sel(time=_LABELS[8:11]).isel(
+                latitude=0, longitude=0
+            ),
+            [8.0, np.nan, 10.0],
+        )
 
 
 def test_workers_trim_to_last_successful_map_plane_and_retry_partial_shard(

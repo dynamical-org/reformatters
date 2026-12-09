@@ -76,6 +76,8 @@ def test_backfill_publishes_scaled_frames_on_the_historical_grid(
             data=frame,
             chunks=frame.shape,
             compressors=[ZstdCodec(level=0, checksum=False)],
+            fill_value=np.nan,
+            attributes={"units": "m h**-1"},
         )
 
     config = BoundedTemplateConfig()
