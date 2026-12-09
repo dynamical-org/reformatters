@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from zarr.codecs import ZstdCodec
 from zarr.storage import ObjectStore
 
+from reformatters.__main__ import DYNAMICAL_DATASETS, app
 from reformatters.common import download, dynamical_dataset, validation
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.pydantic import replace
@@ -135,15 +136,12 @@ def test_backfill_writes_boundary_quarters_without_shifting_clipped_maps(
 
 
 def test_static_archive_disallows_manual_operational_updates() -> None:
-    dataset = GooglePardigLrAnalysisDataset(
-        primary_storage_config=StorageConfig(
-            base_path="unused", format=DatasetFormat.ICECHUNK
-        )
-    )
+    dataset_id = "google-pardig-lr-analysis"
+    dataset = next(d for d in DYNAMICAL_DATASETS if d.dataset_id == dataset_id)
     (cron,) = dataset.operational_kubernetes_resources("test-image")
     assert cron.as_kubernetes_object()["spec"]["suspend"]
 
     result = CliRunner().invoke(
-        dataset.get_cli(), ["update", "local"], catch_exceptions=False
+        app, [dataset_id, "update", "local"], catch_exceptions=False
     )
     assert result.exit_code == 2
