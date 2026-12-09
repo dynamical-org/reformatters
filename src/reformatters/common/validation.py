@@ -951,8 +951,8 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
 
     Positions past the store's append-dim extent are skipped: the window runs ahead of what
     the source has published, and an update grows the append dim only as far as the refs it
-    writes. So a wholly un-ingested recent stretch is CheckCurrentData's job, while an
-    interior gap still fails here.
+    writes. So a wholly un-ingested recent stretch is CheckCurrentData's job, while this
+    check covers interior gaps.
 
       (1.0,)      every append-dim position whole (default).
       (0.5, 1.0)  the newest may be half-ingested (e.g. GEFS 35-day's slow long lead
@@ -1003,14 +1003,13 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
         ]
         expected_per_position = Counter(c.out_loc()[append_dim] for c in candidates)
         positions = sorted(expected_per_position, reverse=True)  # newest first
-        thresholds = self.min_present_fraction
-        if len(positions) < len(thresholds):
+        if len(positions) < len(self.min_present_fraction):
             return ValidationResult(
                 passed=False,
                 message=(
                     f"Only {len(positions)} ingested {append_dim} position(s) in the "
-                    f"validation window, need at least {len(thresholds)} "
-                    f"to check the {thresholds} completeness thresholds"
+                    f"validation window, need at least {len(self.min_present_fraction)} "
+                    f"to check the {self.min_present_fraction} completeness thresholds"
                 ),
             )
 
@@ -1018,15 +1017,19 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
         missing_per_position = Counter(c.out_loc()[append_dim] for c in missing)
         present_per_position = expected_per_position - missing_per_position
         if self.source_has_permanent_gaps and missing:
-            missing_per_position = Counter(
+            awaited_per_position = Counter(
                 c.out_loc()[append_dim]
                 for c, _ in region_job.discover_available(missing)
             )
+        else:
+            awaited_per_position = missing_per_position
         problems = []
         for recency, position in enumerate(positions):
-            required = thresholds[min(recency, len(thresholds) - 1)]
+            required = self.min_present_fraction[
+                min(recency, len(self.min_present_fraction) - 1)
+            ]
             present = present_per_position[position]
-            expected = present + missing_per_position[position]
+            expected = present + awaited_per_position[position]
             if expected and present / expected < required:
                 problems.append(
                     f"{append_dim}={position}: {present}/{expected} present "
@@ -1043,7 +1046,7 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
             message=(
                 f"All {len(positions)} ingested {append_dim} positions (through "
                 f"{ingested_through}) meet completeness thresholds "
-                f"{thresholds}"
+                f"{self.min_present_fraction}"
             ),
         )
 
