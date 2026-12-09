@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
+from unittest.mock import call as mock_call
 from uuid import uuid4
 
 import pytest
@@ -528,31 +529,102 @@ def test_cli_logs_peak_memory_on_exit(
         assert str(result.exception) == "job failed"
 
 
-def test_monitor_cron_success_and_error(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def cron_telemetry(monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setattr(type(Config), "is_sentry_enabled", True)
-    mock_capture = Mock()
-    mock_flush = Mock()
-    monkeypatch.setattr(sentry_sdk.crons, "capture_checkin", mock_capture)
-    monkeypatch.setattr(sentry_sdk, "flush", mock_flush)
+    monkeypatch.delenv("JOB_INDEX_FAILURE_COUNT", raising=False)
+    monkeypatch.delenv("JOB_INDEX_IGNORED_FAILURE_COUNT", raising=False)
+    telemetry = Mock()
+    monkeypatch.setattr(sentry_sdk.crons, "capture_checkin", telemetry.capture_checkin)
+    monkeypatch.setattr(sentry_sdk, "flush", telemetry.flush)
+    return telemetry
+
+
+@pytest.mark.parametrize(
+    ("failure_count", "ignored_failure_count"),
+    [(None, None), ("", ""), ("0", "0")],
+    ids=["absent", "empty", "zero"],
+)
+def test_monitor_cron_first_attempt_success_reports_only_the_run_checkin(
+    cron_telemetry: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_count: str | None,
+    ignored_failure_count: str | None,
+) -> None:
+    if failure_count is not None:
+        monkeypatch.setenv("JOB_INDEX_FAILURE_COUNT", failure_count)
+    if ignored_failure_count is not None:
+        monkeypatch.setenv("JOB_INDEX_IGNORED_FAILURE_COUNT", ignored_failure_count)
 
     with monitor_cron(_CRON_JOB, "job-name"):
         pass
-    statuses = [c.kwargs["status"] for c in mock_capture.call_args_list]
-    assert statuses == ["in_progress", "ok"]
 
-    call_kwargs = mock_capture.call_args_list[0].kwargs
-    assert call_kwargs["monitor_config"]["schedule"]["value"] == "0 4 * * *"
-    assert call_kwargs["monitor_config"]["max_runtime"] == 120
-    mock_flush.assert_called_once_with(timeout=15)
+    checkins = [call.kwargs for call in cron_telemetry.capture_checkin.call_args_list]
+    assert [checkin["status"] for checkin in checkins] == ["in_progress", "ok"]
+    started, succeeded = checkins
+    assert succeeded["check_in_id"] == started["check_in_id"]
+    assert started["monitor_config"]["schedule"]["value"] == "0 4 * * *"
+    assert started["monitor_config"]["max_runtime"] == 120
+    cron_telemetry.flush.assert_called_once_with(timeout=15)
 
-    mock_capture.reset_mock()
-    mock_flush.reset_mock()
-    with pytest.raises(ValueError, match="failure"):  # noqa: SIM117
-        with monitor_cron(_CRON_JOB, "job-name"):
-            raise ValueError("failure")
-    statuses = [c.kwargs["status"] for c in mock_capture.call_args_list]
-    assert statuses == ["in_progress", "error"]
-    mock_flush.assert_called_once_with(timeout=15)
+
+@pytest.mark.parametrize(
+    "count_env",
+    ["JOB_INDEX_FAILURE_COUNT", "JOB_INDEX_IGNORED_FAILURE_COUNT"],
+    ids=["counted_failure", "ignored_failure"],
+)
+def test_monitor_cron_replacement_success_also_reports_a_fresh_checkin(
+    cron_telemetry: Mock, monkeypatch: pytest.MonkeyPatch, count_env: str
+) -> None:
+    monkeypatch.setenv(count_env, "1")
+
+    with monitor_cron(_CRON_JOB, "job-name"):
+        pass
+
+    checkins = [call.kwargs for call in cron_telemetry.capture_checkin.call_args_list]
+    assert [checkin["status"] for checkin in checkins] == [
+        "in_progress",
+        "ok",
+        "ok",
+    ]
+    started, succeeded, recovery = checkins
+    assert succeeded["check_in_id"] == started["check_in_id"]
+    assert recovery.get("check_in_id") != started["check_in_id"]
+    assert recovery["monitor_slug"] == succeeded["monitor_slug"]
+    assert recovery["monitor_config"] == succeeded["monitor_config"]
+    assert cron_telemetry.mock_calls[-1] == mock_call.flush(timeout=15)
+
+
+def test_monitor_cron_replacement_error_does_not_resolve_the_monitor(
+    cron_telemetry: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("JOB_INDEX_FAILURE_COUNT", "1")
+    failure = ValueError()
+
+    with (
+        pytest.raises(ValueError, check=lambda error: error is failure),
+        monitor_cron(_CRON_JOB, "job-name"),
+    ):
+        raise failure
+
+    checkins = [call.kwargs for call in cron_telemetry.capture_checkin.call_args_list]
+    assert [checkin["status"] for checkin in checkins] == ["in_progress", "error"]
+    started, failed = checkins
+    assert failed["check_in_id"] == started["check_in_id"]
+    cron_telemetry.flush.assert_called_once_with(timeout=15)
+
+
+def test_monitor_cron_replacement_without_send_result_does_not_resolve_the_monitor(
+    cron_telemetry: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("JOB_INDEX_FAILURE_COUNT", "1")
+
+    with monitor_cron(_CRON_JOB, "job-name", send_result=False):
+        pass
+
+    assert [
+        call.kwargs["status"] for call in cron_telemetry.capture_checkin.call_args_list
+    ] == ["in_progress"]
 
 
 def test_monitor_cron_without_sentry(monkeypatch: pytest.MonkeyPatch) -> None:

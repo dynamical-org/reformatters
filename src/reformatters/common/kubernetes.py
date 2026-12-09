@@ -182,6 +182,22 @@ class Job(pydantic.BaseModel):
                                         },
                                     },
                                     {
+                                        "name": "JOB_INDEX_FAILURE_COUNT",
+                                        "valueFrom": {
+                                            "fieldRef": {
+                                                "fieldPath": "metadata.annotations['batch.kubernetes.io/job-index-failure-count']"
+                                            }
+                                        },
+                                    },
+                                    {
+                                        "name": "JOB_INDEX_IGNORED_FAILURE_COUNT",
+                                        "valueFrom": {
+                                            "fieldRef": {
+                                                "fieldPath": "metadata.annotations['batch.kubernetes.io/job-index-ignored-failure-count']"
+                                            }
+                                        },
+                                    },
+                                    {
                                         "name": "WORKERS_TOTAL",
                                         "value": f"{self.workers_total}",
                                     },
@@ -521,6 +537,14 @@ def job_kind(job: client.V1Job) -> Literal["trigger", "scheduled", "manual"]:
     if annotations.get("cronjob.kubernetes.io/instantiate") == "manual":
         return "manual"
     return "scheduled"
+
+
+def is_replacement_pod() -> bool:
+    """Return whether this pod is a later attempt of its Job index."""
+    return (
+        int(os.getenv("JOB_INDEX_FAILURE_COUNT") or "0") > 0
+        or int(os.getenv("JOB_INDEX_IGNORED_FAILURE_COUNT") or "0") > 0
+    )
 
 
 def retry_number(job_name: str) -> int:

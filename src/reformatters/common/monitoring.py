@@ -10,12 +10,12 @@ from typing import Any, Literal, NoReturn, cast
 import sentry_sdk
 import sentry_sdk.crons
 from sentry_sdk.data_collection import _SENSITIVE_DENYLIST
-from sentry_sdk.types import Event, Hint, Log
+from sentry_sdk.types import Event, Hint, Log, MonitorConfig
 from sentry_sdk.utils import SENSITIVE_DATA_SUBSTITUTE, json_dumps
 
 from reformatters.common.config import Config
 from reformatters.common.iterating import digest
-from reformatters.common.kubernetes import CronJob
+from reformatters.common.kubernetes import CronJob, is_replacement_pod
 from reformatters.common.logging import get_logger
 
 log = get_logger(__name__)
@@ -190,24 +190,28 @@ def monitor_cron(
     monitor_slug = monitor_name or os.getenv("CRON_JOB_NAME") or cron_job.name
 
     def capture_checkin(status: Literal["ok", "in_progress", "error"]) -> None:
+        monitor_config: MonitorConfig = {
+            "schedule": {
+                "type": "crontab",
+                "value": schedule or cron_job.schedule,
+            },
+            "timezone": "UTC",
+            "checkin_margin": checkin_margin,
+            "max_runtime": math.ceil(cron_job.pod_active_deadline.total_seconds() / 60),
+            "failure_issue_threshold": 1,
+            "recovery_threshold": 1,
+        }
         sentry_sdk.crons.capture_checkin(
             monitor_slug=monitor_slug,
             check_in_id=digest([monitor_slug, reformat_job_name], length=32),
             status=status,
-            monitor_config={
-                "schedule": {
-                    "type": "crontab",
-                    "value": schedule or cron_job.schedule,
-                },
-                "timezone": "UTC",
-                "checkin_margin": checkin_margin,
-                "max_runtime": math.ceil(
-                    cron_job.pod_active_deadline.total_seconds() / 60
-                ),
-                "failure_issue_threshold": 1,
-                "recovery_threshold": 1,
-            },
+            monitor_config=monitor_config,
         )
+        if status == "ok" and is_replacement_pod():
+            # Sentry keeps check-ins closed after an error or timeout.
+            sentry_sdk.crons.capture_checkin(
+                monitor_slug=monitor_slug, status="ok", monitor_config=monitor_config
+            )
         if status != "in_progress":
             sentry_sdk.flush(timeout=15)  # make sure final events reach sentry
 

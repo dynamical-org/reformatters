@@ -153,6 +153,22 @@ def test_as_kubernetes_object_comprehensive() -> None:
                                 },
                             },
                             {
+                                "name": "JOB_INDEX_FAILURE_COUNT",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "fieldPath": "metadata.annotations['batch.kubernetes.io/job-index-failure-count']"
+                                    }
+                                },
+                            },
+                            {
+                                "name": "JOB_INDEX_IGNORED_FAILURE_COUNT",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "fieldPath": "metadata.annotations['batch.kubernetes.io/job-index-ignored-failure-count']"
+                                    }
+                                },
+                            },
+                            {
                                 "name": "WORKERS_TOTAL",
                                 "value": "4",
                             },
