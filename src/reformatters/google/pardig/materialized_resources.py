@@ -12,8 +12,8 @@ class _MaterializedWorkerResources(TypedDict):
 
 MATERIALIZED_WORKER_RESOURCES: _MaterializedWorkerResources = {
     "pod_active_deadline": timedelta(hours=6),
-    "cpu": "7",
-    "memory": "62G",
-    "shared_memory": "38G",
+    "cpu": "14",
+    "memory": "85G",
+    "shared_memory": "71G",
     "ephemeral_storage": "20G",
 }

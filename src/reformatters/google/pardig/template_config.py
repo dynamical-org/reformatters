@@ -128,8 +128,8 @@ class PardigMaterializedTemplateConfig(PardigTemplateConfig):
                 attrs=_PRECIPITATION_RATE_ATTRS,
                 encoding=Encoding(
                     dtype="float32",
-                    chunks=(1440, 100, 100),
-                    shards=(1440, 900, 900),
+                    chunks=(2688, 75, 75),
+                    shards=(2688, 975, 900),
                     fill_value=np.nan,
                     compressors=[BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE],
                 ),
