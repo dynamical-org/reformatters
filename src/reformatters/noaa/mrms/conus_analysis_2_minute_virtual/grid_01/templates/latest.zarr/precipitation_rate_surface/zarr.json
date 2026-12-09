@@ -49,7 +49,6 @@
     "short_name": "prate",
     "standard_name": "precipitation_flux",
     "units": "kg m-2 s-1",
-    "comment": "NaN outside radar coverage.",
     "step_type": "instant",
     "coordinates": "precipitation_rate_surface_precise_time spatial_ref",
     "_FillValue": "AAAAwIFOS78="

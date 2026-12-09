@@ -69,6 +69,30 @@ def test_backfill_keeps_earliest_stamp_and_leaves_absent_steps_unwritten(
         assert job.chunk_key(ref.out_loc, ref.data_var) == (chunk, 0, 0)
 
 
+def test_backfill_raises_on_a_malformed_product_timestamp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = obstore.store.MemoryStore()
+    monkeypatch.setattr(region_job, "s3_store", lambda *args, **kwargs: source)
+    product = "MergedAzShear_0-2kmAGL_00.50"
+    obstore.put(
+        source,
+        f"CONUS/{product}/20201015/MRMS_{product}_20201015-000000Z.grib2.gz",
+        b"file",
+    )
+
+    job = NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
+        tmp_store=tmp_path,
+        template_ds=CONFIG.get_template(pd.Timestamp("2020-10-15T00:02")),
+        data_vars=[var for var in CONFIG.data_vars if var.name == AZ_SHEAR],
+        append_dim="time",
+        region=slice(0, 1),
+        reformat_job_name="test",
+    )
+    with pytest.raises(ValueError, match=r"\bZ\b"):
+        list(job.process_virtual_refs(job.source_file_coords()))
+
+
 def test_update_can_ingest_a_file_stamped_one_second_before_the_next_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

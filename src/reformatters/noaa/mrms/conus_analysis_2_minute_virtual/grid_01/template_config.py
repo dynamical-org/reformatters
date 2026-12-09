@@ -36,7 +36,6 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     standard_name="precipitation_flux",
                     units="kg m-2 s-1",
                     step_type="instant",
-                    comment="NaN outside radar coverage.",
                 ),
                 scale=3600,
                 source_fill=-3,
@@ -51,14 +50,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
             self.product_var(
                 "precipitation_radar_only_surface",
                 "RadarOnly_QPE_01H_00.00",
-                DataVarAttrs(
-                    short_name="rdpr",
-                    long_name="Precipitation rate from radar",
-                    standard_name="precipitation_flux",
-                    units="kg m-2 s-1",
-                    step_type="avg",
-                    comment="Average radar-only precipitation rate over the trailing hour. NaN outside radar coverage.",
-                ),
+                _HOURLY_ATTRS["precipitation_radar_only_surface"],
                 scale=3600,
                 source_fill=-3,
             ),

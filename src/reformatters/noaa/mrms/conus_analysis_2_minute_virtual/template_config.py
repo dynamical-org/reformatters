@@ -17,7 +17,6 @@ from reformatters.common.config_models import (
     DataVar,
     DataVarAttrs,
     Encoding,
-    SpatialResolution,
     StatisticsApproximate,
 )
 from reformatters.common.pydantic import replace
@@ -35,10 +34,6 @@ _TIME_CHUNK = int(pd.Timedelta(days=31) / TIME_STEP)
 _HOURLY_COORDS = {
     coord.name: coord for coord in NoaaMrmsConusAnalysisHourlyTemplateConfig().coords
 }
-
-
-class MrmsDatasetAttributes(DatasetAttributes):
-    spatial_resolution: SpatialResolution | Literal["0.005 degrees (~500m)"]
 
 
 class MrmsVirtualInternalAttrs(BaseInternalAttrs):
@@ -63,10 +58,10 @@ class NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig(
 
     @computed_field
     @property
-    def dataset_attributes(self) -> MrmsDatasetAttributes:
+    def dataset_attributes(self) -> DatasetAttributes:
         spacing = str(self.grid_spacing)
         grid_id = spacing.replace(".", "-")
-        return MrmsDatasetAttributes(
+        return DatasetAttributes(
             dataset_id=f"noaa-mrms-conus-analysis-2-minute-{grid_id}-degree-virtual",
             dataset_version="0.1.0",
             name=f"NOAA MRMS CONUS analysis, 2-minute, {spacing} degree, virtual",

@@ -638,7 +638,7 @@
           "short_name": "rdpr",
           "standard_name": "precipitation_flux",
           "units": "kg m-2 s-1",
-          "comment": "Average radar-only precipitation rate over the trailing hour. NaN outside radar coverage.",
+          "comment": "Average radar-only precipitation rate over the previous hour (no gauge correction). Derived from RadarOnly_QPE_01H. Units equivalent to mm/s.",
           "step_type": "avg",
           "coordinates": "precipitation_radar_only_surface_precise_time spatial_ref",
           "_FillValue": "AAAAwIFOS78="
@@ -755,7 +755,6 @@
           "short_name": "prate",
           "standard_name": "precipitation_flux",
           "units": "kg m-2 s-1",
-          "comment": "NaN outside radar coverage.",
           "step_type": "instant",
           "coordinates": "precipitation_rate_surface_precise_time spatial_ref",
           "_FillValue": "AAAAwIFOS78="

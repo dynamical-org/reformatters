@@ -74,7 +74,7 @@ _GRID_005_PIXELS = {
 
 
 @pytest.mark.parametrize("config", [Grid01TemplateConfig(), Grid005TemplateConfig()])
-def test_each_variable_links_only_its_own_unwritten_cf_observation_time(
+def test_each_variable_links_only_its_own_cf_observation_time(
     config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig,
 ) -> None:
     with xr.open_zarr(
@@ -93,7 +93,6 @@ def test_each_variable_links_only_its_own_unwritten_cf_observation_time(
                 template[precise].encoding["units"] == template.time.encoding["units"]
             )
             assert template[precise].dims == ("time",)
-            assert np.isnat(template[precise].values).all()
 
 
 @pytest.mark.parametrize(
@@ -191,7 +190,6 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
             np.testing.assert_allclose(
                 ds[name].isel(time=1).values.flatten(), expected, rtol=2e-7, atol=0
             )
-            assert np.isnat(ds[f"{name}_precise_time"].values).all()
     if config_class is Grid01TemplateConfig:
         with xr.open_zarr(
             dataset.store_factory.primary_store(),

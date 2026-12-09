@@ -127,8 +127,6 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                     if not path.startswith(prefix) or not path.endswith(_FILE_SUFFIX):
                         continue
                     stamp = path.removeprefix(prefix).removesuffix(_FILE_SUFFIX)
-                    if len(stamp) != 6 or not stamp.isascii() or not stamp.isdigit():
-                        continue
                     time = pd.Timestamp(
                         datetime.strptime(f"{day:%Y%m%d}{stamp}", "%Y%m%d%H%M%S")
                     )
