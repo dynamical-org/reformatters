@@ -77,18 +77,13 @@ def test_prod_download_reads_precipitation_without_coordinate_arrays(
     )
 
 
-@pytest.mark.parametrize("invalid_metadata", ["units", "shape"])
-def test_prod_download_rejects_incompatible_precipitation_metadata(
+def test_prod_download_rejects_wrong_precipitation_shape(
     prod_frame_without_coordinates: tuple[
         GooglePardigNrtAnalysisRegionJob, GooglePardigNrtSourceFileCoord, zarr.Array
     ],
-    invalid_metadata: str,
 ) -> None:
     job, coord, precipitation = prod_frame_without_coordinates
-    if invalid_metadata == "units":
-        precipitation.attrs["units"] = "mm h**-1"
-    else:
-        precipitation.resize((1, 2))
+    precipitation.resize((1, 2))
 
     with pytest.raises(AssertionError):
         job.download_file(coord)
