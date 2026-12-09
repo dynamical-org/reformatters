@@ -69,7 +69,7 @@ def test_pardig_virtual_backfill_uses_r2_icechunk_storage(dataset_id: str) -> No
         for resource in dataset.operational_kubernetes_resources("test-image")
         if isinstance(resource, ReformatCronJob)
     )
-    assert update_cron_job.secret_names == ["weathernext2-storage-options-key"]
+    assert update_cron_job.secret_names == ["google-pardig-storage-options-key"]
 
 
 @pytest.mark.parametrize(
@@ -98,7 +98,7 @@ def test_pardig_materialized_cli_points_to_r2_without_replicas(
         for resource in dataset.operational_kubernetes_resources("test-image")
         if isinstance(resource, ReformatCronJob)
     ]
-    assert cron.secret_names == ["weathernext2-storage-options-key"]
+    assert cron.secret_names == ["google-pardig-storage-options-key"]
 
 
 @pytest.mark.parametrize("collision", ["datasets", "archivers", "dataset-archiver"])
