@@ -1557,13 +1557,8 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
     ),
     ("total_cloud_cover_atmosphere", "step_type", "noaa-gfs-analysis-virtual"),
     ("total_cloud_cover_atmosphere", "step_type", "noaa-gfs-forecast-virtual"),
-    # IFS ENS 15-day is instantaneous while IFS ENS 46-day is a 24-hour mean
+    # IFS ENS 15-day is instantaneous while IFS SUBS 46-day is a 24-hour mean
     # under the same variable name.
-    (
-        "total_cloud_cover_atmosphere",
-        "step_type",
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-    ),
     (
         "total_cloud_cover_atmosphere",
         "step_type",
@@ -1761,21 +1756,11 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
         "step_type",
         "noaa-gfs-forecast-virtual",
     ),
-    # IFS ENS 46-day publishes 24-hour means for these state variables.
-    (
-        "snow_water_equivalent_surface",
-        "step_type",
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-    ),
+    # IFS SUBS 46-day publishes 24-hour means for these state variables.
     (
         "snow_water_equivalent_surface",
         "step_type",
         "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
-    ),
-    (
-        "skin_temperature_surface",
-        "step_type",
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
     ),
     (
         "skin_temperature_surface",
@@ -1785,17 +1770,7 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
     (
         "sea_surface_temperature",
         "step_type",
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
-    ),
-    (
-        "sea_surface_temperature",
-        "step_type",
         "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree",
-    ),
-    (
-        "total_column_water_atmosphere",
-        "step_type",
-        "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree",
     ),
     (
         "total_column_water_atmosphere",
