@@ -294,7 +294,7 @@ def test_update_template_with_results(template_ds: xr.DataTree) -> None:
 
 
 @pytest.mark.parametrize("latest_success", ["map", "live", None])
-def test_trim_uses_last_included_label_and_ignores_unsuccessful_or_unlocated_results(
+def test_trim_uses_last_included_label_and_ignores_unsuccessful_results(
     template_ds: xr.DataTree, latest_success: str | None
 ) -> None:
     job = ExampleRegionJob(
@@ -311,11 +311,6 @@ def test_trim_uses_last_included_label_and_ignores_unsuccessful_or_unlocated_res
             status=SourceFileStatus.DownloadFailed,
             out_loc={"time": slice(times[28], times[31])},
             url="unavailable-map",
-        ),
-        SourceFileResult(
-            status=SourceFileStatus.Succeeded,
-            out_loc={},
-            url="no-output-location",
         ),
     ]
     expected_stop = 12
@@ -344,6 +339,23 @@ def test_trim_uses_last_included_label_and_ignores_unsuccessful_or_unlocated_res
     pd.testing.assert_index_equal(
         updated.to_dataset().get_index("time"), times[:expected_stop]
     )
+
+
+def test_trim_rejects_success_without_append_location(template_ds: xr.DataTree) -> None:
+    job = ExampleRegionJob(
+        tmp_store=get_local_tmp_store(),
+        template_ds=template_ds,
+        data_vars=[ExampleDataVar(name="var0")],
+        append_dim="time",
+        region=slice(12, 36),
+        reformat_job_name="test-job",
+    )
+    result = SourceFileResult(
+        status=SourceFileStatus.Succeeded, out_loc={}, url="no-output-location"
+    )
+
+    with pytest.raises(KeyError):
+        job.update_template_with_results({"var0": [result]})
 
 
 def test_source_file_coord_out_loc_default_impl() -> None:

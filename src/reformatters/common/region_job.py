@@ -247,10 +247,9 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         """
         max_append_dim_processed = max(
             (
-                _last_append_label(location)
+                _last_append_label(c.out_loc[self.append_dim])
                 for c in chain.from_iterable(process_results.values())
                 if c.status == SourceFileStatus.Succeeded
-                and (location := c.out_loc.get(self.append_dim)) is not None
             ),
             default=None,
         )
