@@ -1,8 +1,5 @@
-import itertools
-from collections.abc import Sequence
 from datetime import timedelta
-from pathlib import PurePosixPath
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -55,50 +52,40 @@ def test_archive_job_keeps_its_name_and_runs_this_datasets_cli(
 MODULE = "reformatters.dwd.icon_eu.forecast_5_day_icosahedral.dynamical_dataset"
 
 
-def _archive_grib_files(
-    dataset: DwdIconEuForecast5DayIcosahedralDataset,
-    phases: Mock | None = None,
-    secret: dict[str, str] | None = None,
-    monotonic_seconds: Sequence[float] = (0.0,),
-) -> Mock:
-    """Run `archive_grib_files` with both copy phases mocked, returning the mock
-    whose `regular_lat_lon` and `icosahedral` children recorded the calls in order.
-    `monotonic_seconds` are successive `time.monotonic()` readings; the last repeats."""
-    phases = phases or Mock()
-    monotonic = Mock(
-        side_effect=itertools.chain(
-            monotonic_seconds, itertools.repeat(monotonic_seconds[-1])
-        )
-    )
-    with (
-        patch(f"{MODULE}.copy_files_from_dwd_https", phases.regular_lat_lon),
-        patch(f"{MODULE}.copy_icosahedral_files_from_dwd_https", phases.icosahedral),
-        patch(f"{MODULE}.kubernetes.load_secret", return_value=secret or {}),
-        patch(f"{MODULE}.time.monotonic", monotonic),
-    ):
-        dataset.archive_grib_files(reformat_job_name="test")
-    return phases
-
-
-def test_archive_grib_files_copies_regular_lat_lon_then_icosahedral(
+def test_archive_grib_files_does_not_scan_or_copy_other_sources(
     dataset: DwdIconEuForecast5DayIcosahedralDataset,
 ) -> None:
-    phases = _archive_grib_files(dataset)
+    with (
+        patch(f"{MODULE}.copy_icosahedral_files_from_dwd_https"),
+        patch(f"{MODULE}.kubernetes.load_secret", return_value={}),
+        patch(
+            "reformatters.common.rclone.subprocess.Popen",
+            side_effect=lambda cmd, **_kwargs: pytest.fail(f"Unexpected rclone: {cmd}"),
+        ),
+    ):
+        dataset.archive_grib_files(reformat_job_name="test")
 
-    assert [name for name, _args, _kwargs in phases.mock_calls] == [
-        "regular_lat_lon"
-    ] * 4 + ["icosahedral"]
-    for i, init_hour in enumerate([0, 6, 12, 18]):
-        assert phases.regular_lat_lon.call_args_list[i] == call(
-            src_host="https://opendata.dwd.de",
-            src_root_path=PurePosixPath(f"/weather/nwp/icon-eu/grib/{init_hour:02d}"),
-            dst_root_path=PurePosixPath(dataset.dynamical_grib_archive_rclone_root),
-            transfer_parallelism=64,
-            checkers=32,
-            stats_logging_freq="1m",
-            env_vars=None,
-        )
-    phases.icosahedral.assert_called_once_with(
+
+def _archive_grib_files(
+    dataset: DwdIconEuForecast5DayIcosahedralDataset,
+    copier: Mock | None = None,
+    secret: dict[str, str] | None = None,
+) -> Mock:
+    copier = copier or Mock()
+    with (
+        patch(f"{MODULE}.copy_icosahedral_files_from_dwd_https", copier),
+        patch(f"{MODULE}.kubernetes.load_secret", return_value=secret or {}),
+    ):
+        dataset.archive_grib_files(reformat_job_name="test")
+    return copier
+
+
+def test_archive_grib_files_calls_icosahedral_copier_once_with_deadline_allowance(
+    dataset: DwdIconEuForecast5DayIcosahedralDataset,
+) -> None:
+    copier = _archive_grib_files(dataset)
+
+    copier.assert_called_once_with(
         dst_root_path=dataset.dynamical_icosahedral_grib_archive_rclone_root,
         nwp_init_hours=ICOSAHEDRAL_NWP_INIT_HOURS,
         level_types=ICOSAHEDRAL_LEVEL_TYPES,
@@ -115,57 +102,20 @@ def test_archive_grib_files_passes_s3_credentials(
     dataset: DwdIconEuForecast5DayIcosahedralDataset,
 ) -> None:
     secret = {"key": "test-key", "secret": "test-secret"}
-    phases = _archive_grib_files(dataset, secret=secret)
+    copier = _archive_grib_files(dataset, secret=secret)
 
-    assert len(phases.mock_calls) == 5
-    for _name, _args, kwargs in phases.mock_calls:
-        env_vars = kwargs["env_vars"]
-        assert env_vars is not None
-        assert env_vars["RCLONE_S3_ACCESS_KEY_ID"] == "test-key"
-        assert env_vars["RCLONE_S3_SECRET_ACCESS_KEY"] == "test-secret"  # noqa: S105
-        assert env_vars["RCLONE_S3_PROVIDER"] == "AWS"
+    env_vars = copier.call_args.kwargs["env_vars"]
+    assert env_vars["RCLONE_S3_ACCESS_KEY_ID"] == secret["key"]
+    assert env_vars["RCLONE_S3_SECRET_ACCESS_KEY"] == secret["secret"]
+    assert env_vars["RCLONE_S3_PROVIDER"] == "AWS"
 
 
-def test_archive_grib_files_gives_icosahedral_phase_the_time_left_before_the_deadline(
+def test_archive_grib_files_propagates_icosahedral_copy_error(
     dataset: DwdIconEuForecast5DayIcosahedralDataset,
 ) -> None:
-    regular_lat_lon_seconds = timedelta(hours=3, minutes=31).total_seconds()
-    # Readings: job start, regular lat/lon phase start, then its end, which repeats.
-    phases = _archive_grib_files(
-        dataset, monotonic_seconds=(0.0, 0.0, regular_lat_lon_seconds)
-    )
-
-    assert phases.icosahedral.call_args.kwargs["time_budget"] == (
-        ARCHIVE_GRIB_FILES_DEADLINE
-        - ICOSAHEDRAL_RUN_ALLOWANCE
-        - timedelta(hours=3, minutes=31)
-    )
-
-
-def test_archive_grib_files_runs_icosahedral_phase_when_regular_lat_lon_fails(
-    dataset: DwdIconEuForecast5DayIcosahedralDataset,
-) -> None:
-    phases = Mock()
-    phases.regular_lat_lon.side_effect = RuntimeError("DWD lat/lon listing failed")
-    with pytest.raises(RuntimeError, match="DWD lat/lon listing failed"):
-        _archive_grib_files(dataset, phases=phases)
-
-    phases.icosahedral.assert_called_once()
-
-
-def test_archive_grib_files_raises_both_errors_when_both_phases_fail(
-    dataset: DwdIconEuForecast5DayIcosahedralDataset,
-) -> None:
-    phases = Mock()
-    phases.regular_lat_lon.side_effect = RuntimeError("lat/lon failed")
-    phases.icosahedral.side_effect = RuntimeError("icosahedral failed")
-    with pytest.raises(ExceptionGroup) as exc_info:
-        _archive_grib_files(dataset, phases=phases)
-
-    assert [str(e) for e in exc_info.value.exceptions] == [
-        "lat/lon failed",
-        "icosahedral failed",
-    ]
+    error = RuntimeError("icosahedral copy failed")
+    with pytest.raises(RuntimeError, check=lambda exc: exc is error):
+        _archive_grib_files(dataset, copier=Mock(side_effect=error))
 
 
 def test_cli_runs_the_archive_jobs_command(
@@ -174,36 +124,3 @@ def test_cli_runs_the_archive_jobs_command(
     archive_job, _update = dataset.operational_kubernetes_resources("test-image")
     result = CliRunner().invoke(dataset.get_cli(), [*archive_job.command, "--help"])
     assert result.exit_code == 0, result.output
-
-
-def test_archive_grib_files_fails_when_regular_lat_lon_copyurl_fails(
-    dataset: DwdIconEuForecast5DayIcosahedralDataset,
-) -> None:
-    phases = Mock()
-    copier = "reformatters.dwd.archive_gribs.copy_files_from_dwd"
-    with (
-        patch(
-            f"{copier}.list_grib_files_on_dwd_https",
-            return_value=[
-                PurePosixPath(
-                    "t_2m/icon-eu_europe_regular-lat-lon_single-level_2026091500_000_T_2M.grib2.bz2"
-                )
-            ],
-        ),
-        patch(
-            f"{copier}.list_files_on_dst_for_all_nwp_runs_available_from_dwd",
-            return_value=set(),
-        ),
-        patch(
-            "reformatters.common.rclone.run_command_with_concurrent_logging",
-            return_value=1,
-        ) as run_rclone,
-        patch(f"{MODULE}.copy_icosahedral_files_from_dwd_https", phases.icosahedral),
-        patch(f"{MODULE}.kubernetes.load_secret", return_value={}),
-        patch("reformatters.common.retry.time.sleep"),
-        pytest.raises(RuntimeError, match="rclone copyurl exited with code 1"),
-    ):
-        dataset.archive_grib_files(reformat_job_name="test", nwp_init_hours=[0])
-
-    assert run_rclone.call_count == 3
-    phases.icosahedral.assert_called_once()
