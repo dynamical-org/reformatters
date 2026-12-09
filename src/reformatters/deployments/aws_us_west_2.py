@@ -301,7 +301,7 @@ class UpstreamGriddedZarrsDatasetStorageConfig(StorageConfig):
 
 class GooglePardigIcechunkR2DatasetStorageConfig(StorageConfig):
     base_path: str = "s3://dynamical-google-pardig"
-    k8s_secret_name: str = "weathernext2-storage-options-key"  # noqa: S105
+    k8s_secret_name: str = "google-pardig-storage-options-key"  # noqa: S105
     format: DatasetFormat = DatasetFormat.ICECHUNK
 
 
