@@ -33,7 +33,6 @@ class GooglePardigNrtAnalysisDataset(
             ReformatCronJob(
                 name=NRT_ANALYSIS_UPDATE_TRIGGER.target_cronjob,
                 schedule="16 3,9,15,21 * * *",
-                suspend=True,
                 concurrency_policy="Allow",
                 active_deadline=timedelta(hours=6),
                 image=image_tag,
