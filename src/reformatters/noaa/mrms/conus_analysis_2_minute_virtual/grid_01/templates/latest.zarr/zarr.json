@@ -16,6 +16,337 @@
     "kind": "inline",
     "must_understand": false,
     "metadata": {
+      "base_reflectivity": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "MergedBaseReflectivityQC_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Base radar reflectivity",
+          "short_name": "MergedBaseReflectivityQC",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "base_reflectivity_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "base_reflectivity_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for base radar reflectivity (base_reflectivity)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "bright_band_bottom_height": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "BrightBandBottomHeight_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Bright band bottom height above ground",
+          "short_name": "BrightBandBottomHeight",
+          "units": "m",
+          "comment": "-1 m means none detected or data removed by quality control and -3 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "bright_band_bottom_height_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "bright_band_bottom_height_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for bright band bottom height above ground (bright_band_bottom_height)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "bright_band_top_height": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "BrightBandTopHeight_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Bright band top height above ground",
+          "short_name": "BrightBandTopHeight",
+          "units": "m",
+          "comment": "-1 m means none detected or data removed by quality control and -3 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "bright_band_top_height_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "bright_band_top_height_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for bright band top height above ground (bright_band_top_height)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
       "categorical_precipitation_type_surface": {
         "shape": [
           1,
@@ -183,7 +514,7 @@
           "short_name": "refc",
           "standard_name": "equivalent_reflectivity_factor",
           "units": "dBZ",
-          "comment": "-99 dBZ means missing data and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
           "step_type": "instant",
           "coordinates": "composite_reflectivity_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
@@ -192,6 +523,781 @@
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_0_4000m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "LowLevelCompositeReflectivity_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity at 0-4000 m",
+          "short_name": "LowLevelCompositeReflectivity",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_0_4000m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_0_4000m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum/composite radar reflectivity at 0-4000 m (composite_reflectivity_0_4000m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_0_7315m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "LayerCompositeReflectivity_Low_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity at 0-7315 m",
+          "short_name": "LayerCompositeReflectivity_Low",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_0_7315m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_0_7315m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum/composite radar reflectivity at 0-7315 m (composite_reflectivity_0_7315m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_10058_18288m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "LayerCompositeReflectivity_Super_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity at 10058-18288 m",
+          "short_name": "LayerCompositeReflectivity_Super",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_10058_18288m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_10058_18288m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum/composite radar reflectivity at 10058-18288 m (composite_reflectivity_10058_18288m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_2000_4500m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "LayerCompositeReflectivity_ANC_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity at 2000-4500 m",
+          "short_name": "LayerCompositeReflectivity_ANC",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_2000_4500m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_2000_4500m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum/composite radar reflectivity at 2000-4500 m (composite_reflectivity_2000_4500m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_7315_18288m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "LayerCompositeReflectivity_High_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity at 7315-18288 m",
+          "short_name": "LayerCompositeReflectivity_High",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_7315_18288m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_7315_18288m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum/composite radar reflectivity at 7315-18288 m (composite_reflectivity_7315_18288m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_height": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "HeightCompositeReflectivity_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Height of composite radar reflectivity above mean sea level",
+          "short_name": "HeightCompositeReflectivity",
+          "units": "m",
+          "comment": "-1 m means none detected or data removed by quality control and -3 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_height_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_height_0_4000m": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "HeightLowLevelCompositeReflectivity_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Height of 0-4000 m composite radar reflectivity above mean sea level",
+          "short_name": "HeightLowLevelCompositeReflectivity",
+          "units": "m",
+          "comment": "-1 m means none detected or data removed by quality control and -3 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "composite_reflectivity_height_0_4000m_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_height_0_4000m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for height of 0-4000 m composite radar reflectivity above mean sea level (composite_reflectivity_height_0_4000m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "composite_reflectivity_height_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for height of composite radar reflectivity above mean sea level (composite_reflectivity_height)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -237,6 +1343,1264 @@
         ],
         "attributes": {
           "long_name": "Observation time for maximum/composite radar reflectivity (composite_reflectivity)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_18dbz": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "EchoTop_18_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "18 dBZ echo top height above mean sea level",
+          "short_name": "EchoTop_18",
+          "units": "m",
+          "comment": "Approximately -1000 m means none detected or data removed by quality control and -3000 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_18dbz_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_18dbz_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 18 dbz echo top height above mean sea level (echo_top_height_18dbz)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_30dbz": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "EchoTop_30_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "30 dBZ echo top height above mean sea level",
+          "short_name": "EchoTop_30",
+          "units": "m",
+          "comment": "Approximately -1000 m means none detected or data removed by quality control and -3000 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_30dbz_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_30dbz_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 30 dbz echo top height above mean sea level (echo_top_height_30dbz)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "EchoTop_50_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "50 dBZ echo top height above mean sea level",
+          "short_name": "EchoTop_50",
+          "units": "m",
+          "comment": "Approximately -1000 m means none detected or data removed by quality control and -3000 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_50dbz_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz_above_0c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "H50_Above_0C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "50 dBZ echo top height above 0 \u00b0C isotherm",
+          "short_name": "H50_Above_0C",
+          "units": "m",
+          "comment": "Approximately -99000 m means none detected or data removed by quality control and -999000 m means no radar coverage. Mask values < -90000 m.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_50dbz_above_0c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz_above_0c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 50 dbz echo top height above 0 \u00b0c isotherm (echo_top_height_50dbz_above_0c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz_above_minus_20c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "H50_Above_-20C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "50 dBZ echo top height above -20 \u00b0C isotherm",
+          "short_name": "H50_Above_-20C",
+          "units": "m",
+          "comment": "Approximately -99000 m means none detected or data removed by quality control and -999000 m means no radar coverage. Mask values < -90000 m.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_50dbz_above_minus_20c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz_above_minus_20c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 50 dbz echo top height above -20 \u00b0c isotherm (echo_top_height_50dbz_above_minus_20c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_50dbz_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 50 dbz echo top height above mean sea level (echo_top_height_50dbz)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "EchoTop_60_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "60 dBZ echo top height above mean sea level",
+          "short_name": "EchoTop_60",
+          "units": "m",
+          "comment": "Approximately -1000 m means none detected or data removed by quality control and -3000 m means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_60dbz_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz_above_0c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "H60_Above_0C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "60 dBZ echo top height above 0 \u00b0C isotherm",
+          "short_name": "H60_Above_0C",
+          "units": "m",
+          "comment": "Approximately -99000 m means none detected or data removed by quality control and -999000 m means no radar coverage. Mask values < -90000 m.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_60dbz_above_0c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz_above_0c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 60 dbz echo top height above 0 \u00b0c isotherm (echo_top_height_60dbz_above_0c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz_above_minus_20c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "H60_Above_-20C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "60 dBZ echo top height above -20 \u00b0C isotherm",
+          "short_name": "H60_Above_-20C",
+          "units": "m",
+          "comment": "Approximately -99000 m means none detected or data removed by quality control and -999000 m means no radar coverage. Mask values < -90000 m.",
+          "step_type": "instant",
+          "coordinates": "echo_top_height_60dbz_above_minus_20c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz_above_minus_20c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 60 dbz echo top height above -20 \u00b0c isotherm (echo_top_height_60dbz_above_minus_20c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "echo_top_height_60dbz_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for 60 dbz echo top height above mean sea level (echo_top_height_60dbz)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ari_01h_surface": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -999.0,
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "FLASH_QPE_ARI01H_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "FLASH QPE average recurrence interval 1 hour",
+          "short_name": "FLASH_QPE_ARI01H",
+          "units": "years",
+          "comment": "NaN outside the area the FLASH system covers.",
+          "step_type": "instant",
+          "coordinates": "flash_qpe_ari_01h_surface_precise_time spatial_ref",
+          "_FillValue": "AAAAAAA4j8A="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ari_01h_surface_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for flash qpe average recurrence interval 1 hour (flash_qpe_ari_01h_surface)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ari_30m_surface": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -999.0,
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "FLASH_QPE_ARI30M_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "FLASH QPE average recurrence interval 30 minutes",
+          "short_name": "FLASH_QPE_ARI30M",
+          "units": "years",
+          "comment": "NaN outside the area the FLASH system covers.",
+          "step_type": "instant",
+          "coordinates": "flash_qpe_ari_30m_surface_precise_time spatial_ref",
+          "_FillValue": "AAAAAAA4j8A="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ari_30m_surface_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for flash qpe average recurrence interval 30 minutes (flash_qpe_ari_30m_surface)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ffg_01h_surface": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -999.0,
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "FLASH_QPE_FFG01H_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "FLASH QPE-to-FFG percentage 1 hour",
+          "short_name": "FLASH_QPE_FFG01H",
+          "units": "percent",
+          "comment": "Values above 100 indicate the 1-hour Quantitative Precipitation Estimate (QPE) exceeds Flash Flood Guidance (FFG). NaN outside the area the FLASH system covers.",
+          "step_type": "instant",
+          "coordinates": "flash_qpe_ffg_01h_surface_precise_time spatial_ref",
+          "_FillValue": "AAAAAAA4j8A="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "flash_qpe_ffg_01h_surface_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for flash qpe-to-ffg percentage 1 hour (flash_qpe_ffg_01h_surface)",
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
@@ -521,7 +2885,7 @@
           "long_name": "Maximum estimated hail size",
           "short_name": "MESH",
           "units": "m",
-          "comment": "-0.001 m means missing data and -0.003 m means no radar coverage. Mask values < 0.",
+          "comment": "-0.001 m means none detected or data removed by quality control and -0.003 m means no radar coverage. Mask values < 0.",
           "step_type": "instant",
           "coordinates": "maximum_estimated_hail_size_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
@@ -530,6 +2894,238 @@
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "maximum_estimated_hail_size_30min": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 1000
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "MESH_Max_30min_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum estimated hail size over 30 minutes",
+          "short_name": "MESH_Max_30min",
+          "units": "m",
+          "comment": "Maximum over the trailing 30 minutes. -0.001 m means none detected or data removed by quality control and -0.003 m means no radar coverage. Mask values < 0.",
+          "step_type": "max",
+          "coordinates": "maximum_estimated_hail_size_30min_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "maximum_estimated_hail_size_30min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum estimated hail size over 30 minutes (maximum_estimated_hail_size_30min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "maximum_estimated_hail_size_60min": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 1000
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "MESH_Max_60min_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum estimated hail size over 60 minutes",
+          "short_name": "MESH_Max_60min",
+          "units": "m",
+          "comment": "Maximum over the trailing 60 minutes. -0.001 m means none detected or data removed by quality control and -0.003 m means no radar coverage. Mask values < 0.",
+          "step_type": "max",
+          "coordinates": "maximum_estimated_hail_size_60min_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "maximum_estimated_hail_size_60min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum estimated hail size over 60 minutes (maximum_estimated_hail_size_60min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -820,6 +3416,116 @@
         "node_type": "array",
         "storage_transformers": []
       },
+      "probability_of_severe_hail": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "POSH_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Probability of severe hail",
+          "short_name": "POSH",
+          "units": "percent",
+          "comment": "-1 means none detected or data removed by quality control and -3 means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "probability_of_severe_hail_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "probability_of_severe_hail_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for probability of severe hail (probability_of_severe_hail)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
       "radar_quality_index": {
         "shape": [
           1,
@@ -930,6 +3636,1008 @@
         "node_type": "array",
         "storage_transformers": []
       },
+      "reflectivity_at_0c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "Reflectivity_0C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Radar reflectivity at 0 \u00b0C isotherm",
+          "short_name": "Reflectivity_0C",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_0c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_0c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for radar reflectivity at 0 \u00b0c isotherm (reflectivity_at_0c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_lowest_altitude": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "ReflectivityAtLowestAltitude_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Reflectivity at lowest altitude",
+          "short_name": "ReflectivityAtLowestAltitude",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_lowest_altitude_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_lowest_altitude_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for reflectivity at lowest altitude (reflectivity_at_lowest_altitude)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_10c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "Reflectivity_-10C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Radar reflectivity at -10 \u00b0C isotherm",
+          "short_name": "Reflectivity_-10C",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_minus_10c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_10c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for radar reflectivity at -10 \u00b0c isotherm (reflectivity_at_minus_10c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_15c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "Reflectivity_-15C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Radar reflectivity at -15 \u00b0C isotherm",
+          "short_name": "Reflectivity_-15C",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_minus_15c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_15c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for radar reflectivity at -15 \u00b0c isotherm (reflectivity_at_minus_15c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_20c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "Reflectivity_-20C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Radar reflectivity at -20 \u00b0C isotherm",
+          "short_name": "Reflectivity_-20C",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_minus_20c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_20c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for radar reflectivity at -20 \u00b0c isotherm (reflectivity_at_minus_20c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_5c_isotherm": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "Reflectivity_-5C_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Radar reflectivity at -5 \u00b0C isotherm",
+          "short_name": "Reflectivity_-5C",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "reflectivity_at_minus_5c_isotherm_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectivity_at_minus_5c_isotherm_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for radar reflectivity at -5 \u00b0c isotherm (reflectivity_at_minus_5c_isotherm)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "seamless_hybrid_scan_reflectivity": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "SeamlessHSR_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Seamless hybrid scan reflectivity",
+          "short_name": "SeamlessHSR",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+          "step_type": "instant",
+          "coordinates": "seamless_hybrid_scan_reflectivity_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "seamless_hybrid_scan_reflectivity_height": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -2999.999755859375,
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 0.001
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "SeamlessHSRHeight_00.00",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Height of seamless hybrid scan reflectivity above ground",
+          "short_name": "SeamlessHSRHeight",
+          "units": "m",
+          "step_type": "instant",
+          "coordinates": "seamless_hybrid_scan_reflectivity_height_precise_time spatial_ref",
+          "_FillValue": "AAAA4P9vp8A="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "seamless_hybrid_scan_reflectivity_height_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for height of seamless hybrid scan reflectivity above ground (seamless_hybrid_scan_reflectivity_height)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "seamless_hybrid_scan_reflectivity_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for seamless hybrid scan reflectivity (seamless_hybrid_scan_reflectivity)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "severe_hail_index": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "SHI_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Severe hail index",
+          "short_name": "SHI",
+          "units": "J m-1 s-1",
+          "comment": "-1 means none detected or data removed by quality control and -3 means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "severe_hail_index_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "severe_hail_index_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for severe hail index (severe_hail_index)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
       "spatial_ref": {
         "shape": [],
         "data_type": "int64",
@@ -1027,6 +4735,342 @@
           },
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian"
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_ice_atmosphere": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "VII_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Vertically integrated ice",
+          "short_name": "VII",
+          "units": "kg m-2",
+          "comment": "-1 kg m-2 means none detected or data removed by quality control and -3 kg m-2 means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "vertically_integrated_ice_atmosphere_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_ice_atmosphere_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for vertically integrated ice (vertically_integrated_ice_atmosphere)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_liquid_atmosphere": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "VIL_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Vertically-integrated liquid",
+          "short_name": "veril",
+          "units": "kg m-2",
+          "comment": "-1 kg m-2 means none detected or data removed by quality control and -3 kg m-2 means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "vertically_integrated_liquid_atmosphere_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_liquid_atmosphere_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for vertically-integrated liquid (vertically_integrated_liquid_atmosphere)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_liquid_density": {
+        "shape": [
+          1,
+          3500,
+          7000
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              3500,
+              7000
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 1000
+            }
+          },
+          {
+            "name": "gribberish",
+            "configuration": {
+              "var": "VIL_Density_00.50",
+              "adjust_longitude_range": true,
+              "north_up": true
+            }
+          },
+          {
+            "name": "gzip",
+            "configuration": {
+              "level": 5
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Vertically integrated liquid density",
+          "short_name": "VIL_Density",
+          "units": "kg m-3",
+          "comment": "-0.001 kg m-3 means none detected or data removed by quality control and -0.003 kg m-3 means no radar coverage. Mask values < 0.",
+          "step_type": "instant",
+          "coordinates": "vertically_integrated_liquid_density_precise_time spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "latitude",
+          "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "vertically_integrated_liquid_density_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for vertically integrated liquid density (vertically_integrated_liquid_density)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"

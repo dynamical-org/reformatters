@@ -97,7 +97,15 @@ class NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid01TemplateConfig = Grid01TemplateConfig()
-    min_present_fraction: ClassVar[tuple[float, ...]] = (1 / 7, 4 / 7, 6 / 7, 1.0)
+    # Source arrival replay assumes up to 30 s of ingest lag and 250 s of validation.
+    min_present_fraction: ClassVar[tuple[float, ...]] = (
+        1 / 4,
+        6 / 7,
+        6 / 7,
+        9 / 10,
+        9 / 10,
+        1.0,
+    )
 
 
 class NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset(

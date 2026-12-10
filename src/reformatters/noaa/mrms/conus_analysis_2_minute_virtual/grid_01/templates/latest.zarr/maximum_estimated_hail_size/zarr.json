@@ -48,7 +48,7 @@
     "long_name": "Maximum estimated hail size",
     "short_name": "MESH",
     "units": "m",
-    "comment": "-0.001 m means missing data and -0.003 m means no radar coverage. Mask values < 0.",
+    "comment": "-0.001 m means none detected or data removed by quality control and -0.003 m means no radar coverage. Mask values < 0.",
     "step_type": "instant",
     "coordinates": "maximum_estimated_hail_size_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
