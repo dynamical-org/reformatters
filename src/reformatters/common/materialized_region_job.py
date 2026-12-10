@@ -340,7 +340,8 @@ class MaterializedRegionJob(
                     and append_dim_coord > expected_after
                 )
                 if is_not_found(e) and is_expected_unavailable:
-                    log.info(" ".join(str(e).split("\n")[:2]))
+                    detail = " ".join(str(e).split("\n")[:2]).strip()
+                    log.info(" | ".join([detail, *getattr(e, "__notes__", [])]))
                 else:
                     log.exception(f"Download failed {coord.get_url()}")
 

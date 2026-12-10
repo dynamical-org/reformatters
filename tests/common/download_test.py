@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -230,19 +230,28 @@ def test_download_to_disk_writes_file(tmp_path: Path) -> None:
     assert local_path.read_bytes() == file_content
 
 
-def test_download_to_disk_cleans_up_temp_on_error(tmp_path: Path) -> None:
-    local_path = tmp_path / "file.bin"
-    mock_store = MagicMock()
+def test_download_to_disk_preserves_cache_written_during_failed_download(
+    tmp_path: Path,
+) -> None:
+    store = obstore.store.MemoryStore()
+    local_path = tmp_path / "forecast.index"
+    cached_content = b"complete index"
 
+    def failing_body() -> Iterator[bytes]:
+        yield b"partial index"
+        download_to_disk(store, "forecast.index", local_path, disk_cache=True)
+        raise GenericError("interrupted download")
+
+    failing_response = Mock(stream=Mock(return_value=failing_body()))
+    successful_response = Mock(stream=Mock(return_value=iter([cached_content])))
     with (
-        patch("obstore.get", side_effect=OSError("network error")),
-        pytest.raises(OSError, match="network error"),
+        patch("obstore.get", side_effect=[failing_response, successful_response]),
+        pytest.raises(GenericError),
     ):
-        download_to_disk(mock_store, "some/path", local_path)
+        download_to_disk(store, "forecast.index", local_path, disk_cache=True)
 
-    assert not local_path.exists()
-    temp_files = list(tmp_path.glob("*.???????"))
-    assert len(temp_files) == 0
+    assert local_path.read_bytes() == cached_content
+    assert set(tmp_path.iterdir()) == {local_path}
 
 
 def test_http_download_to_disk_calls_download(tmp_path: Path) -> None:
@@ -577,6 +586,31 @@ def test_httpx_download_to_disk_cleans_up_on_error(tmp_path: Path) -> None:
     all_files = list(tmp_path.rglob("*"))
     data_files = [f for f in all_files if f.is_file()]
     assert len(data_files) == 0
+
+
+def test_httpx_download_to_disk_preserves_cache_written_during_failed_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failing_url = "https://first.example.com/file.index"
+    successful_url = "https://second.example.com/file.index"
+    cached_content = b"complete index"
+
+    def get(url: str, **kwargs: object) -> httpx.Response:
+        if url == failing_url:
+            httpx_download_to_disk(successful_url, "dataset", disk_cache=True)
+            monkeypatch.setattr(Path, "rename", Mock(side_effect=PermissionError))
+            return _make_httpx_response(content=b"uncached index")
+        assert url == successful_url
+        return _make_httpx_response(content=cached_content)
+
+    monkeypatch.setattr(download_module, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(download_module, "httpx_get", get)
+    with pytest.raises(PermissionError):
+        httpx_download_to_disk(failing_url, "dataset", disk_cache=True)
+
+    local_path = tmp_path / "dataset" / "file.index"
+    assert local_path.read_bytes() == cached_content
+    assert set(local_path.parent.iterdir()) == {local_path}
 
 
 def test_httpx_download_to_disk_disk_cache_skips_when_file_exists(

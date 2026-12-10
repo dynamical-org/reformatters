@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -47,7 +48,7 @@ def _http_error_detail(url: str, status: str = "404 Not Found") -> str:
 
 @pytest.mark.parametrize("source", ["gcs", "s3"])
 @pytest.mark.parametrize("suffix", ["index", "grib2"])
-def test_404_fallback_is_quiet(
+def test_404_fallback_success_logs_nothing(
     source: EcmwfOpenDataSource,
     suffix: str,
     missing_object_server: str,
@@ -67,7 +68,8 @@ def test_404_fallback_is_quiet(
 
     download = Mock(side_effect=download_one)
 
-    result = ecmwf_download_with_fallback((source, alternate), download)
+    with caplog.at_level(logging.INFO):
+        result = ecmwf_download_with_fallback((source, alternate), download)
 
     assert result == Path("downloaded.grib2")
     assert download.call_args_list == [call(source), call(alternate)]
@@ -90,36 +92,36 @@ def test_404_fallback_is_quiet(
         FileNotFoundError(_http_error_detail("https://example.com", "403 Forbidden")),
     ],
 )
-def test_other_fallbacks_are_quiet(
+def test_other_fallback_success_logs_nothing(
     error: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     download = Mock(side_effect=[error, Path("downloaded.grib2")])
 
-    assert ecmwf_download_with_fallback(("gcs", "s3"), download) == Path(
-        "downloaded.grib2"
-    )
+    with caplog.at_level(logging.INFO):
+        assert ecmwf_download_with_fallback(("gcs", "s3"), download) == Path(
+            "downloaded.grib2"
+        )
 
     assert not caplog.records
+    assert not getattr(error, "__notes__", [])
 
 
-def test_exhausted_sources_raise_original_final_exception(
+def test_exhausted_sources_attach_earlier_failure_to_original_final_exception(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    errors = [
-        FileNotFoundError(
-            _http_error_detail(f"https://{source}.example.com/forecast.index")
-        )
-        for source in ("gcs", "s3")
-    ]
-    original_details = [str(error) for error in errors]
+    earlier_detail = _http_error_detail("https://example.com/forecast.index")
+    final_detail = _http_error_detail("https://s3.example.com/forecast.index")
+    errors = [FileNotFoundError(earlier_detail), FileNotFoundError(final_detail)]
     download = Mock(side_effect=errors)
 
-    with pytest.raises(FileNotFoundError) as caught:
+    with caplog.at_level(logging.INFO), pytest.raises(FileNotFoundError) as caught:
         ecmwf_download_with_fallback(("gcs", "s3"), download)
 
     assert caught.value is errors[-1]
-    assert [str(error) for error in errors] == original_details
-    assert download.call_args_list == [call("gcs"), call("s3")]
+    assert str(caught.value) == final_detail
+    (note,) = caught.value.__notes__
+    assert "gcs" in note
+    assert note.endswith(earlier_detail.splitlines()[0])
     assert not caplog.records
 
 
