@@ -39,7 +39,7 @@ class GooglePardigNrtAnalysisDataset(
                 image=image_tag,
                 dataset_id=self.dataset_id,
                 secret_names=self.store_factory.k8s_secret_names(),
-                **MATERIALIZED_WORKER_RESOURCES,
+                **(MATERIALIZED_WORKER_RESOURCES | {"memory": "128G"}),
             )
         ]
 
