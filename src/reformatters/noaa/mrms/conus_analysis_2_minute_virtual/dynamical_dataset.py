@@ -73,7 +73,8 @@ class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
         return (
             validation.CheckCurrentData(max_delay=timedelta(minutes=9)),
             validation.CheckVirtualManifestCompleteness(
-                min_present_fraction=self.min_present_fraction
+                min_present_fraction=self.min_present_fraction,
+                source_has_permanent_gaps=True,
             ),
             validation.CheckVirtualDecodeHealth(
                 positions=len(self.min_present_fraction), max_workers=2
