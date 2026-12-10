@@ -19,56 +19,39 @@ from reformatters.google.pardig.nrt_analysis.template_config import (
 )
 from reformatters.google.pardig.nrt_source import GooglePardigNrtSourceFileCoord
 
-_GRID_SHAPE = (2, 2)
-_LIVE_TIMES = pd.date_range("2026-01-01T00:00", periods=3, freq="15min")
 
-
-@pytest.fixture
-def job_and_store(
+def test_download_rejects_wrong_precipitation_shape(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore]:
+) -> None:
     config = GooglePardigNrtAnalysisTemplateConfig()
+    coord = GooglePardigNrtSourceFileCoord(time=pd.Timestamp("2026-01-01T00:00"))
     job = GooglePardigNrtAnalysisRegionJob(
         tmp_store=tmp_path / "work.zarr",
         template_ds=xr.DataTree(
             xr.Dataset(
-                coords={"time": _LIVE_TIMES},
+                coords={"time": [coord.time]},
                 attrs={"dataset_id": config.dataset_attributes.dataset_id},
             )
         ),
         data_vars=config.data_vars,
         append_dim="time",
-        region=slice(0, 2),
+        region=slice(0, 1),
         reformat_job_name="live-frame",
     )
+    grid_shape = (2, 2)
     source = obstore.store.MemoryStore()
     monkeypatch.setattr(region_job, "gcs_store", lambda _url: source)
-    monkeypatch.setattr(region_job, "GRID_SHAPE", _GRID_SHAPE)
+    monkeypatch.setattr(region_job, "GRID_SHAPE", grid_shape)
     monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path / "downloads")
-    return job, ObjectStore(source)
-
-
-def _create_precipitation(
-    store: ObjectStore, coord: GooglePardigNrtSourceFileCoord
-) -> zarr.Array:
-    return zarr.create_array(
-        store,
+    zarr.create_array(
+        ObjectStore(source),
         name=f"{coord.source_path}/precipitation",
-        data=np.array([[3.6, 0.0], [np.nan, 7.2]], dtype="<f4"),
-        chunks=_GRID_SHAPE,
+        data=np.array([[3.6, 0.0]], dtype="<f4"),
+        chunks=grid_shape,
         compressors=[ZstdCodec()],
         fill_value=np.nan,
         attributes={"units": "m h**-1"},
     )
-
-
-def test_download_rejects_wrong_precipitation_shape(
-    job_and_store: tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore],
-) -> None:
-    job, store = job_and_store
-    coord = GooglePardigNrtSourceFileCoord(time=_LIVE_TIMES[0])
-    precipitation = _create_precipitation(store, coord)
-    precipitation.resize((1, 2))
 
     with pytest.raises(AssertionError):
         job.download_file(coord)

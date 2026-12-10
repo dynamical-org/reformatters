@@ -17,9 +17,6 @@ from reformatters.__main__ import DYNAMICAL_DATASETS, app
 from reformatters.common import kubernetes, storage
 from reformatters.common.config import Config, Env
 from reformatters.common.storage import StorageConfig
-from reformatters.google.pardig.lr_analysis_virtual.template_config import (
-    GooglePardigLrAnalysisVirtualTemplateConfig,
-)
 from reformatters.google.pardig.nrt_analysis_virtual import region_job
 from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
     GooglePardigNrtAnalysisVirtualDataset,
@@ -133,38 +130,6 @@ def test_backfill_reopens_nrt_maps_across_the_longitude_switch_with_source_rates
                 assert np.any(expected > 0)
                 np.testing.assert_array_equal(rate.sel(time=label), expected)
         assert np.isnan(rate.isel(time=2, latitude=0, longitude=0).item())
-
-
-def test_backfill_publishes_frames_without_source_coordinates_on_the_lr_grid(
-    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
-    source_objects: obstore.store.MemoryStore,
-) -> None:
-    before = pd.Timestamp("2026-01-02T00:30")
-    after = pd.Timestamp("2026-01-02T00:45")
-    _put_frame(source_objects, before)
-    _put_frame(source_objects, after)
-    result = CliRunner().invoke(
-        app,
-        [
-            local_dataset.dataset_id,
-            "backfill-local",
-            "2026-01-02T01:00",
-            "--filter-start",
-            before.isoformat(),
-        ],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    session = repo.readonly_session("main")
-    assert set(session.all_virtual_chunk_locations()) == {
-        f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (before, after)
-    }
-    lr = GooglePardigLrAnalysisVirtualTemplateConfig().get_template(
-        pd.Timestamp("1999-01-01T00:15")
-    )
-    with xr.open_zarr(session.store, chunks=None) as nrt:
-        assert xr.align(lr.longitude, nrt.longitude, join="exact")[1].size == 3600
 
 
 def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(

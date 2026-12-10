@@ -8,6 +8,7 @@ def list_available_chunks[Coord: SourceFileCoord](
     by_key: dict[str, Coord],
     offset: str,
 ) -> list[tuple[Coord, int]]:
+    """Find nonempty chunks of by_key, listing from offset through the largest key."""
     last_key = max(by_key)
     available = []
     for batch in obstore.list(store, offset=offset, chunk_size=1000):

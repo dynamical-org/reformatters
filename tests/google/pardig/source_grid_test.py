@@ -21,7 +21,8 @@ def _newest_live_source_url() -> str:
     bucket, prefix = SOURCE_URL.removeprefix("gs://").split("/", 1)
     today = pd.Timestamp.now(tz="UTC")
     with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
-        for date in (today, today - pd.Timedelta(days=1)):
+        for days_ago in range(7):
+            date = today - pd.Timedelta(days=days_ago)
             day_prefix = f"{prefix}/{date:%Y%m%d}"
             response = client.get(
                 f"https://storage.googleapis.com/storage/v1/b/{bucket}/o",
@@ -37,7 +38,7 @@ def _newest_live_source_url() -> str:
             keys = [obj["name"] for obj in listing.get("items", []) if int(obj["size"])]
             if keys:
                 return f"gs://{bucket}/{max(keys).removesuffix('/precipitation/c/0/0')}"
-    pytest.fail("No PARDIG-NRT precipitation frames for today or yesterday UTC")
+    pytest.fail("No PARDIG-NRT precipitation frames in the seven UTC days searched")
 
 
 @pytest.mark.slow
