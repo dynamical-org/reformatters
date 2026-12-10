@@ -48,7 +48,6 @@
     "long_name": "Height of seamless hybrid scan reflectivity above ground",
     "short_name": "SeamlessHSRHeight",
     "units": "m",
-    "comment": "NaN outside radar coverage.",
     "step_type": "instant",
     "coordinates": "seamless_hybrid_scan_reflectivity_height_precise_time spatial_ref",
     "_FillValue": "AAAA4P9vp8A="

@@ -39,7 +39,7 @@
     }
   ],
   "attributes": {
-    "long_name": "FLASH QPE average recurrence interval 01H",
+    "long_name": "FLASH QPE average recurrence interval 1 hour",
     "short_name": "FLASH_QPE_ARI01H",
     "units": "years",
     "comment": "NaN outside the area the FLASH system covers.",

@@ -336,6 +336,17 @@ def test_each_variable_links_only_its_own_cf_observation_time(
             assert template[precise].dims == ("time",)
 
 
+@pytest.mark.parametrize("minutes", [30, 60])
+def test_trailing_hail_size_is_published_as_a_maximum(minutes: int) -> None:
+    with xr.open_zarr(
+        Grid01TemplateConfig().template_path(), chunks=None, consolidated=False
+    ) as template:
+        assert (
+            template[f"maximum_estimated_hail_size_{minutes}min"].attrs["step_type"]
+            == "max"
+        )
+
+
 @pytest.mark.parametrize(
     ("dataset_class", "config_class", "pixels"),
     [
@@ -362,6 +373,8 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    assert set(pixels) == {var.name for var in config_class().data_vars}
+
     source = tmp_path / "source"
     source.mkdir()
     source_prefix = f"{source.as_uri()}/"

@@ -37,7 +37,7 @@
     }
   ],
   "attributes": {
-    "long_name": "Observation time for flash qpe average recurrence interval 30m (flash_qpe_ari_30m_surface)",
+    "long_name": "Observation time for flash qpe average recurrence interval 30 minutes (flash_qpe_ari_30m_surface)",
     "standard_name": "time",
     "units": "seconds since 1970-01-01",
     "calendar": "proleptic_gregorian",

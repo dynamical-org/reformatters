@@ -48,7 +48,7 @@
     "long_name": "Vertically integrated liquid density",
     "short_name": "VIL_Density",
     "units": "kg m-3",
-    "comment": "-0.001 kg m-3 means no radar echo or data removed by quality control and -0.003 kg m-3 means no radar coverage. Mask values < 0.",
+    "comment": "-0.001 kg m-3 means none detected or data removed by quality control and -0.003 kg m-3 means no radar coverage. Mask values < 0.",
     "step_type": "instant",
     "coordinates": "vertically_integrated_liquid_density_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="

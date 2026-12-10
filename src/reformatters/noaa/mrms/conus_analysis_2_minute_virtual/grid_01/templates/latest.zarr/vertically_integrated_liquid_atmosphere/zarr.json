@@ -42,7 +42,7 @@
     "long_name": "Vertically-integrated liquid",
     "short_name": "veril",
     "units": "kg m-2",
-    "comment": "-1 kg m-2 means no radar echo or data removed by quality control and -3 kg m-2 means no radar coverage. Mask values < 0.",
+    "comment": "-1 kg m-2 means none detected or data removed by quality control and -3 kg m-2 means no radar coverage. Mask values < 0.",
     "step_type": "instant",
     "coordinates": "vertically_integrated_liquid_atmosphere_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="

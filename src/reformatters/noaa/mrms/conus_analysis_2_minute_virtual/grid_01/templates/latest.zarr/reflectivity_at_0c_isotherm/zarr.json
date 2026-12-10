@@ -43,7 +43,7 @@
     "short_name": "Reflectivity_0C",
     "standard_name": "equivalent_reflectivity_factor",
     "units": "dBZ",
-    "comment": "-99 dBZ means missing data and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+    "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage at this level. Mask values < -90 dBZ.",
     "step_type": "instant",
     "coordinates": "reflectivity_at_0c_isotherm_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="

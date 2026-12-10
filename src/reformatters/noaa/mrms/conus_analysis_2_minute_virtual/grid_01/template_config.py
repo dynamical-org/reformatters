@@ -18,17 +18,28 @@ _HOURLY_ATTRS = {
 }
 
 
-_REFLECTIVITY_MISSING = "-99 dBZ means missing data and -999 dBZ means no radar coverage. Mask values < -90 dBZ."
-_COMPOSITE_REFLECTIVITY_MISSING = "-99 dBZ means no radar echo or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ."
-_HEIGHT_MISSING = (
-    "-1 m means missing data and -3 m means no radar coverage. Mask values < 0."
+def _missing_marker_comment(
+    missing: str, no_coverage: str, mask_below: str = "0", *, at_level: bool = False
+) -> str:
+    coverage = "no radar coverage at this level" if at_level else "no radar coverage"
+    return (
+        f"{missing} means none detected or data removed by quality control and "
+        f"{no_coverage} means {coverage}. Mask values < {mask_below}."
+    )
+
+
+_REFLECTIVITY_MISSING = _missing_marker_comment("-99 dBZ", "-999 dBZ", "-90 dBZ")
+_LEVEL_REFLECTIVITY_MISSING = _missing_marker_comment(
+    "-99 dBZ", "-999 dBZ", "-90 dBZ", at_level=True
 )
-_MISSING_AND_NO_COVERAGE = (
-    "-1 means missing data and -3 means no radar coverage. Mask values < 0."
+_HEIGHT_MISSING = _missing_marker_comment("-1 m", "-3 m")
+_HAIL_MISSING = _missing_marker_comment("-0.001 m", "-0.003 m")
+_MISSING_AND_NO_COVERAGE = _missing_marker_comment("-1", "-3")
+_ECHO_TOP_MISSING = _missing_marker_comment("Approximately -1000 m", "-3000 m")
+_ISOTHERM_HEIGHT_MISSING = _missing_marker_comment(
+    "Approximately -99000 m", "-999000 m", "-90000 m"
 )
-_ECHO_TOP_MISSING = "Approximately -1000 m means no radar echo or data removed by quality control and -3000 m means no radar coverage. Mask values < 0."
-_ISOTHERM_HEIGHT_MISSING = "Approximately -99000 m means no radar echo or data removed by quality control and -999000 m means no radar coverage. Mask values < -90000 m."
-_INTEGRATED_WATER_MISSING = "-1 kg m-2 means no radar echo or data removed by quality control and -3 kg m-2 means no radar coverage. Mask values < 0."
+_INTEGRATED_WATER_MISSING = _missing_marker_comment("-1 kg m-2", "-3 kg m-2")
 _FLASH_MISSING = "NaN outside the area the FLASH system covers."
 
 
@@ -94,7 +105,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment="-99 dBZ means missing data and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
+                    comment=_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -105,7 +116,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     long_name="Maximum estimated hail size",
                     units="m",
                     step_type="instant",
-                    comment="-0.001 m means missing data and -0.003 m means no radar coverage. Mask values < 0.",
+                    comment=_HAIL_MISSING,
                 ),
                 scale=1000,
             ),
@@ -222,7 +233,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_COMPOSITE_REFLECTIVITY_MISSING,
+                    comment=_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -257,7 +268,6 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     long_name="Height of seamless hybrid scan reflectivity above ground",
                     units="m",
                     step_type="instant",
-                    comment="NaN outside radar coverage.",
                 ),
                 scale=0.001,
                 source_fill=-3,
@@ -270,7 +280,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     long_name="Vertically integrated liquid density",
                     units="kg m-3",
                     step_type="instant",
-                    comment="-0.001 kg m-3 means no radar echo or data removed by quality control and -0.003 kg m-3 means no radar coverage. Mask values < 0.",
+                    comment=_missing_marker_comment("-0.001 kg m-3", "-0.003 kg m-3"),
                 ),
                 scale=1000,
             ),
@@ -281,8 +291,8 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     short_name="MESH_Max_30min",
                     long_name="Maximum estimated hail size over 30 minutes",
                     units="m",
-                    step_type="instant",
-                    comment="Maximum over the trailing 30 minutes. -0.001 m means missing data and -0.003 m means no radar coverage. Mask values < 0.",
+                    step_type="max",
+                    comment=f"Maximum over the trailing 30 minutes. {_HAIL_MISSING}",
                 ),
                 scale=1000,
             ),
@@ -293,8 +303,8 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     short_name="MESH_Max_60min",
                     long_name="Maximum estimated hail size over 60 minutes",
                     units="m",
-                    step_type="instant",
-                    comment="Maximum over the trailing 60 minutes. -0.001 m means missing data and -0.003 m means no radar coverage. Mask values < 0.",
+                    step_type="max",
+                    comment=f"Maximum over the trailing 60 minutes. {_HAIL_MISSING}",
                 ),
                 scale=1000,
             ),
@@ -351,7 +361,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_COMPOSITE_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -363,7 +373,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_COMPOSITE_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -375,7 +385,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_COMPOSITE_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -387,7 +397,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_COMPOSITE_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -447,7 +457,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -459,7 +469,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -471,7 +481,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -483,7 +493,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -495,7 +505,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                     units="dBZ",
                     standard_name="equivalent_reflectivity_factor",
                     step_type="instant",
-                    comment=_REFLECTIVITY_MISSING,
+                    comment=_LEVEL_REFLECTIVITY_MISSING,
                 ),
             ),
             self.product_var(
@@ -503,7 +513,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                 "FLASH_QPE_ARI30M_00.00",
                 DataVarAttrs(
                     short_name="FLASH_QPE_ARI30M",
-                    long_name="FLASH QPE average recurrence interval 30M",
+                    long_name="FLASH QPE average recurrence interval 30 minutes",
                     units="years",
                     step_type="instant",
                     comment=_FLASH_MISSING,
@@ -515,7 +525,7 @@ class Grid01TemplateConfig(NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig):
                 "FLASH_QPE_ARI01H_00.00",
                 DataVarAttrs(
                     short_name="FLASH_QPE_ARI01H",
-                    long_name="FLASH QPE average recurrence interval 01H",
+                    long_name="FLASH QPE average recurrence interval 1 hour",
                     units="years",
                     step_type="instant",
                     comment=_FLASH_MISSING,
