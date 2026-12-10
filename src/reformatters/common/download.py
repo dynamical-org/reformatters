@@ -120,9 +120,7 @@ def httpx_download_to_disk(
         temp_path.rename(local_path)
 
     except Exception:
-        with contextlib.suppress(FileNotFoundError):
-            temp_path.unlink()
-            local_path.unlink()
+        temp_path.unlink(missing_ok=True)
         raise
 
     return local_path
@@ -209,10 +207,7 @@ def download_to_disk(
         temp_path.rename(local_path)
 
     except Exception:
-        with contextlib.suppress(FileNotFoundError):
-            temp_path.unlink()
-            local_path.unlink()
-
+        temp_path.unlink(missing_ok=True)
         raise
 
 

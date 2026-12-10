@@ -579,6 +579,30 @@ def test_httpx_download_to_disk_cleans_up_on_error(tmp_path: Path) -> None:
     assert len(data_files) == 0
 
 
+def test_httpx_download_to_disk_preserves_cache_written_during_failed_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failing_url = "https://first.example.com/file.index"
+    successful_url = "https://second.example.com/file.index"
+    cached_content = b"complete index"
+
+    def get(url: str, **kwargs: object) -> httpx.Response:
+        if url == failing_url:
+            httpx_download_to_disk(successful_url, "dataset", disk_cache=True)
+            return httpx.Response(200, stream=httpx.ByteStream(b"unread body"))
+        assert url == successful_url
+        return _make_httpx_response(content=cached_content)
+
+    monkeypatch.setattr(download_module, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(download_module, "httpx_get", get)
+    with pytest.raises(httpx.ResponseNotRead):
+        httpx_download_to_disk(failing_url, "dataset", disk_cache=True)
+
+    local_path = tmp_path / "dataset" / "file.index"
+    assert local_path.read_bytes() == cached_content
+    assert set(local_path.parent.iterdir()) == {local_path}
+
+
 def test_httpx_download_to_disk_disk_cache_skips_when_file_exists(
     tmp_path: Path,
 ) -> None:
