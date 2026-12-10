@@ -8,6 +8,7 @@ import obstore
 import pandas as pd
 import pytest
 import xarray as xr
+from zarr.storage import MemoryStore
 
 from reformatters.common.storage import (
     DatasetFormat,
@@ -25,6 +26,9 @@ from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.grid_005.template_co
 )
 from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.grid_01.template_config import (
     Grid01TemplateConfig,
+)
+from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.region_job import (
+    NoaaMrmsConusAnalysis2MinuteVirtualRegionJob,
 )
 from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.template_config import (
     NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig,
@@ -71,6 +75,68 @@ _GRID_005_PIXELS = {
         [0, 0.013, 0.033, 0],
     ),
 }
+
+
+def test_cron_fires_every_twenty_minutes_and_keeps_time_for_validation(
+    tmp_path: Path,
+) -> None:
+    dataset = NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        )
+    )
+    (update,) = dataset.operational_kubernetes_resources("test")
+    fire = pd.Timestamp("2020-10-16T00:01")
+    for next_time in ("00:21", "00:41", "01:01"):
+        assert update.previous_fire_time(fire) == fire
+        assert update.next_fire_time(fire) == pd.Timestamp(f"2020-10-16T{next_time}")
+        assert dataset._virtual_poll_deadline(fire) == fire + pd.Timedelta("21m20s")
+        fire = update.next_fire_time(fire)
+
+    spec = update.as_kubernetes_object()["spec"]
+    assert spec["suspend"]
+    job = spec["jobTemplate"]["spec"]
+    assert (
+        job["activeDeadlineSeconds"]
+        == job["template"]["spec"]["activeDeadlineSeconds"]
+        == 1435
+    )
+
+
+def test_consecutive_update_windows_cover_new_steps_and_thirty_minute_late_files(
+    tmp_path: Path,
+) -> None:
+    config = Grid01TemplateConfig()
+    windows = {}
+    for fire in pd.date_range("2020-10-15T23:41", "2020-10-16T00:41", freq="20min"):
+        (job,), _ = (
+            NoaaMrmsConusAnalysis2MinuteVirtualRegionJob.operational_update_jobs(
+                primary_store=MemoryStore(),
+                tmp_store=tmp_path,
+                get_template_fn=config.get_template,
+                append_dim="time",
+                all_data_vars=config.data_vars[:1],
+                reformat_job_name="test",
+                job_fire_time=fire,
+            )
+        )
+        assert isinstance(job, NoaaMrmsConusAnalysis2MinuteVirtualRegionJob)
+        steps = {coord.time for coord in job.source_file_coords()}
+        repair_steps = pd.date_range(fire - pd.Timedelta(minutes=29), fire, freq="2min")
+        assert steps.issuperset(repair_steps)
+        if windows:
+            new_steps = pd.date_range(
+                fire + pd.Timedelta(minutes=1), periods=10, freq="2min"
+            )
+            assert steps - windows[next(reversed(windows))] == set(new_steps)
+        windows[fire] = steps
+
+    for step in pd.date_range("2020-10-16T00:02", "2020-10-16T00:20", freq="2min"):
+        arrives = step + pd.Timedelta(minutes=30)
+        assert any(
+            step in steps and fire <= arrives < fire + pd.Timedelta("21m20s")
+            for fire, steps in windows.items()
+        )
 
 
 @pytest.mark.parametrize("config", [Grid01TemplateConfig(), Grid005TemplateConfig()])
@@ -166,15 +232,23 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
 
     for index, (product, _) in enumerate(pixels.values()):
         day = source / f"CONUS/{product}/20201015"
-        for time in (f"0001{50 + index}", "000200", "000559", "000759"):
+        for time in (
+            f"0001{50 + index}",
+            "000200",
+            "000559",
+            "000759",
+            "000959",
+            "001159",
+        ):
             (day / f"MRMS_{product}_20201015-{time}.grib2.gz").write_bytes(
                 (_FIXTURES / f"{product}.grib2.gz").read_bytes()
             )
     now = _START + pd.Timedelta(minutes=5)
+    poll_deadline = dataset._virtual_poll_deadline(now)
 
     def advance_past_poll_deadline(_: float) -> None:
         nonlocal now
-        now += pd.Timedelta(minutes=10)
+        now = poll_deadline
 
     with monkeypatch.context() as clock:
         clock.setattr(pd.Timestamp, "now", classmethod(lambda *args, **kwargs: now))
@@ -187,7 +261,7 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
         )
         dataset.update("test-update")
 
-    stop = _START + pd.Timedelta(minutes=8)
+    stop = _START + pd.Timedelta(minutes=12)
     with xr.open_zarr(
         dataset.store_factory.primary_store(),
         chunks=None,
@@ -213,6 +287,8 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
                         "NaT",
                         "2020-10-15T00:05:59",
                         "2020-10-15T00:07:59",
+                        "2020-10-15T00:09:59",
+                        "2020-10-15T00:11:59",
                     ],
                     dtype="datetime64[s]",
                 ),

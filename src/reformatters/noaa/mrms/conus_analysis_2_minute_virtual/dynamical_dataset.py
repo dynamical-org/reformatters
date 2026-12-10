@@ -24,12 +24,22 @@ from .template_config import (
     NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig,
 )
 
+_POD_STARTUP = timedelta(seconds=20)
+_VALIDATION_BUDGET = timedelta(minutes=2, seconds=5)
+
 
 class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
     DynamicalDataset[MrmsVirtualDataVar, MrmsVirtualSourceFileCoord]
 ):
-    update_deadline: ClassVar[timedelta] = timedelta(minutes=7, seconds=55)
-    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=2, seconds=35)
+    virtual_poll_deadline_grace: ClassVar[timedelta] = _VALIDATION_BUDGET + timedelta(
+        seconds=30
+    )
+    update_deadline: ClassVar[timedelta] = (
+        UPDATE_INTERVAL
+        + _POD_STARTUP
+        + timedelta(minutes=1)
+        + virtual_poll_deadline_grace
+    )
     min_present_fraction: ClassVar[tuple[float, ...]]
 
     template_config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig
