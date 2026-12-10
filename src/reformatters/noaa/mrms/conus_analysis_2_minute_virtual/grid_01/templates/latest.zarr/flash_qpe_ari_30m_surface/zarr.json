@@ -1,0 +1,58 @@
+{
+  "shape": [
+    1,
+    3500,
+    7000
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        1,
+        3500,
+        7000
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": -999.0,
+  "codecs": [
+    {
+      "name": "gribberish",
+      "configuration": {
+        "var": "FLASH_QPE_ARI30M_00.00",
+        "adjust_longitude_range": true,
+        "north_up": true
+      }
+    },
+    {
+      "name": "gzip",
+      "configuration": {
+        "level": 5
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "FLASH QPE average recurrence interval 30M",
+    "short_name": "FLASH_QPE_ARI30M",
+    "units": "years",
+    "comment": "NaN outside the area the FLASH system covers.",
+    "step_type": "instant",
+    "coordinates": "flash_qpe_ari_30m_surface_precise_time spatial_ref",
+    "_FillValue": "AAAAAAA4j8A="
+  },
+  "dimension_names": [
+    "time",
+    "latitude",
+    "longitude"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

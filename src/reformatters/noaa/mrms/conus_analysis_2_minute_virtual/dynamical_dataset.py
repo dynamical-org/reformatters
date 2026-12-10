@@ -97,7 +97,15 @@ class NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid01TemplateConfig = Grid01TemplateConfig()
-    min_present_fraction: ClassVar[tuple[float, ...]] = (1 / 7, 4 / 7, 6 / 7, 1.0)
+    # Precipitation rate, radar-only QPE, FLASH and bright-band heights can publish during validation.
+    min_present_fraction: ClassVar[tuple[float, ...]] = (
+        35 / 37,
+        37 / 41,
+        1.0,
+        41 / 43,
+        41 / 43,
+        1.0,
+    )
 
 
 class NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset(

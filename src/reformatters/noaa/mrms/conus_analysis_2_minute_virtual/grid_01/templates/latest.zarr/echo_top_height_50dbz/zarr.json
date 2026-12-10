@@ -1,0 +1,64 @@
+{
+  "shape": [
+    1,
+    3500,
+    7000
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        1,
+        3500,
+        7000
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": "NaN",
+  "codecs": [
+    {
+      "name": "scale_offset",
+      "configuration": {
+        "scale": 0.001
+      }
+    },
+    {
+      "name": "gribberish",
+      "configuration": {
+        "var": "EchoTop_50_00.50",
+        "adjust_longitude_range": true,
+        "north_up": true
+      }
+    },
+    {
+      "name": "gzip",
+      "configuration": {
+        "level": 5
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "50 dBZ echo top height above mean sea level",
+    "short_name": "EchoTop_50",
+    "units": "m",
+    "comment": "Approximately -1000 m means no radar echo or data removed by quality control and -3000 m means no radar coverage. Mask values < 0.",
+    "step_type": "instant",
+    "coordinates": "echo_top_height_50dbz_precise_time spatial_ref",
+    "_FillValue": "AAAAAAAA+H8="
+  },
+  "dimension_names": [
+    "time",
+    "latitude",
+    "longitude"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

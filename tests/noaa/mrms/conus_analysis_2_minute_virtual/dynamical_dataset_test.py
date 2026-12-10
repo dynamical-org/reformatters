@@ -36,42 +36,209 @@ from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.template_config impo
 
 _FIXTURES = Path(__file__).with_name("fixtures")
 _START = pd.Timestamp("2020-10-15T00:00")
-# Four repacked pixels from each NOAA S3 product on 2026-12-07.
+# Four repacked pixels per NOAA S3 product from 2026-06-11, 2026-12-07 or 2026-12-09.
 _GRID_01_PIXELS = {
     "precipitation_rate_surface": (
         "PrecipRate_00.00",
+        "kg m-2 s-1",
         [np.nan, 0, 0.2 / 3600, 185 / 3600],
     ),
     "precipitation_radar_only_surface": (
         "RadarOnly_QPE_01H_00.00",
+        "kg m-2 s-1",
         [np.nan, 0, 0.2 / 3600, 61.4 / 3600],
     ),
-    "categorical_precipitation_type_surface": ("PrecipFlag_00.00", [-3, 0, 3, 91]),
-    "radar_quality_index": ("RadarQualityIndex_00.00", [-3, 0, 0.1, 1]),
-    "flash_qpe_ffg_max_surface": ("FLASH_QPE_FFGMAX_00.00", [np.nan, 0, 5, 460]),
+    "categorical_precipitation_type_surface": ("PrecipFlag_00.00", "1", [-3, 0, 3, 91]),
+    "radar_quality_index": ("RadarQualityIndex_00.00", "1", [-3, 0, 0.1, 1]),
+    "flash_qpe_ffg_max_surface": (
+        "FLASH_QPE_FFGMAX_00.00",
+        "percent",
+        [np.nan, 0, 5, 460],
+    ),
     "composite_reflectivity": (
         "MergedReflectivityQCComposite_00.50",
+        "dBZ",
         [-999, -99, -3, 62.5],
     ),
-    "maximum_estimated_hail_size": ("MESH_00.50", [-0.003, -0.001, 0.001, 0.0119]),
+    "maximum_estimated_hail_size": ("MESH_00.50", "m", [-0.003, -0.001, 0.001, 0.0119]),
+    "reflectivity_at_lowest_altitude": (
+        "ReflectivityAtLowestAltitude_00.50",
+        "dBZ",
+        [-999, -99, -25.5, 49],
+    ),
+    "echo_top_height_18dbz": ("EchoTop_18_00.50", "m", [-3000, -1000, 500, 18000]),
+    "echo_top_height_30dbz": ("EchoTop_30_00.50", "m", [-3000, -1000, 500, 16109]),
+    "echo_top_height_50dbz": ("EchoTop_50_00.50", "m", [-3000, -1000, 500, 15000]),
+    "echo_top_height_60dbz": ("EchoTop_60_00.50", "m", [-3000, -1000, 625, 10000]),
+    "vertically_integrated_liquid_atmosphere": (
+        "VIL_00.50",
+        "kg m-2",
+        [-3, -1, 0, 7.5],
+    ),
+    "vertically_integrated_ice_atmosphere": ("VII_00.50", "kg m-2", [-3, -1, 0.5, 5.8]),
+    "probability_of_severe_hail": ("POSH_00.50", "percent", [-3, -1, 0, 99.2]),
+    "severe_hail_index": ("SHI_00.50", "J m-1 s-1", [-3, -1, 0.1, 3.8]),
+    "composite_reflectivity_0_4000m": (
+        "LowLevelCompositeReflectivity_00.50",
+        "dBZ",
+        [-999, -99, -25.5, 49.5],
+    ),
+    "base_reflectivity": (
+        "MergedBaseReflectivityQC_00.50",
+        "dBZ",
+        [-999, -99, -29, 49.5],
+    ),
+    "seamless_hybrid_scan_reflectivity": (
+        "SeamlessHSR_00.00",
+        "dBZ",
+        [-999, -99, -32, 55.5],
+    ),
+    "seamless_hybrid_scan_reflectivity_height": (
+        "SeamlessHSRHeight_00.00",
+        "m",
+        [np.nan, 0, 4068, 17212],
+    ),
+    "vertically_integrated_liquid_density": (
+        "VIL_Density_00.50",
+        "kg m-3",
+        [-0.003, -0.001, 0, 0.0009],
+    ),
+    "maximum_estimated_hail_size_30min": (
+        "MESH_Max_30min_00.50",
+        "m",
+        [-0.003, -0.001, 0.0008, 0.0112],
+    ),
+    "maximum_estimated_hail_size_60min": (
+        "MESH_Max_60min_00.50",
+        "m",
+        [-0.003, -0.001, 0.0008, 0.0133],
+    ),
+    "bright_band_top_height": ("BrightBandTopHeight_00.00", "m", [-3, -1, 0, 5390]),
+    "bright_band_bottom_height": (
+        "BrightBandBottomHeight_00.00",
+        "m",
+        [-3, -1, 0, 4690],
+    ),
+    "composite_reflectivity_height": (
+        "HeightCompositeReflectivity_00.50",
+        "m",
+        [-3, -1, 500, 19000],
+    ),
+    "composite_reflectivity_height_0_4000m": (
+        "HeightLowLevelCompositeReflectivity_00.50",
+        "m",
+        [-3, -1, 500, 4000],
+    ),
+    "composite_reflectivity_0_7315m": (
+        "LayerCompositeReflectivity_Low_00.50",
+        "dBZ",
+        [-999, -99, -25.5, 49.5],
+    ),
+    "composite_reflectivity_7315_18288m": (
+        "LayerCompositeReflectivity_High_00.50",
+        "dBZ",
+        [-999, -99, -9.5, 43.5],
+    ),
+    "composite_reflectivity_10058_18288m": (
+        "LayerCompositeReflectivity_Super_00.50",
+        "dBZ",
+        [-999, -99, -9, 43.5],
+    ),
+    "composite_reflectivity_2000_4500m": (
+        "LayerCompositeReflectivity_ANC_00.50",
+        "dBZ",
+        [-999, -99, -25.5, 49.5],
+    ),
+    "echo_top_height_50dbz_above_0c_isotherm": (
+        "H50_Above_0C_00.50",
+        "m",
+        [-999000, -99000, 0, 10070],
+    ),
+    "echo_top_height_50dbz_above_minus_20c_isotherm": (
+        "H50_Above_-20C_00.50",
+        "m",
+        [-999000, -99000, 0, 6890],
+    ),
+    "echo_top_height_60dbz_above_0c_isotherm": (
+        "H60_Above_0C_00.50",
+        "m",
+        [-999000, -99000, 450, 5030],
+    ),
+    "echo_top_height_60dbz_above_minus_20c_isotherm": (
+        "H60_Above_-20C_00.50",
+        "m",
+        [-999000, -99000, 760, 2260],
+    ),
+    "reflectivity_at_0c_isotherm": (
+        "Reflectivity_0C_00.50",
+        "dBZ",
+        [-999, -99, -23, 47],
+    ),
+    "reflectivity_at_minus_5c_isotherm": (
+        "Reflectivity_-5C_00.50",
+        "dBZ",
+        [-999, -99, -23, 41.5],
+    ),
+    "reflectivity_at_minus_10c_isotherm": (
+        "Reflectivity_-10C_00.50",
+        "dBZ",
+        [-999, -99, -25.5, 41],
+    ),
+    "reflectivity_at_minus_15c_isotherm": (
+        "Reflectivity_-15C_00.50",
+        "dBZ",
+        [-999, -99, -18.5, 40],
+    ),
+    "reflectivity_at_minus_20c_isotherm": (
+        "Reflectivity_-20C_00.50",
+        "dBZ",
+        [-999, -99, -16, 43],
+    ),
+    "flash_qpe_ari_30m_surface": (
+        "FLASH_QPE_ARI30M_00.00",
+        "years",
+        [np.nan, 0, 1.42, 1.42],
+    ),
+    "flash_qpe_ari_01h_surface": (
+        "FLASH_QPE_ARI01H_00.00",
+        "years",
+        [np.nan, 0, 1.15, 21.85],
+    ),
+    "flash_qpe_ffg_01h_surface": (
+        "FLASH_QPE_FFG01H_00.00",
+        "percent",
+        [np.nan, 0, 10, 125],
+    ),
 }
 _GRID_005_PIXELS = {
     "azimuthal_shear_0_2000m": (
         "MergedAzShear_0-2kmAGL_00.50",
+        "s-1",
         [-0.003, -0.001, 0, 0.048],
     ),
     "azimuthal_shear_3000_6000m": (
         "MergedAzShear_3-6kmAGL_00.50",
+        "s-1",
         [-0.003, -0.001, 0, 0.024],
     ),
-    "rotation_track_0_2000m_30min": ("RotationTrack30min_00.50", [0, 0.003, 0.051, 0]),
-    "rotation_track_0_2000m_60min": ("RotationTrack60min_00.50", [0, 0.003, 0.066, 0]),
+    "rotation_track_0_2000m_30min": (
+        "RotationTrack30min_00.50",
+        "s-1",
+        [0, 0.003, 0.051, 0],
+    ),
+    "rotation_track_0_2000m_60min": (
+        "RotationTrack60min_00.50",
+        "s-1",
+        [0, 0.003, 0.066, 0],
+    ),
     "rotation_track_3000_6000m_30min": (
         "RotationTrackML30min_00.50",
+        "s-1",
         [0, 0.030, 0.030, 0],
     ),
     "rotation_track_3000_6000m_60min": (
         "RotationTrackML60min_00.50",
+        "s-1",
         [0, 0.013, 0.033, 0],
     ),
 }
@@ -139,15 +306,23 @@ def test_consecutive_update_windows_cover_new_steps_and_thirty_minute_late_files
         )
 
 
-@pytest.mark.parametrize("config", [Grid01TemplateConfig(), Grid005TemplateConfig()])
+@pytest.mark.parametrize(
+    ("config", "names"),
+    [
+        (Grid01TemplateConfig(), tuple(_GRID_01_PIXELS)),
+        (Grid005TemplateConfig(), tuple(_GRID_005_PIXELS)),
+    ],
+    ids=("0.01-degree", "0.005-degree"),
+)
 def test_each_variable_links_only_its_own_cf_observation_time(
     config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig,
+    names: tuple[str, ...],
 ) -> None:
     with xr.open_zarr(
         config.template_path(), chunks=None, consolidated=False
     ) as template:
         assert template.time.attrs["axis"] == "T"
-        for name in template.data_vars:
+        for name in names:
             precise = f"{name}_precise_time"
             coordinates = template[name].encoding["coordinates"].split()
             assert {
@@ -175,6 +350,7 @@ def test_each_variable_links_only_its_own_cf_observation_time(
             _GRID_005_PIXELS,
         ),
     ],
+    ids=("0.01-degree", "0.005-degree"),
 )
 def test_backfill_and_update_publish_selected_observation_times_with_decoded_products(
     dataset_class: type[
@@ -182,7 +358,7 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
         | NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset
     ],
     config_class: type[NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig],
-    pixels: dict[str, tuple[str, list[float | int]]],
+    pixels: dict[str, tuple[str, str, list[float | int]]],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -212,7 +388,7 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
     )
     dataset.update_template()
 
-    for product, _ in pixels.values():
+    for product, _, _ in pixels.values():
         day = source / f"CONUS/{product}/20201015"
         day.mkdir(parents=True)
         (day / f"MRMS_{product}_20201015-000003.grib2.gz").write_bytes(
@@ -221,19 +397,24 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
     dataset.backfill_local(append_dim_end=_START + pd.Timedelta(minutes=4))
     store = dataset.store_factory.primary_store()
     with xr.open_zarr(store, chunks=None, consolidated=False) as ds:
-        for name, (_, expected) in pixels.items():
+        for name, (_, units, expected) in pixels.items():
+            assert ds[name].attrs["units"] == units
             np.testing.assert_allclose(
-                ds[name].sel(time=_START).values.flatten(), expected, rtol=2e-7, atol=0
+                ds[name].sel(time=_START).values.flatten(),
+                expected,
+                rtol=2e-7,
+                atol=0,
+                err_msg=name,
             )
             assert np.isnan(ds[name].isel(time=1).values).all()
             precise_time = ds[f"{name}_precise_time"]
             assert precise_time.isel(time=0) == _START + pd.Timedelta(seconds=3)
             assert precise_time.isel(time=1).isnull()
 
-    for index, (product, _) in enumerate(pixels.values()):
+    for index, (product, _, _) in enumerate(pixels.values()):
         day = source / f"CONUS/{product}/20201015"
         for time in (
-            f"0001{50 + index}",
+            f"0001{59 - index:02}",
             "000200",
             "000559",
             "000759",
@@ -268,9 +449,13 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
         consolidated=False,
         decode_times=xr.coders.CFDatetimeCoder(time_unit="s"),
     ) as ds:
-        for index, (name, (_, expected)) in enumerate(pixels.items()):
+        for index, (name, (_, _, expected)) in enumerate(pixels.items()):
             np.testing.assert_allclose(
-                ds[name].sel(time=stop).values.flatten(), expected, rtol=2e-7, atol=0
+                ds[name].sel(time=stop).values.flatten(),
+                expected,
+                rtol=2e-7,
+                atol=0,
+                err_msg=name,
             )
             np.testing.assert_allclose(
                 ds[name].isel(time=1).values.flatten(), expected, rtol=2e-7, atol=0
@@ -283,7 +468,7 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
                 np.array(
                     [
                         "2020-10-15T00:00:03",
-                        f"2020-10-15T00:01:{50 + index}",
+                        f"2020-10-15T00:01:{59 - index:02}",
                         "NaT",
                         "2020-10-15T00:05:59",
                         "2020-10-15T00:07:59",
@@ -300,9 +485,13 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
             consolidated=False,
             mask_and_scale=False,
         ) as raw:
-            for name in (
-                "precipitation_rate_surface",
-                "precipitation_radar_only_surface",
-            ):
+            for name, expected_fill in {
+                "precipitation_rate_surface": np.float32(-3) / np.float32(3600),
+                "precipitation_radar_only_surface": np.float32(-3) / np.float32(3600),
+                "seamless_hybrid_scan_reflectivity_height": -2999.999755859375,
+                "flash_qpe_ari_30m_surface": -999,
+                "flash_qpe_ari_01h_surface": -999,
+                "flash_qpe_ffg_01h_surface": -999,
+            }.items():
                 fill = raw[name].sel(time=stop).isel(latitude=0, longitude=0).item()
-                assert fill == np.float32(-3) / np.float32(3600)
+                assert fill == expected_fill
