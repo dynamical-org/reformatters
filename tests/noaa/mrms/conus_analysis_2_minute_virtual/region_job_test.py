@@ -221,7 +221,7 @@ def test_early_arrival_during_skip_is_found_when_product_listing_resumes(
     )
 
 
-def test_missing_step_keeps_product_listed_each_tick_until_newer_file_appears(
+def test_missing_step_keeps_product_listed_each_tick_after_newer_file_appears(
     tmp_path: Path, source: FakeSource, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job = _update_job(tmp_path, PRECIP_FLAG)
@@ -244,9 +244,10 @@ def test_missing_step_keeps_product_listed_each_tick_until_newer_file_appears(
     pending.remove(newer)
     source.take_prefixes()
 
-    _set_now(monkeypatch, "2020-10-15T00:06:32")
-    assert job.discover_available(pending) == []
-    assert source.take_prefixes() == []
+    for tick in ("00:06:32", "00:08:28"):
+        _set_now(monkeypatch, f"2020-10-15T{tick}")
+        assert job.discover_available(pending) == []
+        assert source.take_prefixes() == [f"CONUS/{PRECIP_FLAG}/20201015/"]
 
 
 def test_azimuthal_shear_resumes_at_nominal_step_and_finds_early_stamp(
@@ -295,11 +296,7 @@ def test_midnight_listing_opens_new_day_and_still_lists_previous_pending_day(
     source.take_prefixes()
 
     source.put(PRECIP_FLAG, "2020-10-16T00:00")
-    _set_now(monkeypatch, "2020-10-16T00:00:29")
-    assert job.discover_available(pending) == []
-    assert source.take_prefixes() == []
-
-    _set_now(monkeypatch, "2020-10-16T00:00:30")
+    _set_now(monkeypatch, "2020-10-16T00:00:26")
     ((midnight, _),) = job.discover_available(pending)
     assert midnight.time == pd.Timestamp("2020-10-16T00:00")
     assert source.take_prefixes() == [
@@ -308,7 +305,7 @@ def test_midnight_listing_opens_new_day_and_still_lists_previous_pending_day(
     ]
 
 
-def test_resumed_listing_finds_out_of_order_file_in_oldest_pending_window(
+def test_listing_finds_out_of_order_file_in_oldest_pending_window_on_next_tick(
     tmp_path: Path, source: FakeSource, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job = _update_job(tmp_path, PRECIP_FLAG)
@@ -320,10 +317,7 @@ def test_resumed_listing_finds_out_of_order_file_in_oldest_pending_window(
     pending.remove(newer)
 
     source.put(PRECIP_FLAG, "2020-10-15T00:01")
-    _set_now(monkeypatch, "2020-10-15T00:06:29")
-    assert job.discover_available(pending) == []
-
-    _set_now(monkeypatch, "2020-10-15T00:06:30")
+    _set_now(monkeypatch, "2020-10-15T00:05:02")
     ((older, _),) = job.discover_available(pending)
     assert older.time == pd.Timestamp("2020-10-15T00:02")
     assert older.observation_time == pd.Timestamp("2020-10-15T00:01")
