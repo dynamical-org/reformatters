@@ -33,6 +33,7 @@ from reformatters.google.pardig.nrt_source import (
     HISTORICAL_START,
     SOURCE_URL,
     GooglePardigNrtSourceFileCoord,
+    validate_nrt_grid,
 )
 from reformatters.google.pardig.template_config import (
     GRID_SHAPE,
@@ -103,22 +104,7 @@ class GooglePardigNrtAnalysisRegionJob(
             not Config.is_prod
             or coord.time == self.template_ds.indexes["time"][self.region][-1]
         ):
-            for axis in ("latitude", "longitude"):
-                grid = zarr.open_array(
-                    store,
-                    path=f"{coord.source_path}/{axis}",
-                    mode="r",
-                    zarr_format=3,
-                    config={"read_missing_chunks": False},
-                )
-                expected = self.template_ds.coords[axis].values
-                assert grid.shape == expected.shape, (
-                    f"{coord.time}: PARDIG-NRT {axis} shape {grid.shape} != {expected.shape}"
-                )
-                # Frame longitudes can differ by float64 roundoff from the historical grid.
-                assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
-                    f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
-                )
+            validate_nrt_grid(coord, self.template_ds, store)
 
         rate = zarr.open_array(
             store, path=f"{coord.source_path}/precipitation", mode="r", zarr_format=3

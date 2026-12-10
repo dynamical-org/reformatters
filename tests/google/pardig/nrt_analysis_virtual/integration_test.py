@@ -41,18 +41,23 @@ def _put_frame(
     store: obstore.store.MemoryStore,
     label: pd.Timestamp,
     longitudes: np.ndarray | None = None,
+    *,
+    latitudes: np.ndarray | None = None,
 ) -> None:
+    if latitudes is None:
+        latitudes = np.linspace(-90, 90, 1801)
     if longitudes is None:
         longitudes = np.linspace(0, 359.9, 3600)
     obstore.put(store, _source_key(label), b"sample")
-    zarr.create_array(
-        ObjectStore(store),
-        name=f"{label:%Y%m%dT%H%M%S}/predictions.zarr/longitude",
-        data=longitudes,
-        chunks=(3600,),
-        zarr_format=3,
-        overwrite=True,
-    )
+    for axis, values in (("latitude", latitudes), ("longitude", longitudes)):
+        zarr.create_array(
+            ObjectStore(store),
+            name=f"{label:%Y%m%dT%H%M%S}/predictions.zarr/{axis}",
+            data=values,
+            chunks=values.shape,
+            zarr_format=3,
+            overwrite=True,
+        )
 
 
 @pytest.fixture
@@ -181,34 +186,39 @@ def test_backfill_preserves_exact_lr_longitude_alignment_across_both_nrt_eras(
         assert xr.align(lr.longitude, nrt.longitude, join="exact")[1].size == 3600
 
 
-@pytest.mark.parametrize("mismatch", ["shape", "order", "value"])
-def test_update_rejects_a_changed_longitude_grid_before_publishing_its_reference(
+@pytest.mark.parametrize(
+    "mismatch", ["longitude-shape", "longitude-order", "latitude-value"]
+)
+def test_update_rejects_a_changed_grid_on_the_first_available_frame(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
     mismatch: str,
 ) -> None:
     latest = pd.Timestamp("2026-01-01T04:30")
-    for label in pd.date_range("2026-01-01", latest, freq="15min")[:-1]:
+    first = latest - pd.Timedelta(minutes=15)
+    for label in pd.date_range("2026-01-01", first, freq="15min")[:-1]:
         _put_frame(source_objects, label)
     runner = CliRunner()
     result = runner.invoke(
         app,
-        [local_dataset.dataset_id, "backfill-local", latest.isoformat()],
+        [local_dataset.dataset_id, "backfill-local", first.isoformat()],
         catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
     before = repo.readonly_session("main").snapshot_id
 
+    latitudes = np.linspace(-90, 90, 1801)
     longitudes = np.linspace(0, 359.9, 3600)
-    if mismatch == "shape":
+    if mismatch == "longitude-shape":
         longitudes = longitudes[:-1]
-    elif mismatch == "order":
+    elif mismatch == "longitude-order":
         longitudes = longitudes[::-1]
     else:
-        longitudes[1800] += 1e-10
-    _put_frame(source_objects, latest, longitudes)
+        latitudes[900] += 1e-10
+    _put_frame(source_objects, first, longitudes, latitudes=latitudes)
+    _put_frame(source_objects, latest)
     clock = pd.Timestamp("2026-01-01T05:47:00Z")
 
     def reach_cutoff(_seconds: float) -> None:
@@ -229,6 +239,51 @@ def test_update_rejects_a_changed_longitude_grid_before_publishing_its_reference
     assert repo.readonly_session("main").snapshot_id == before
 
 
+def test_update_publishes_a_later_frame_with_shifted_longitude_in_the_same_run(
+    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
+    source_objects: obstore.store.MemoryStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = pd.Timestamp("2026-01-01T04:15")
+    later = pd.Timestamp("2026-01-01T04:30")
+    for label in pd.date_range("2026-01-01", first, freq="15min")[:-1]:
+        _put_frame(source_objects, label)
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [local_dataset.dataset_id, "backfill-local", first.isoformat()],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
+    _put_frame(source_objects, first)
+    clock = pd.Timestamp("2026-01-01T05:47:00Z")
+    arrived = False
+
+    def next_poll(_seconds: float) -> None:
+        nonlocal clock, arrived
+        assert not arrived
+        assert f"{_LOCATION_PREFIX}{_source_key(first)}" in (
+            repo.readonly_session("main").all_virtual_chunk_locations()
+        )
+        _put_frame(source_objects, later, np.linspace(0, 359.9, 3600) + 0.05)
+        arrived = True
+        clock += pd.Timedelta(seconds=1)
+
+    monkeypatch.setattr(time, "sleep", next_poll)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
+    )
+    result = runner.invoke(
+        app, [local_dataset.dataset_id, "update", "later-frame"], catch_exceptions=False
+    )
+    assert result.exit_code == 0, result.output
+    assert f"{_LOCATION_PREFIX}{_source_key(later)}" in (
+        repo.readonly_session("main").all_virtual_chunk_locations()
+    )
+
+
+@pytest.mark.parametrize("axis", ["latitude", "longitude"])
 @pytest.mark.parametrize(
     ("object_name", "first_poll"),
     [
@@ -240,11 +295,12 @@ def test_update_rejects_a_changed_longitude_grid_before_publishing_its_reference
         ("c/0", "unreadable"),
     ],
 )
-def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
+def test_update_publishes_frame_in_same_fire_after_coordinates_become_readable(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    axis: str,
     object_name: str,
     first_poll: str,
 ) -> None:
@@ -262,8 +318,8 @@ def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
     before = repo.readonly_session("main").snapshot_id
 
     _put_frame(source_objects, latest)
-    longitude_path = f"{latest:%Y%m%dT%H%M%S}/predictions.zarr/longitude"
-    key = f"{longitude_path}/{object_name}"
+    coordinate_path = f"{latest:%Y%m%dT%H%M%S}/predictions.zarr/{axis}"
+    key = f"{coordinate_path}/{object_name}"
     payload = bytes(obstore.get(source_objects, key).bytes())
     if first_poll == "absent":
         obstore.delete(source_objects, key)
@@ -283,7 +339,7 @@ def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
         prototype: BufferPrototype,
         byte_range: ByteRequest | None = None,
     ) -> Buffer | None:
-        if path.startswith(f"{longitude_path}/"):
+        if path.startswith(f"{coordinate_path}/"):
             coordinate_reads.append(path)
         if path == key and first_poll == "missing-on-read" and not recovered:
             return None
@@ -306,7 +362,7 @@ def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
     )
     result = runner.invoke(
         app,
-        [local_dataset.dataset_id, "update", "late-longitude"],
+        [local_dataset.dataset_id, "update", "late-coordinate"],
         catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
@@ -384,7 +440,7 @@ def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(
         )
     assert result.exit_code == 0, result.output
     assert offsets == ["20260101T100000", "20260103T111500"]
-    assert pages == [2, 1]
+    assert pages == [3, 1]
     assert last_seen == [cutoff_key, _source_key(later)]
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
     assert set(repo.readonly_session("main").all_virtual_chunk_locations()) == {
