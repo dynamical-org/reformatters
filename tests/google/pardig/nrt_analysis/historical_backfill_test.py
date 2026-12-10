@@ -67,19 +67,11 @@ def sources(
         def validators(self) -> Sequence[dynamical_dataset.validation.Validator]:
             return ()
 
-    def write_grid(store: ObjectStore, prefix: str = "") -> None:
-        for name, values in (
-            ("latitude", np.array([-90.0, 90.0])),
-            ("longitude", np.array([0.0, 359.9])),
-        ):
-            zarr.create_array(store, name=f"{prefix}{name}", data=values)
-
     def frame(index: int) -> ArrayFloat32:
         return np.array([[index * 3.6, 0.0], [np.nan, 0.0]], dtype="<f4")
 
     stores = {_HISTORICAL_ZARR: obstore.store.MemoryStore(), _LIVE_ZARR: live_source}
     historical = ObjectStore(stores[_HISTORICAL_ZARR])
-    write_grid(historical)
     maps = zarr.create_array(
         historical,
         name="precipitation",
@@ -101,7 +93,6 @@ def sources(
         else:
             live = ObjectStore(stores[_LIVE_ZARR])
             prefix = f"{_LABELS[first_index]:%Y%m%dT%H%M%S}/predictions.zarr/"
-            write_grid(live, prefix)
             zarr.create_array(
                 live,
                 name=f"{prefix}precipitation",
@@ -146,7 +137,7 @@ def sources(
         publish,
         fetched,
     )
-    historical_source._historical_grid.cache_clear()
+    historical_source._validate_historical_precipitation_metadata.cache_clear()
 
 
 def _assert_published_rates(

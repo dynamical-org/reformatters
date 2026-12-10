@@ -1,8 +1,4 @@
-import numpy as np
 import pandas as pd
-import xarray as xr
-import zarr
-from zarr.abc.store import Store
 
 from reformatters.common.region_job import SourceFileCoord
 from reformatters.common.types import Timestamp
@@ -29,24 +25,3 @@ class GooglePardigNrtSourceFileCoord(SourceFileCoord):
 
     def get_url(self) -> str:
         return f"{LOCATION_PREFIX}{self.precipitation_key}"
-
-
-def validate_nrt_grid(
-    coord: GooglePardigNrtSourceFileCoord, template_ds: xr.DataTree, store: Store
-) -> None:
-    for axis in ("latitude", "longitude"):
-        grid = zarr.open_array(
-            store,
-            path=f"{coord.source_path}/{axis}",
-            mode="r",
-            zarr_format=3,
-            config={"read_missing_chunks": False},
-        )
-        expected = template_ds.coords[axis].values
-        assert grid.shape == expected.shape, (
-            f"{coord.time}: PARDIG-NRT {axis} shape {grid.shape} != {expected.shape}"
-        )
-        # Frame longitudes can differ by float64 roundoff from the historical grid.
-        assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
-            f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
-        )

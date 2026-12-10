@@ -41,7 +41,7 @@ class GooglePardigLrAnalysisRegionJob(
         )
 
     def download_file(self, coord: HistoricalMapCoord) -> Path:
-        return download_historical_map(coord, self.template_ds, self.dataset_id)
+        return download_historical_map(coord, self.dataset_id)
 
     def read_data(
         self,

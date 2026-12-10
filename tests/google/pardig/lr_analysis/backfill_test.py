@@ -55,8 +55,6 @@ def local_archive(
         return source
 
     store = ObjectStore(source)
-    zarr.create_array(store, name="latitude", data=_LATITUDES)
-    zarr.create_array(store, name="longitude", data=_LONGITUDES)
     rates = zarr.create_array(
         store,
         name="precipitation",
@@ -86,7 +84,7 @@ def local_archive(
         ),
         rates,
     )
-    historical_source._historical_grid.cache_clear()
+    historical_source._validate_historical_precipitation_metadata.cache_clear()
 
 
 @pytest.mark.parametrize("at_archive_end", [False, True], ids=["first", "last"])

@@ -10,7 +10,6 @@ from numcodecs import Zstd
 from zarr.abc.store import Store
 from zarr.storage import ObjectStore
 
-from reformatters.common.config import Config
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import download_to_disk, gcs_store, get_local_path
 from reformatters.common.materialized_region_job import MaterializedRegionJob
@@ -33,7 +32,6 @@ from reformatters.google.pardig.nrt_source import (
     HISTORICAL_START,
     SOURCE_URL,
     GooglePardigNrtSourceFileCoord,
-    validate_nrt_grid,
 )
 from reformatters.google.pardig.template_config import (
     GRID_SHAPE,
@@ -97,14 +95,9 @@ class GooglePardigNrtAnalysisRegionJob(
 
     def download_file(self, coord: NrtMaterializedSourceFileCoord) -> Path:
         if isinstance(coord, HistoricalMapCoord):
-            return download_historical_map(coord, self.template_ds, self.dataset_id)
+            return download_historical_map(coord, self.dataset_id)
         source = gcs_store(SOURCE_URL)
         store = ObjectStore(source, read_only=True)
-        if (
-            not Config.is_prod
-            or coord.time == self.template_ds.indexes["time"][self.region][-1]
-        ):
-            validate_nrt_grid(coord, self.template_ds, store)
 
         rate = zarr.open_array(
             store, path=f"{coord.source_path}/precipitation", mode="r", zarr_format=3
