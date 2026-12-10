@@ -185,6 +185,7 @@ Track what you found per item so the eventual `### For further review` entries c
 ### 3e. Update `validation_summary.md`
 
 When your review is complete, insert a `## Summary` section into `validation_summary.md`, placed immediately below the `Report generation start time: …` line and directly above the `## Datasets` section (i.e. right after the report's introductory paragraph and timestamp, not above them). This keeps the report's identifying header — the intro sentence and generation time — first, with your summary as the first content section that follows. This section is the part of the report that downstream readers actually scan — the rest is reference material — so its job is to answer "is this dataset ready to use, and is there anything I should know?" at a glance.
+Before publishing a validation report, fix any plotting-tool limitation that misrepresents the data and regenerate the affected plots so the report accurately describes the dataset.
 
 **Brevity is part of the job.** A summary's value degrades with length: a reader who skims three screens absorbs less than one who reads five tight bullets. Every sentence competes for the same limited attention, so include a detail only if a reader would do something differently for knowing it, and cut what merely proves you looked. No rule here replaces judgement about what a user of *this* dataset needs — the balance is to be complete on what matters and silent on what doesn't.
 
