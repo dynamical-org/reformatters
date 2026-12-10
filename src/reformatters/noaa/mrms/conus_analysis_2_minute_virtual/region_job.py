@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import ClassVar
@@ -19,9 +20,27 @@ from .template_config import TIME_STEP, MrmsVirtualDataVar
 
 SOURCE_PREFIX = "s3://noaa-mrms-pds/"
 SOURCE_REGION = "us-east-1"
-UPDATE_INTERVAL = pd.Timedelta(minutes=4)
+UPDATE_INTERVAL = pd.Timedelta(minutes=20)
 _HALF_STEP = TIME_STEP / 2
 _FILE_SUFFIX = ".grib2.gz"
+_LIST_CONCURRENCY = 32
+
+# Minimum S3 LastModified minus nominal 2-minute step, rounded down to 10 s, from anonymous listings of 2026-12-07 to 2026-12-10.
+_PUBLISH_DELAY_FLOOR_SECONDS = {
+    "PrecipRate_00.00": 150,
+    "PrecipFlag_00.00": 50,
+    "RadarOnly_QPE_01H_00.00": 150,
+    "RadarQualityIndex_00.00": 60,
+    "FLASH_QPE_FFGMAX_00.00": 320,
+    "MergedReflectivityQCComposite_00.50": 70,
+    "MESH_00.50": 70,
+    "RotationTrack30min_00.50": 80,
+    "RotationTrack60min_00.50": 90,
+    "RotationTrackML30min_00.50": 80,
+    "RotationTrackML60min_00.50": 90,
+    "MergedAzShear_0-2kmAGL_00.50": 60,
+    "MergedAzShear_3-6kmAGL_00.50": 60,
+}
 
 
 def _file_prefix(product: str, day: Timestamp) -> str:
@@ -57,8 +76,13 @@ class MrmsVirtualSourceFileCoord(SourceFileCoord):
 class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
     VirtualRegionJob[MrmsVirtualDataVar, MrmsVirtualSourceFileCoord]
 ):
-    operational_update_window: ClassVar[Timedelta] = pd.Timedelta(minutes=30)
+    operational_update_window: ClassVar[Timedelta] = (
+        pd.Timedelta(minutes=30) + UPDATE_INTERVAL
+    )
     tick_interval: ClassVar[Timedelta] = pd.Timedelta(seconds=2)
+    publish_delay_margin: ClassVar[Timedelta] = pd.Timedelta(seconds=20)
+
+    _newest_seen: dict[str, Timestamp] = PrivateAttr(default_factory=dict)
 
     @classmethod
     def operational_update_jobs(
@@ -100,12 +124,43 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
     def discover_available(
         self, pending: list[MrmsVirtualSourceFileCoord]
     ) -> list[tuple[MrmsVirtualSourceFileCoord, int]]:
+        """List pending product-day windows concurrently and select the earliest stamp per step.
+
+        Updates list a product on every tick once its next step's publish floor minus
+        the margin is reached, or immediately if the product has yet to be seen.
+        Products with pending steps older than the newest step seen are listed every tick.
+        Backfills list every pending product.
+        """
+        deferred_products: set[str] = set()
+        if self.processing_mode == "update":
+            now = pd.Timestamp.now(tz="UTC").tz_localize(None)
+            deferred_products = {
+                product
+                for product, newest in self._newest_seen.items()
+                if now
+                < newest
+                + TIME_STEP
+                + pd.Timedelta(seconds=_PUBLISH_DELAY_FLOOR_SECONDS[product])
+                - self.publish_delay_margin
+            }
+            deferred_products -= {
+                coord.product
+                for coord in pending
+                if coord.product in deferred_products
+                and coord.time < self._newest_seen[coord.product]
+            }
+
         by_product: dict[str, dict[Timestamp, MrmsVirtualSourceFileCoord]] = (
             defaultdict(dict)
         )
         first_by_day: dict[tuple[str, Timestamp], Timestamp] = {}
         for coord in pending:
             product = coord.product
+            assert product in _PUBLISH_DELAY_FLOOR_SECONDS, (
+                f"Missing publish floor for {product}"
+            )
+            if product in deferred_products:
+                continue
             by_product[product][coord.time] = coord
             earliest = coord.time - _HALF_STEP
             for day in {earliest.normalize(), coord.time.normalize()}:
@@ -113,11 +168,17 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                 key = (product, day)
                 first_by_day[key] = min(start, first_by_day.get(key, start))
 
+        if not first_by_day:
+            return []
         store = s3_store(SOURCE_PREFIX, region=SOURCE_REGION)
-        selected: dict[tuple[str, Timestamp], tuple[Timestamp, int]] = {}
-        for (product, day), earliest in first_by_day.items():
+
+        def list_day(
+            product_day: tuple[str, Timestamp], earliest: Timestamp
+        ) -> list[tuple[Timestamp, Timestamp, int]]:
+            product, day = product_day
             prefix = _file_prefix(product, day)
             day_prefix = prefix.rsplit("/", 1)[0] + "/"
+            candidates = []
             # List again from the oldest pending window so late older keys remain discoverable.
             for batch in obstore.list(
                 store, prefix=day_prefix, offset=f"{prefix}{earliest:%H%M%S}"
@@ -131,11 +192,24 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                         datetime.strptime(f"{day:%Y%m%d}{stamp}", "%Y%m%d%H%M%S")
                     )
                     step = (time + _HALF_STEP).floor(TIME_STEP)
+                    if step in by_product[product]:
+                        candidates.append((step, time, meta["size"]))
+            return candidates
+
+        selected: dict[tuple[str, Timestamp], tuple[Timestamp, int]] = {}
+        with ThreadPoolExecutor(max_workers=_LIST_CONCURRENCY) as pool:
+            listings = pool.map(list_day, first_by_day, first_by_day.values())
+            for (product, _), candidates in zip(first_by_day, listings, strict=True):
+                for step, time, size in candidates:
                     key = (product, step)
-                    if step in by_product[product] and (
-                        key not in selected or time < selected[key][0]
-                    ):
-                        selected[key] = (time, meta["size"])
+                    if key not in selected or time < selected[key][0]:
+                        selected[key] = (time, size)
+
+        if self.processing_mode == "update" and selected:
+            newest_seen = self._newest_seen.copy()
+            for product, step in selected:
+                newest_seen[product] = max(step, newest_seen.get(product, step))
+            self._newest_seen = newest_seen
 
         available = []
         for (product, step), (time, size) in selected.items():
