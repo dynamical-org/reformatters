@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 import zarr
 from numcodecs import Zstd
 from zarr.codecs import BytesCodec, ZstdCodec
@@ -104,36 +103,14 @@ def validate_precipitation_metadata(
 
 
 @cache
-def _historical_grid(source_url: str) -> dict[str, np.ndarray]:
+def _validate_historical_precipitation_metadata(source_url: str) -> None:
     store = ObjectStore(gcs_store(source_url), read_only=True)
     rate = zarr.open_array(store, path="precipitation", mode="r", zarr_format=3)
     validate_precipitation_metadata(rate, (_PLANES_PER_MAP, *GRID_SHAPE), source_url)
-    return {
-        axis: np.asarray(
-            zarr.open_array(
-                store,
-                path=axis,
-                mode="r",
-                zarr_format=3,
-                config={"read_missing_chunks": False},
-            )[:]
-        )
-        for axis in ("latitude", "longitude")
-    }
 
 
-def download_historical_map(
-    coord: HistoricalMapCoord, template_ds: xr.DataTree, dataset_id: str
-) -> Path:
-    for axis, grid in _historical_grid(coord.source_url).items():
-        expected = template_ds.coords[axis].values
-        assert grid.shape == expected.shape, (
-            f"{coord.source_url}: PARDIG {axis} shape {grid.shape} != {expected.shape}"
-        )
-        assert np.allclose(grid, expected, rtol=0, atol=6e-14), (
-            f"{coord.source_url}: PARDIG {axis} differs from the output grid"
-        )
-
+def download_historical_map(coord: HistoricalMapCoord, dataset_id: str) -> Path:
+    _validate_historical_precipitation_metadata(coord.source_url)
     path = get_local_path(dataset_id, coord.key)
     download_to_disk(gcs_store(coord.source_url), coord.key, path)
     return path

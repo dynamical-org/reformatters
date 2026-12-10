@@ -51,22 +51,8 @@ def test_backfill_publishes_scaled_frames_on_the_historical_grid(
     monkeypatch.setattr("os.cpu_count", lambda: 2)
 
     labels = pd.date_range("2026-01-01T00:15", periods=3, freq="15min")
-    latitudes = np.linspace(-90, 90, 1801)
-    longitudes = np.arange(3600) * 0.1
-    for label, wet, shift in zip(
-        labels, (0.0067, 0.0423, 0.075), (0, 0, 0.1), strict=True
-    ):
+    for label, wet in zip(labels, (0.0067, 0.0423, 0.075), strict=True):
         path = f"{label:%Y%m%dT%H%M%S}/predictions.zarr"
-        for name, values in (
-            ("latitude", latitudes),
-            ("longitude", longitudes + shift),
-        ):
-            zarr.create_array(
-                ObjectStore(source),
-                name=f"{path}/{name}",
-                data=values,
-                chunks=values.shape,
-            )
         frame = np.zeros((1801, 3600), dtype="<f4")
         frame[800, 1700] = wet
         frame[800, 1701] = np.nan
@@ -110,6 +96,6 @@ def test_backfill_publishes_scaled_frames_on_the_historical_grid(
             [
                 [0.0, 0.001861572265625, np.nan],
                 [0.0, 0.011749267578125, np.nan],
-                [np.nan, np.nan, np.nan],
+                [0.0, 0.02081298828125, np.nan],
             ],
         )

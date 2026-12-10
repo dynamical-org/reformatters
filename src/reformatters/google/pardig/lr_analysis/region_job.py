@@ -41,11 +41,15 @@ class GooglePardigLrAnalysisRegionJob(
         )
 
     def download_file(self, coord: HistoricalMapCoord) -> Path:
-        return download_historical_map(coord, self.template_ds, self.dataset_id)
+        return download_historical_map(coord, self.dataset_id)
 
     def read_data(
         self,
         coord: HistoricalMapCoord,
-        data_var: DataVar[BaseInternalAttrs],  # noqa: ARG002
+        data_var: DataVar[BaseInternalAttrs],
     ) -> ArrayFloat32:
+        assert data_var.name == "precipitation_rate_surface", (
+            "PARDIG-LR read_data is only confirmed for precipitation_rate_surface; "
+            f"check that the rest of this region job supports {data_var.name} before adding it"
+        )
         return read_historical_map(coord)

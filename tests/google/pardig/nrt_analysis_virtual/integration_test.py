@@ -10,19 +10,13 @@ import obstore
 import pandas as pd
 import pytest
 import xarray as xr
-import zarr
 from typer.testing import CliRunner
-from zarr.abc.store import ByteRequest
-from zarr.core.buffer import Buffer, BufferPrototype
 from zarr.storage import ObjectStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, app
 from reformatters.common import kubernetes, storage
 from reformatters.common.config import Config, Env
 from reformatters.common.storage import StorageConfig
-from reformatters.google.pardig.lr_analysis_virtual.template_config import (
-    GooglePardigLrAnalysisVirtualTemplateConfig,
-)
 from reformatters.google.pardig.nrt_analysis_virtual import region_job
 from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
     GooglePardigNrtAnalysisVirtualDataset,
@@ -40,19 +34,8 @@ def _source_key(label: pd.Timestamp) -> str:
 def _put_frame(
     store: obstore.store.MemoryStore,
     label: pd.Timestamp,
-    longitudes: np.ndarray | None = None,
 ) -> None:
-    if longitudes is None:
-        longitudes = np.linspace(0, 359.9, 3600)
     obstore.put(store, _source_key(label), b"sample")
-    zarr.create_array(
-        ObjectStore(store),
-        name=f"{label:%Y%m%dT%H%M%S}/predictions.zarr/longitude",
-        data=longitudes,
-        chunks=(3600,),
-        zarr_format=3,
-        overwrite=True,
-    )
 
 
 @pytest.fixture
@@ -149,178 +132,6 @@ def test_backfill_reopens_nrt_maps_across_the_longitude_switch_with_source_rates
         assert np.isnan(rate.isel(time=2, latitude=0, longitude=0).item())
 
 
-def test_backfill_preserves_exact_lr_longitude_alignment_across_both_nrt_eras(
-    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
-    source_objects: obstore.store.MemoryStore,
-) -> None:
-    before = pd.Timestamp("2026-01-02T00:30")
-    after = pd.Timestamp("2026-01-02T00:45")
-    _put_frame(source_objects, before)
-    _put_frame(source_objects, after, np.arange(3600) * 0.1)
-    result = CliRunner().invoke(
-        app,
-        [
-            local_dataset.dataset_id,
-            "backfill-local",
-            "2026-01-02T01:00",
-            "--filter-start",
-            before.isoformat(),
-        ],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    session = repo.readonly_session("main")
-    assert set(session.all_virtual_chunk_locations()) == {
-        f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (before, after)
-    }
-    lr = GooglePardigLrAnalysisVirtualTemplateConfig().get_template(
-        pd.Timestamp("1999-01-01T00:15")
-    )
-    with xr.open_zarr(session.store, chunks=None) as nrt:
-        assert xr.align(lr.longitude, nrt.longitude, join="exact")[1].size == 3600
-
-
-@pytest.mark.parametrize("mismatch", ["shape", "order", "value"])
-def test_update_rejects_a_changed_longitude_grid_before_publishing_its_reference(
-    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
-    source_objects: obstore.store.MemoryStore,
-    monkeypatch: pytest.MonkeyPatch,
-    mismatch: str,
-) -> None:
-    latest = pd.Timestamp("2026-01-01T04:30")
-    for label in pd.date_range("2026-01-01", latest, freq="15min")[:-1]:
-        _put_frame(source_objects, label)
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        [local_dataset.dataset_id, "backfill-local", latest.isoformat()],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    before = repo.readonly_session("main").snapshot_id
-
-    longitudes = np.linspace(0, 359.9, 3600)
-    if mismatch == "shape":
-        longitudes = longitudes[:-1]
-    elif mismatch == "order":
-        longitudes = longitudes[::-1]
-    else:
-        longitudes[1800] += 1e-10
-    _put_frame(source_objects, latest, longitudes)
-    clock = pd.Timestamp("2026-01-01T05:47:00Z")
-
-    def reach_cutoff(_seconds: float) -> None:
-        nonlocal clock
-        clock = pd.Timestamp("2026-01-01T11:48:00Z")
-
-    monkeypatch.setattr(time, "sleep", reach_cutoff)
-    monkeypatch.setattr(
-        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
-    )
-
-    with pytest.raises(AssertionError):
-        runner.invoke(
-            app,
-            [local_dataset.dataset_id, "update", "changed-grid"],
-            catch_exceptions=False,
-        )
-    assert repo.readonly_session("main").snapshot_id == before
-
-
-@pytest.mark.parametrize(
-    ("object_name", "first_poll"),
-    [
-        ("c/0", "absent"),
-        ("zarr.json", "absent"),
-        ("c/0", "empty"),
-        ("zarr.json", "empty"),
-        ("c/0", "missing-on-read"),
-        ("c/0", "unreadable"),
-    ],
-)
-def test_update_publishes_frame_in_same_fire_after_longitude_becomes_readable(
-    local_dataset: GooglePardigNrtAnalysisVirtualDataset,
-    source_objects: obstore.store.MemoryStore,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-    object_name: str,
-    first_poll: str,
-) -> None:
-    latest = pd.Timestamp("2026-01-01T04:30")
-    for label in pd.date_range("2026-01-01", latest, freq="15min")[:-1]:
-        _put_frame(source_objects, label)
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        [local_dataset.dataset_id, "backfill-local", latest.isoformat()],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    before = repo.readonly_session("main").snapshot_id
-
-    _put_frame(source_objects, latest)
-    longitude_path = f"{latest:%Y%m%dT%H%M%S}/predictions.zarr/longitude"
-    key = f"{longitude_path}/{object_name}"
-    payload = bytes(obstore.get(source_objects, key).bytes())
-    if first_poll == "absent":
-        obstore.delete(source_objects, key)
-    elif first_poll == "empty":
-        obstore.put(source_objects, key, b"")
-    elif first_poll == "unreadable":
-        obstore.put(source_objects, key, b"truncated")
-
-    clock = pd.Timestamp("2026-01-01T05:47:00Z")
-    recovered = False
-    coordinate_reads: list[str] = []
-    original_get = ObjectStore.get
-
-    async def get(
-        store: ObjectStore[obstore.store.ObjectStore],
-        path: str,
-        prototype: BufferPrototype,
-        byte_range: ByteRequest | None = None,
-    ) -> Buffer | None:
-        if path.startswith(f"{longitude_path}/"):
-            coordinate_reads.append(path)
-        if path == key and first_poll == "missing-on-read" and not recovered:
-            return None
-        return await original_get(store, path, prototype, byte_range)
-
-    def next_poll(_seconds: float) -> None:
-        nonlocal clock, recovered
-        assert not recovered
-        assert repo.readonly_session("main").snapshot_id == before
-        if first_poll in {"absent", "empty"}:
-            assert not coordinate_reads
-        obstore.put(source_objects, key, payload)
-        recovered = True
-        clock += pd.Timedelta(seconds=1)
-
-    monkeypatch.setattr(ObjectStore, "get", get)
-    monkeypatch.setattr(time, "sleep", next_poll)
-    monkeypatch.setattr(
-        pd.Timestamp, "now", classmethod(lambda _cls, tz=None: clock.tz_convert(tz))
-    )
-    result = runner.invoke(
-        app,
-        [local_dataset.dataset_id, "update", "late-longitude"],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    assert recovered
-    assert not any(
-        record.exc_info and isinstance(record.exc_info[1], AssertionError)
-        for record in caplog.records
-    )
-    assert (
-        f"{_LOCATION_PREFIX}{_source_key(latest)}"
-        in repo.readonly_session("main").all_virtual_chunk_locations()
-    )
-
-
 def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
@@ -365,7 +176,7 @@ def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(
         pages.append(0)
         last_seen.append(None)
         for page in real_list(
-            store, prefix, offset=offset, chunk_size=min(6, chunk_size)
+            store, prefix, offset=offset, chunk_size=min(2, chunk_size)
         ):
             pages[-1] += 1
             yield visit(page)

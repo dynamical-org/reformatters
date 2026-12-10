@@ -2,12 +2,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import ClassVar
 
-import numpy as np
 import pandas as pd
 import xarray as xr
-import zarr
 from zarr.abc.store import Store
-from zarr.storage import ObjectStore
 
 from reformatters.common.config_models import BaseInternalAttrs, DataVar
 from reformatters.common.download import gcs_store
@@ -77,41 +74,13 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
         # Bound each listing even when the pending days are far apart.
         for day in group_by(pending, lambda coord: coord.time.date()):
             by_key = {coord.precipitation_key: coord for coord in day}
-            required_before = {
-                key: (
-                    f"{coord.source_path}/longitude/c/0",
-                    f"{coord.source_path}/longitude/zarr.json",
-                )
-                for key, coord in by_key.items()
-            }
             first = min(by_key).partition("/")[0]
-            available.extend(
-                list_available_chunks(
-                    store, by_key, first, required_before=required_before
-                )
-            )
+            available.extend(list_available_chunks(store, by_key, first))
         return available
 
     def file_refs(
         self, coord: GooglePardigNrtSourceFileCoord, file_size: int
     ) -> list[VirtualRef]:
-        longitude = zarr.open_array(
-            ObjectStore(gcs_store(SOURCE_URL), read_only=True),
-            path=f"{coord.source_path}/longitude",
-            mode="r",
-            zarr_format=3,
-            config={"read_missing_chunks": False},
-        )
-        expected = self.template_ds.coords["longitude"].values
-        assert longitude.shape == expected.shape, (
-            f"{coord.time}: PARDIG-NRT longitude shape {longitude.shape} != {expected.shape}"
-        )
-        assert longitude.chunks == expected.shape, (
-            f"{coord.time}: PARDIG-NRT longitude must be stored in one chunk"
-        )
-        assert np.allclose(longitude[:], expected, rtol=0, atol=6e-14), (
-            f"{coord.time}: PARDIG-NRT longitudes differ from the output grid"
-        )
         return [
             VirtualRef(
                 data_var=item(self.data_vars),

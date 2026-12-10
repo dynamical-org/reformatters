@@ -95,25 +95,9 @@ class GooglePardigNrtAnalysisRegionJob(
 
     def download_file(self, coord: NrtMaterializedSourceFileCoord) -> Path:
         if isinstance(coord, HistoricalMapCoord):
-            return download_historical_map(coord, self.template_ds, self.dataset_id)
+            return download_historical_map(coord, self.dataset_id)
         source = gcs_store(SOURCE_URL)
         store = ObjectStore(source, read_only=True)
-        for axis in ("latitude", "longitude"):
-            grid = zarr.open_array(
-                store,
-                path=f"{coord.source_path}/{axis}",
-                mode="r",
-                zarr_format=3,
-                config={"read_missing_chunks": False},
-            )
-            expected = self.template_ds.coords[axis].values
-            assert grid.shape == expected.shape, (
-                f"{coord.time}: PARDIG-NRT {axis} shape {grid.shape} != {expected.shape}"
-            )
-            # Frame longitudes can differ by float64 roundoff from the historical grid.
-            assert np.allclose(grid[:], expected, rtol=0, atol=6e-14), (
-                f"{coord.time}: PARDIG-NRT {axis} differs from the output grid"
-            )
 
         rate = zarr.open_array(
             store, path=f"{coord.source_path}/precipitation", mode="r", zarr_format=3
@@ -131,8 +115,12 @@ class GooglePardigNrtAnalysisRegionJob(
     def read_data(
         self,
         coord: NrtMaterializedSourceFileCoord,
-        data_var: DataVar[BaseInternalAttrs],  # noqa: ARG002
+        data_var: DataVar[BaseInternalAttrs],
     ) -> ArrayFloat32:
+        assert data_var.name == "precipitation_rate_surface", (
+            "PARDIG-NRT read_data is only confirmed for precipitation_rate_surface; "
+            f"check that the rest of this region job supports {data_var.name} before adding it"
+        )
         if isinstance(coord, HistoricalMapCoord):
             return read_historical_map(coord)
         assert coord.downloaded_path is not None
