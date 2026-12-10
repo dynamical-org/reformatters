@@ -782,12 +782,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         )
         log.info("Processing branch %s (keep=%s)", branch_name, keep_branch is not None)
 
-        # Overwrite backfills write template metadata into a store that has live,
-        # job-written coordinate values (e.g. ingested_forecast_length); never
-        # overwrite those with the template's nulls.
-        exclude_coord_value_chunks = (
-            template_utils.store_written_coords(template_ds) if overwrite else set()
-        )
+        exclude_coord_value_chunks = template_utils.store_written_coords(template_ds)
 
         # 1. Set up / wait for setup
         setup_info = parallel_coordination.parallel_setup(

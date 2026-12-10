@@ -110,7 +110,7 @@ def test_each_variable_links_only_its_own_cf_observation_time(
         ),
     ],
 )
-def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_negative_values(
+def test_backfill_and_update_publish_selected_observation_times_with_decoded_products(
     dataset_class: type[
         NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset
         | NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset
@@ -149,7 +149,7 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
     for product, _ in pixels.values():
         day = source / f"CONUS/{product}/20201015"
         day.mkdir(parents=True)
-        (day / f"MRMS_{product}_20201015-000000.grib2.gz").write_bytes(
+        (day / f"MRMS_{product}_20201015-000003.grib2.gz").write_bytes(
             (_FIXTURES / f"{product}.grib2.gz").read_bytes()
         )
     dataset.backfill_local(append_dim_end=_START + pd.Timedelta(minutes=4))
@@ -160,35 +160,62 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
                 ds[name].sel(time=_START).values.flatten(), expected, rtol=2e-7, atol=0
             )
             assert np.isnan(ds[name].isel(time=1).values).all()
+            precise_time = ds[f"{name}_precise_time"]
+            assert precise_time.isel(time=0) == _START + pd.Timedelta(seconds=3)
+            assert precise_time.isel(time=1).isnull()
 
-    for product, _ in pixels.values():
+    for index, (product, _) in enumerate(pixels.values()):
         day = source / f"CONUS/{product}/20201015"
-        for time in ("000200", "000400", "000600", "000800"):
+        for time in (f"0001{50 + index}", "000200", "000559", "000759"):
             (day / f"MRMS_{product}_20201015-{time}.grib2.gz").write_bytes(
                 (_FIXTURES / f"{product}.grib2.gz").read_bytes()
             )
     now = _START + pd.Timedelta(minutes=5)
+
+    def advance_past_poll_deadline(_: float) -> None:
+        nonlocal now
+        now += pd.Timedelta(minutes=10)
+
     with monkeypatch.context() as clock:
         clock.setattr(pd.Timestamp, "now", classmethod(lambda *args, **kwargs: now))
         clock.setattr(
             "reformatters.common.virtual_region_job.time",
             SimpleNamespace(
                 monotonic=monotonic,
-                sleep=lambda _: pytest.fail("The update is waiting for a fixture file"),
+                sleep=advance_past_poll_deadline,
             ),
         )
         dataset.update("test-update")
 
     stop = _START + pd.Timedelta(minutes=8)
     with xr.open_zarr(
-        dataset.store_factory.primary_store(), chunks=None, consolidated=False
+        dataset.store_factory.primary_store(),
+        chunks=None,
+        consolidated=False,
+        decode_times=xr.coders.CFDatetimeCoder(time_unit="s"),
     ) as ds:
-        for name, (_, expected) in pixels.items():
+        for index, (name, (_, expected)) in enumerate(pixels.items()):
             np.testing.assert_allclose(
                 ds[name].sel(time=stop).values.flatten(), expected, rtol=2e-7, atol=0
             )
             np.testing.assert_allclose(
                 ds[name].isel(time=1).values.flatten(), expected, rtol=2e-7, atol=0
+            )
+            assert ds[name].isel(time=2).isnull().all()
+            precise_time = ds[f"{name}_precise_time"]
+            assert precise_time.dtype == np.dtype("datetime64[s]")
+            np.testing.assert_array_equal(
+                precise_time.values,
+                np.array(
+                    [
+                        "2020-10-15T00:00:03",
+                        f"2020-10-15T00:01:{50 + index}",
+                        "NaT",
+                        "2020-10-15T00:05:59",
+                        "2020-10-15T00:07:59",
+                    ],
+                    dtype="datetime64[s]",
+                ),
             )
     if config_class is Grid01TemplateConfig:
         with xr.open_zarr(

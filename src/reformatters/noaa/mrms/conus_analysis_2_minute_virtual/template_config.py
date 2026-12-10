@@ -28,8 +28,6 @@ from reformatters.noaa.mrms.conus_analysis_hourly.template_config import (
 )
 
 TIME_STEP = pd.Timedelta(minutes=2)
-_PRECISE_TIME_FILL = int(np.iinfo(np.int64).min)
-_PRECISE_TIME_CHUNK = int(pd.Timedelta(days=365) / TIME_STEP)
 _TIME_CHUNK = int(pd.Timedelta(days=31) / TIME_STEP)
 _HOURLY_COORDS = {
     coord.name: coord for coord in NoaaMrmsConusAnalysisHourlyTemplateConfig().coords
@@ -121,12 +119,12 @@ class NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig(
             Coordinate(
                 name=f"{var.name}_precise_time",
                 encoding=Encoding(
-                    dtype="int64",
-                    fill_value=_PRECISE_TIME_FILL,
+                    dtype="float64",
+                    fill_value=np.nan,
                     compressors=[BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE],
                     calendar=time.encoding.calendar,
                     units=time.encoding.units,
-                    chunks=_PRECISE_TIME_CHUNK,
+                    chunks=3600,
                     shards=None,
                 ),
                 attrs=CoordinateAttrs(
@@ -159,7 +157,6 @@ class NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig(
         for var in self.data_vars:
             precise_time = f"{var.name}_precise_time"
             ds[var.name].encoding["coordinates"] = f"{precise_time} spatial_ref"
-            ds[precise_time].encoding["_FillValue"] = _PRECISE_TIME_FILL
         return ds
 
     def product_var(
