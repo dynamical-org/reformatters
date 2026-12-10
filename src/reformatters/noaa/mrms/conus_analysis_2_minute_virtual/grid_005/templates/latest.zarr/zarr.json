@@ -84,12 +84,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -99,7 +99,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -123,7 +123,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"
@@ -200,12 +200,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -215,7 +215,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -239,7 +239,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"
@@ -428,12 +428,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -443,7 +443,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -467,7 +467,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"
@@ -544,12 +544,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -559,7 +559,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -583,7 +583,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"
@@ -660,12 +660,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -675,7 +675,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -699,7 +699,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"
@@ -776,12 +776,12 @@
         "shape": [
           1
         ],
-        "data_type": "int64",
+        "data_type": "float64",
         "chunk_grid": {
           "name": "regular",
           "configuration": {
             "chunk_shape": [
-              262800
+              3600
             ]
           }
         },
@@ -791,7 +791,7 @@
             "separator": "/"
           }
         },
-        "fill_value": -9223372036854775808,
+        "fill_value": "NaN",
         "codecs": [
           {
             "name": "bytes",
@@ -815,7 +815,7 @@
           "standard_name": "time",
           "units": "seconds since 1970-01-01",
           "calendar": "proleptic_gregorian",
-          "_FillValue": -9223372036854775808
+          "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time"

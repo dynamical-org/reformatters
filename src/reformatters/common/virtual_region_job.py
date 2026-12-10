@@ -16,7 +16,11 @@ import xarray as xr
 import zarr
 from icechunk import VirtualChunkSpec
 from icechunk.store import IcechunkStore
-from xarray.coding.times import decode_cf_datetime
+from xarray.coding.times import (
+    decode_cf_datetime,
+    encode_cf_datetime,
+    encode_cf_timedelta,
+)
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
 
@@ -41,6 +45,8 @@ log = get_logger(__name__)
 class VirtualRef(NamedTuple):
     """A single virtual chunk reference: one GRIB message -> one zarr chunk.
     `out_loc` is the output cell the message fills (e.g. {init_time, lead_time}).
+    `coord_values` maps store-written coordinate paths to values at the labels
+    in `out_loc` for each coordinate's dimensions.
     """
 
     data_var: DataVar[Any]
@@ -49,6 +55,7 @@ class VirtualRef(NamedTuple):
     offset: int
     length: int
     etag_checksum: str | None = None
+    coord_values: Mapping[str, CoordinateValue] | None = None
 
 
 class VirtualRegionJob(
@@ -603,6 +610,7 @@ class VirtualRegionJob(
         emit_start = time.monotonic()
         prepare_s = emit_start - prepare_start
         mapper._emit_refs([session.store], refs)  # noqa: SLF001
+        mapper._write_coord_values(session.store, refs)  # noqa: SLF001
         emit_s = time.monotonic() - emit_start
 
         now = pd.Timestamp.now(tz="UTC")
@@ -729,6 +737,65 @@ class VirtualRegionJob(
                     f"{len(failed)} virtual ref(s) for {array_path} did not match a "
                     f"registered container, e.g. {failed[:3]}"
                 )
+
+    def _write_coord_values(
+        self, store: IcechunkStore, refs: Sequence[VirtualRef]
+    ) -> None:
+        values_by_path: dict[
+            str, list[tuple[Mapping[Dim, CoordinateValue], CoordinateValue]]
+        ] = {}
+        for ref in refs:
+            for path, value in (ref.coord_values or {}).items():
+                values_by_path.setdefault(path, []).append((ref.out_loc, value))
+
+        for path, items in values_by_path.items():
+            group, _, name = path.rpartition("/")
+            node = self.template_ds[group] if group else self.template_ds
+            assert isinstance(node, xr.DataTree)
+            assert name in node.coords
+            coord = node.coords[name]
+            assert name in template_utils.store_written_coords(
+                xr.DataTree(node.to_dataset()[[name]])
+            ), f"{path} is not a store-written coordinate"
+
+            positions = tuple(
+                coord.get_index(dim).get_indexer(
+                    pd.Index([loc[cast("Dim", dim)] for loc, _ in items])
+                )
+                for dim in coord.dims
+            )
+            assert all((indices >= 0).all() for indices in positions)
+            cells: dict[tuple[int, ...], CoordinateValue] = {}
+            for row, (_, value) in enumerate(items):
+                cell = tuple(int(indices[row]) for indices in positions)
+                first = cells.setdefault(cell, value)
+                assert first == value or (pd.isna(first) and pd.isna(value)), (
+                    f"Conflicting values for {path} at {cell}"
+                )
+
+            array = zarr.open_array(store, path=path, mode="r+")
+            values = pd.Index(list(cells.values())).to_numpy()
+            if values.dtype.kind == "M":
+                units = cast("str", array.attrs["units"])
+                values, encoded_units, _ = encode_cf_datetime(
+                    values,
+                    units,
+                    cast("str | None", array.attrs.get("calendar")),
+                    dtype=array.dtype,
+                )
+                assert encoded_units.split()[0] == units.split()[0]
+            elif values.dtype.kind == "m":
+                units = cast("str", array.attrs["units"])
+                values, encoded_units = encode_cf_timedelta(
+                    values, units, dtype=array.dtype
+                )
+                assert encoded_units == units
+            if positions:
+                array.vindex[
+                    tuple(np.asarray(axis) for axis in zip(*cells, strict=True))
+                ] = values
+            else:
+                array[()] = values[0]
 
     def chunk_key(
         self, out_loc: Mapping[Dim, CoordinateValue], var: DataVar[Any]

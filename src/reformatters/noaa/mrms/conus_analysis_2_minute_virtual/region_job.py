@@ -148,12 +148,14 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
         self, coord: MrmsVirtualSourceFileCoord, file_size: int
     ) -> list[VirtualRef]:
         assert coord.observation_time is not None
+        (var,) = coord.data_vars
         return [
             VirtualRef(
-                data_var=coord.data_vars[0],
+                data_var=var,
                 out_loc=coord.out_loc(),
                 location=coord.get_url(),
                 offset=0,
                 length=file_size,
+                coord_values={f"{var.name}_precise_time": coord.observation_time},
             )
         ]
