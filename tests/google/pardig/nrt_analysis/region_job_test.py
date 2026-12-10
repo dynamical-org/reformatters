@@ -22,27 +22,29 @@ from reformatters.google.pardig.nrt_analysis.template_config import (
 from reformatters.google.pardig.nrt_source import GooglePardigNrtSourceFileCoord
 
 _GRID_SHAPE = (2, 2)
-_LIVE_TIME = pd.Timestamp("2026-01-01T00:00")
+_LIVE_TIMES = pd.date_range("2026-01-01T00:00", periods=3, freq="15min")
 
 
 @pytest.fixture
-def prod_frame_without_coordinates(
+def prod_job_and_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> tuple[
-    GooglePardigNrtAnalysisRegionJob, GooglePardigNrtSourceFileCoord, zarr.Array
-]:
+) -> tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore]:
     config = GooglePardigNrtAnalysisTemplateConfig()
     job = GooglePardigNrtAnalysisRegionJob(
         tmp_store=tmp_path / "work.zarr",
         template_ds=xr.DataTree(
             xr.Dataset(
-                coords={"latitude": [-90.0, 90.0], "longitude": [0.0, 359.9]},
+                coords={
+                    "time": _LIVE_TIMES,
+                    "latitude": [-90.0, 90.0],
+                    "longitude": [0.0, 359.9],
+                },
                 attrs={"dataset_id": config.dataset_attributes.dataset_id},
             )
         ),
         data_vars=config.data_vars,
         append_dim="time",
-        region=slice(0, 1),
+        region=slice(0, 2),
         reformat_job_name="live-frame",
     )
     source = obstore.store.MemoryStore()
@@ -50,9 +52,14 @@ def prod_frame_without_coordinates(
     monkeypatch.setattr(region_job, "GRID_SHAPE", _GRID_SHAPE)
     monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path / "downloads")
     monkeypatch.setattr(Config, "env", Env.prod)
-    coord = GooglePardigNrtSourceFileCoord(time=_LIVE_TIME)
-    precipitation = zarr.create_array(
-        ObjectStore(source),
+    return job, ObjectStore(source)
+
+
+def _create_precipitation(
+    store: ObjectStore, coord: GooglePardigNrtSourceFileCoord
+) -> zarr.Array:
+    return zarr.create_array(
+        store,
         name=f"{coord.source_path}/precipitation",
         data=np.array([[3.6, 0.0], [np.nan, 7.2]], dtype="<f4"),
         chunks=_GRID_SHAPE,
@@ -60,15 +67,14 @@ def prod_frame_without_coordinates(
         fill_value=np.nan,
         attributes={"units": "m h**-1"},
     )
-    return job, coord, precipitation
 
 
-def test_prod_download_reads_precipitation_without_coordinate_arrays(
-    prod_frame_without_coordinates: tuple[
-        GooglePardigNrtAnalysisRegionJob, GooglePardigNrtSourceFileCoord, zarr.Array
-    ],
+def test_prod_download_reads_older_frame_without_coordinate_arrays(
+    prod_job_and_store: tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore],
 ) -> None:
-    job, coord, _ = prod_frame_without_coordinates
+    job, store = prod_job_and_store
+    coord = GooglePardigNrtSourceFileCoord(time=_LIVE_TIMES[0])
+    _create_precipitation(store, coord)
 
     downloaded = replace(coord, downloaded_path=job.download_file(coord))
 
@@ -77,12 +83,29 @@ def test_prod_download_reads_precipitation_without_coordinate_arrays(
     )
 
 
-def test_prod_download_rejects_wrong_precipitation_shape(
-    prod_frame_without_coordinates: tuple[
-        GooglePardigNrtAnalysisRegionJob, GooglePardigNrtSourceFileCoord, zarr.Array
-    ],
+def test_prod_download_rejects_shifted_longitude_in_newest_region_frame(
+    prod_job_and_store: tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore],
 ) -> None:
-    job, coord, precipitation = prod_frame_without_coordinates
+    job, store = prod_job_and_store
+    coord = GooglePardigNrtSourceFileCoord(time=_LIVE_TIMES[1])
+    _create_precipitation(store, coord)
+    zarr.create_array(
+        store, name=f"{coord.source_path}/latitude", data=np.array([-90.0, 90.0])
+    )
+    zarr.create_array(
+        store, name=f"{coord.source_path}/longitude", data=np.array([0.1, 360.0])
+    )
+
+    with pytest.raises(AssertionError):
+        job.download_file(coord)
+
+
+def test_prod_download_rejects_wrong_precipitation_shape(
+    prod_job_and_store: tuple[GooglePardigNrtAnalysisRegionJob, ObjectStore],
+) -> None:
+    job, store = prod_job_and_store
+    coord = GooglePardigNrtSourceFileCoord(time=_LIVE_TIMES[0])
+    precipitation = _create_precipitation(store, coord)
     precipitation.resize((1, 2))
 
     with pytest.raises(AssertionError):

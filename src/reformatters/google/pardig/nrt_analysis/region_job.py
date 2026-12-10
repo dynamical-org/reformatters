@@ -99,7 +99,10 @@ class GooglePardigNrtAnalysisRegionJob(
             return download_historical_map(coord, self.template_ds, self.dataset_id)
         source = gcs_store(SOURCE_URL)
         store = ObjectStore(source, read_only=True)
-        if not Config.is_prod:
+        if (
+            not Config.is_prod
+            or coord.time == self.template_ds.indexes["time"][self.region][-1]
+        ):
             for axis in ("latitude", "longitude"):
                 grid = zarr.open_array(
                     store,
