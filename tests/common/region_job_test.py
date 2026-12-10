@@ -1332,6 +1332,21 @@ class TestDownloadErrorLogging:
         )
         assert levels == [logging.INFO]
 
+    def test_recent_missing_file_logs_exception_note_with_error(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        job = self._make_job(pd.Timestamp.now() - pd.Timedelta(hours=1))
+        error = FileNotFoundError("missing file")
+        note = "Earlier source denied access"
+        error.add_note(note)
+
+        levels = self._download_and_get_log_levels(job, error, monkeypatch, caplog)
+
+        assert levels == [logging.INFO]
+        assert any(
+            "missing file" in message and note in message for message in caplog.messages
+        )
+
     def test_file_not_found_old_logs_exception(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
