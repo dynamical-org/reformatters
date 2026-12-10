@@ -164,6 +164,7 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
 
         Updates list a product on every tick once its next step's publish floor minus
         the margin is reached, or immediately if the product has yet to be seen.
+        Products with pending steps older than the newest step seen are listed every tick.
         Backfills list every pending product.
         """
         deferred_products: set[str] = set()
@@ -177,6 +178,12 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                 + TIME_STEP
                 + pd.Timedelta(seconds=_PUBLISH_DELAY_FLOOR_SECONDS[product])
                 - self.publish_delay_margin
+            }
+            deferred_products -= {
+                coord.product
+                for coord in pending
+                if coord.product in deferred_products
+                and coord.time < self._newest_seen[coord.product]
             }
 
         by_product: dict[str, dict[Timestamp, MrmsVirtualSourceFileCoord]] = (
