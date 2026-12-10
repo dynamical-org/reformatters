@@ -97,13 +97,13 @@ class NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid01TemplateConfig = Grid01TemplateConfig()
-    # Precipitation rate, radar-only QPE, FLASH and bright-band heights can publish during validation.
+    # Source arrival replay assumes up to 30 s of ingest lag and 250 s of validation.
     min_present_fraction: ClassVar[tuple[float, ...]] = (
-        35 / 37,
-        37 / 41,
-        1.0,
-        41 / 43,
-        41 / 43,
+        1 / 4,
+        6 / 7,
+        6 / 7,
+        9 / 10,
+        9 / 10,
         1.0,
     )
 
