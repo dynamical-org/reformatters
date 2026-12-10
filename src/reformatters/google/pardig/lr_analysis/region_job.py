@@ -49,6 +49,7 @@ class GooglePardigLrAnalysisRegionJob(
         data_var: DataVar[BaseInternalAttrs],
     ) -> ArrayFloat32:
         assert data_var.name == "precipitation_rate_surface", (
-            f"Cannot read {data_var.name} from PARDIG-LR precipitation"
+            "PARDIG-LR read_data is only confirmed for precipitation_rate_surface; "
+            f"check that the rest of this region job supports {data_var.name} before adding it"
         )
         return read_historical_map(coord)

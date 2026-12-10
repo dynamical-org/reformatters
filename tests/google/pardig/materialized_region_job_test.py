@@ -79,5 +79,11 @@ def test_read_data_rejects_variables_other_than_precipitation_rate[
         region=slice(0, 1),
         reformat_job_name="unsupported-variable",
     )
-    with pytest.raises(AssertionError, match="Cannot read temperature_2m"):
+    with pytest.raises(
+        AssertionError,
+        match=(
+            r"only confirmed for precipitation_rate_surface; "
+            r"check that the rest of this region job supports temperature_2m"
+        ),
+    ):
         job.read_data(replace(coord, downloaded_path=path), other_var)
