@@ -16,11 +16,7 @@ import xarray as xr
 import zarr
 from icechunk import VirtualChunkSpec
 from icechunk.store import IcechunkStore
-from xarray.coding.times import (
-    decode_cf_datetime,
-    encode_cf_datetime,
-    encode_cf_timedelta,
-)
+from xarray.coding.times import decode_cf_datetime, encode_cf_datetime
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
 
@@ -754,9 +750,10 @@ class VirtualRegionJob(
             assert isinstance(node, xr.DataTree)
             assert name in node.coords
             coord = node.coords[name]
-            assert name in template_utils.store_written_coords(
-                xr.DataTree(node.to_dataset()[[name]])
-            ), f"{path} is not a store-written coordinate"
+            assert bool(coord.isnull().all()), (
+                f"{path} is not a store-written coordinate"
+            )
+            assert coord.dims
 
             positions = tuple(
                 coord.get_index(dim).get_indexer(
@@ -775,27 +772,18 @@ class VirtualRegionJob(
 
             array = zarr.open_array(store, path=path, mode="r+")
             values = pd.Index(list(cells.values())).to_numpy()
-            if values.dtype.kind == "M":
-                units = cast("str", array.attrs["units"])
-                values, encoded_units, _ = encode_cf_datetime(
-                    values,
-                    units,
-                    cast("str | None", array.attrs.get("calendar")),
-                    dtype=array.dtype,
-                )
-                assert encoded_units.split()[0] == units.split()[0]
-            elif values.dtype.kind == "m":
-                units = cast("str", array.attrs["units"])
-                values, encoded_units = encode_cf_timedelta(
-                    values, units, dtype=array.dtype
-                )
-                assert encoded_units == units
-            if positions:
-                array.vindex[
-                    tuple(np.asarray(axis) for axis in zip(*cells, strict=True))
-                ] = values
-            else:
-                array[()] = values[0]
+            assert values.dtype.kind == "M"
+            units = cast("str", array.attrs["units"])
+            values, encoded_units, _ = encode_cf_datetime(
+                values,
+                units,
+                cast("str | None", array.attrs.get("calendar")),
+                dtype=array.dtype,
+            )
+            assert encoded_units.split()[0] == units.split()[0]
+            array.vindex[
+                tuple(np.asarray(axis) for axis in zip(*cells, strict=True))
+            ] = values
 
     def chunk_key(
         self, out_loc: Mapping[Dim, CoordinateValue], var: DataVar[Any]

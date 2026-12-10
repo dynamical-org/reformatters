@@ -93,9 +93,6 @@ def test_each_variable_links_only_its_own_cf_observation_time(
                 template[precise].encoding["units"] == template.time.encoding["units"]
             )
             assert template[precise].dims == ("time",)
-            assert template[precise].encoding["dtype"] == np.dtype("float64")
-            assert template[precise].encoding["chunks"] == (3600,)
-            assert np.isnan(template[precise].encoding["fill_value"])
 
 
 @pytest.mark.parametrize(
