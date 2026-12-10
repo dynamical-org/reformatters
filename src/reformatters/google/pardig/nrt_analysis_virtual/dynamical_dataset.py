@@ -52,7 +52,6 @@ class GooglePardigNrtAnalysisVirtualDataset(
             ReformatCronJob(
                 name=f"{self.dataset_id}-update",
                 schedule="47 5,11,17,23 * * *",
-                suspend=True,
                 concurrency_policy="Allow",
                 active_deadline=deadline,
                 pod_active_deadline=deadline,

@@ -484,14 +484,14 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
     assert ancestry() == completed_ancestry
 
 
-def test_update_stops_at_each_batch_boundary_and_old_gaps_require_backfill(
+def test_scheduled_update_stops_at_each_batch_boundary_and_old_gaps_require_backfill(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     (cron,) = local_dataset.operational_kubernetes_resources("test")
     spec = cron.as_kubernetes_object()["spec"]
-    assert spec["suspend"]
+    assert not spec.get("suspend", False)
     assert spec["concurrencyPolicy"] == "Allow"
     labels = pd.date_range("2026-01-01", "2026-01-02T22:45", freq="15min")
     old_gap = pd.Timestamp("2026-01-01T04:30")
@@ -547,7 +547,7 @@ def test_update_stops_at_each_batch_boundary_and_old_gaps_require_backfill(
     }
 
 
-def test_complete_window_requests_one_materialized_update_after_its_last_reference(
+def test_complete_window_triggers_one_active_materialized_update_after_its_last_reference(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
@@ -561,8 +561,8 @@ def test_complete_window_requests_one_materialized_update_after_its_last_referen
     )
     (source_cron,) = producer.operational_kubernetes_resources("test")
     (target_cron,) = consumer.operational_kubernetes_resources("test")
-    assert source_cron.as_kubernetes_object()["spec"]["suspend"]
-    assert target_cron.as_kubernetes_object()["spec"]["suspend"]
+    assert not source_cron.as_kubernetes_object()["spec"].get("suspend", False)
+    assert not target_cron.as_kubernetes_object()["spec"].get("suspend", False)
 
     last = pd.Timestamp("2026-01-01T10:30")
     first = pd.Timestamp("2026-01-01T04:45")
