@@ -5,8 +5,11 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from matplotlib import colormaps
+from matplotlib.collections import Collection
+from typer.testing import CliRunner
 
-from scripts.validation import compare_spatial
+from scripts.validation import compare_spatial, plots
 from scripts.validation.availability import run_value_availability
 from scripts.validation.compare_spatial import (
     _compute_spatial_stats,
@@ -28,6 +31,94 @@ from scripts.validation.utils import (
     load_zarr_dataset,
 )
 from scripts.validation.value_timeseries import run_value_timeseries
+
+
+def _render_spatial_maps(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    var: str,
+    validation: list[float],
+    reference: list[float],
+    *,
+    cells: bool = False,
+) -> tuple[Collection, Collection]:
+    for name, values in (("validation", validation), ("reference", reference)):
+        ds = xr.Dataset(
+            {var: (("time", "latitude", "longitude"), np.reshape(values, (1, 2, 3)))},
+            coords={
+                "time": [np.datetime64("2026-11-03")],
+                "latitude": [63.0, 60.0],
+                "longitude": [2.0, 4.0, 6.0],
+            },
+        )
+        if cells and name == "validation":
+            ds = ds.stack(cell=("latitude", "longitude"), create_index=False)
+        ds.to_zarr(tmp_path / f"{name}.zarr", zarr_format=2, consolidated=True)
+
+    close = Mock()
+    with monkeypatch.context() as patch:
+        patch.setattr(compare_spatial.plt, "close", close)
+        result = CliRunner().invoke(
+            plots.app,
+            [
+                "compare-spatial",
+                str(tmp_path / "validation.zarr"),
+                "--reference-url",
+                str(tmp_path / "reference.zarr"),
+                "--variable",
+                var,
+                "--output-dir",
+                str(tmp_path),
+            ],
+            catch_exceptions=False,
+        )
+    assert result.exit_code == 0, result.output
+    figure = close.call_args.args[0]
+    compare_spatial.plt.close(figure)
+    assert (tmp_path / f"spatial_{var}.png").stat().st_size > 0
+    return figure.axes[0].collections[0], figure.axes[1].collections[0]
+
+
+@pytest.mark.parametrize(
+    ("var", "cells"),
+    [("precipitation_rate_surface", False), ("precipitation_surface", True)],
+)
+def test_precipitation_maps_distinguish_light_rain_dry_and_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, var: str, cells: bool
+) -> None:
+    data = [0, np.nan, 1e-5, 2e-5, 1e-3, 1e-3]
+    ref, val = _render_spatial_maps(
+        tmp_path, monkeypatch, var, data, [*data[:-1], 1e-2], cells=cells
+    )
+    ref_colors, val_colors = map(np.asarray, (ref.get_facecolor(), val.get_facecolor()))
+    np.testing.assert_allclose(ref_colors[:5], val_colors[:5])
+    np.testing.assert_allclose(val_colors[0], colormaps["viridis"](0.0))
+    np.testing.assert_allclose(val_colors[1], [1, 1, 1, 1])
+    assert np.linalg.norm(val_colors[2] - val_colors[3]) > 0.01
+
+
+def test_precipitation_maps_distinguish_all_dry_from_all_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref, val = _render_spatial_maps(
+        tmp_path, monkeypatch, "precipitation_rate_surface", [np.nan] * 6, [0.0] * 6
+    )
+    np.testing.assert_allclose(
+        np.asarray(ref.get_facecolor())[0], colormaps["viridis"](0.0)
+    )
+    np.testing.assert_allclose(np.asarray(val.get_facecolor())[0], [1, 1, 1, 1])
+
+
+def test_percent_frozen_precipitation_keeps_linear_colors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = [0, 25, 50, 75, 100, np.nan]
+    _, val = _render_spatial_maps(
+        tmp_path, monkeypatch, "percent_frozen_precipitation_surface", data, data
+    )
+    np.testing.assert_allclose(
+        np.asarray(val.get_facecolor())[1], colormaps["viridis"](0.25)
+    )
 
 
 def test_downsampling_bounds_unstructured_plot_cost(
@@ -229,11 +320,11 @@ def test_all_nan_selected_mean_renders_without_switching_statistic(
 
 
 def test_spatial_color_range_uses_available_values_without_hiding_nan_slice() -> None:
-    assert _spatial_color_range("wind_u_10m", np.array([]), np.array([2.0, 7.0])) == (
+    assert _spatial_color_range(np.array([]), np.array([2.0, 7.0])) == (
         2.0,
         7.0,
     )
-    assert _spatial_color_range("wind_u_10m", np.array([]), np.array([])) == (0.0, 1.0)
+    assert _spatial_color_range(np.array([]), np.array([])) == (0.0, 1.0)
 
 
 @pytest.mark.parametrize("wind", [False, True])

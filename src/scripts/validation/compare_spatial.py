@@ -4,8 +4,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import xarray as xr
+from matplotlib import colormaps
 from matplotlib.axes import Axes
 from matplotlib.collections import Collection
+from matplotlib.colors import AsinhNorm, Colormap, Normalize
 
 from reformatters.common.logging import get_logger
 from scripts.validation.utils import (
@@ -45,6 +47,16 @@ from scripts.validation.utils import (
 )
 
 log = get_logger(__name__)
+
+_PRECIPITATION_VARIABLES = {
+    "convective_precipitation_surface",
+    "frozen_precipitation_surface",
+    "large_scale_precipitation_surface",
+    "precipitation_rate_surface",
+    "precipitation_surface",
+    "total_precipitation_surface",
+    "total_snow_precipitation_surface",
+}
 
 
 def align_reference_spatially(ds: xr.Dataset, reference_ds: xr.Dataset) -> xr.Dataset:
@@ -188,7 +200,6 @@ def _compute_spatial_stats(
 
 
 def _spatial_color_range(
-    var: str,
     data_clean: np.ndarray,
     ref_clean: np.ndarray,
 ) -> tuple[float, float]:
@@ -196,19 +207,30 @@ def _spatial_color_range(
     combined_clean = np.concatenate([data_clean, ref_clean])
     vmin = float(combined_clean.min()) if combined_clean.size else 0.0
     vmax = float(combined_clean.max()) if combined_clean.size else 1.0
-
-    if var == "precipitation_surface" and combined_clean.size:
-        # Precip's heavy right tail lets a few extreme cells wash out all spatial detail
-        # under a raw-max scale; clip vmax to the 99th percentile, falling back to the
-        # raw max for a near-constant field to avoid a degenerate vmin == vmax range.
-        p99 = float(np.quantile(combined_clean, 0.99))
-        if p99 > vmin:
-            vmax = p99
     return vmin, vmax
 
 
+def _spatial_color_scale(
+    var: str, data_clean: np.ndarray, ref_clean: np.ndarray
+) -> tuple[Normalize, Colormap | None, list[float] | None]:
+    vmin, vmax = _spatial_color_range(data_clean, ref_clean)
+    if var not in _PRECIPITATION_VARIABLES:
+        return Normalize(vmin=vmin, vmax=vmax), None, None
+
+    has_wet_values = (data_clean.size > 0 or ref_clean.size > 0) and vmax > 0
+    upper = vmax if has_wet_values else 1.0
+    norm = AsinhNorm(linear_width=0.01 * upper, vmin=0, vmax=upper)
+    cmap = colormaps["viridis"].with_extremes(bad="white")
+    ticks = (
+        np.asarray(norm.inverse([0, 0.25, 0.5, 0.75, 1])).tolist()
+        if has_wet_values
+        else [0.0]
+    )
+    return norm, cmap, ticks
+
+
 def _draw_spatial_map(
-    ax: Axes, data: xr.DataArray, vmin: float, vmax: float
+    ax: Axes, data: xr.DataArray, norm: Normalize, cmap: Colormap | None
 ) -> Collection:
     if len(get_spatial_dimensions(data)) == 1:
         figure = ax.get_figure()
@@ -224,11 +246,12 @@ def _draw_spatial_map(
             marker="s",
             linewidths=0,
             rasterized=True,
-            vmin=vmin,
-            vmax=vmax,
+            norm=norm,
+            cmap=cmap,
+            plotnonfinite=cmap is not None,
         )
     return ax.pcolormesh(
-        data.longitude, data.latitude, data.values, vmin=vmin, vmax=vmax
+        data.longitude, data.latitude, data.values, norm=norm, cmap=cmap
     )
 
 
@@ -252,7 +275,8 @@ def _draw_spatial_triplet(
     the two maps cover one window. Pass False when the two label the same globe
     differently, which would otherwise squeeze each map into part of its axis.
     """
-    vmin, vmax = _spatial_color_range(var, data_clean, ref_clean)
+    norm, cmap, ticks = _spatial_color_scale(var, data_clean, ref_clean)
+    tick_format = "{x:.2g}" if ticks is not None else None
 
     lon_min = float(data.longitude.min())
     lon_max = float(data.longitude.max())
@@ -261,10 +285,8 @@ def _draw_spatial_triplet(
 
     # Reference map
     if ref_data is not None:
-        im1 = ax_ref.pcolormesh(
-            ref_data.longitude, ref_data.latitude, ref_data.values, vmin=vmin, vmax=vmax
-        )
-        plt.colorbar(im1, ax=ax_ref, label=units or "")
+        im1 = _draw_spatial_map(ax_ref, ref_data, norm, cmap)
+        plt.colorbar(im1, ax=ax_ref, label=units or "", ticks=ticks, format=tick_format)
         if share_axis_limits:
             lon_min = min(lon_min, float(ref_data.longitude.min()))
             lon_max = max(lon_max, float(ref_data.longitude.max()))
@@ -287,8 +309,8 @@ def _draw_spatial_triplet(
     ax_ref.set_ylabel("Latitude")
 
     # Validation map
-    im2 = _draw_spatial_map(ax_val, data, vmin, vmax)
-    plt.colorbar(im2, ax=ax_val, label=units or "")
+    im2 = _draw_spatial_map(ax_val, data, norm, cmap)
+    plt.colorbar(im2, ax=ax_val, label=units or "", ticks=ticks, format=tick_format)
     ax_val.set_title(ds_title, fontsize=10)
     ax_val.set_aspect("auto")
     ax_val.set_xlabel("Longitude")
@@ -339,6 +361,8 @@ def _draw_spatial_triplet(
     )
     if data_min != data_max:
         ax_hist.set_xlim(data_min, data_max)
+    if var in _PRECIPITATION_VARIABLES:
+        ax_hist.set_yscale("log")
     ax_hist.set_xlabel(units or "")
     ax_hist.set_ylabel("Density")
     ax_hist.set_title(f"Distribution\n{var}", fontsize=10)
