@@ -56,6 +56,8 @@ name: 'Manual: Backfill'
         - noaa-hrrr-forecast-18-hour-virtual
         - noaa-hrrr-forecast-48-hour
         - noaa-hrrr-forecast-48-hour-virtual
+        - noaa-mrms-conus-analysis-2-minute-0-005-degree-virtual
+        - noaa-mrms-conus-analysis-2-minute-0-01-degree-virtual
         - noaa-mrms-conus-analysis-hourly
         - noaa-ndvi-cdr-analysis
         - noaa-refs-forecast-3-hourly-virtual
