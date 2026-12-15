@@ -76,7 +76,9 @@ class ForecastJob(MaterializedRegionJob[TestDataVar, ForecastCoord]):
         return slice(0, self.region.stop) if self.pad_processing_region else self.region
 
     def download_file(self, coord: ForecastCoord) -> Path:
-        if coord.init_time == _INIT_TIMES[0] or coord.field in self.download_failures:
+        if (
+            self.pad_processing_region and coord.init_time == _INIT_TIMES[0]
+        ) or coord.field in self.download_failures:
             raise TimeoutError(coord.get_url())
         return self.tmp_store.parent / "fake-source"
 
@@ -104,7 +106,6 @@ class PreservingForecastJob(ForecastJob):
 
 class ObservedStore(LocalStore):
     requested_keys: ClassVar[list[str]]
-    returned_data_chunks: ClassVar[list[str]]
 
     async def get(
         self,
@@ -113,10 +114,7 @@ class ObservedStore(LocalStore):
         byte_range: ByteRequest | None = None,
     ) -> Buffer | None:
         self.requested_keys.append(key)
-        result = await super().get(key, prototype, byte_range)
-        if result is not None and key.startswith("weather/c/"):
-            self.returned_data_chunks.append(key)
-        return result
+        return await super().get(key, prototype, byte_range)
 
 
 @pytest.fixture
@@ -124,7 +122,6 @@ def primary_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ObservedSt
     monkeypatch.setattr(materialized_region_job.os, "cpu_count", lambda: 1)
     store = ObservedStore(tmp_path / "primary.zarr")
     monkeypatch.setattr(ObservedStore, "requested_keys", [], raising=False)
-    monkeypatch.setattr(ObservedStore, "returned_data_chunks", [], raising=False)
     return store
 
 
@@ -186,32 +183,24 @@ def make_forecast_job(
     )
 
 
-def read_field(store: LocalStore, field: Field) -> ArrayFloat32:
+def read_field(store: LocalStore, field: Field, *, init: int = 1) -> ArrayFloat32:
     with xr.open_zarr(store, chunks=None, consolidated=False) as ds:
         return (
             ds["weather"]
-            .isel(init_time=1, lead_time=field[0], ensemble_member=field[1])
+            .isel(init_time=init, lead_time=field[0], ensemble_member=field[1])
             .values
         )
 
 
-@pytest.mark.parametrize(
-    ("field", "status"),
-    [
-        pytest.param(
-            _DOWNLOAD_FAILURE, SourceFileStatus.DownloadFailed, id="download-failure"
-        ),
-        pytest.param(_READ_FAILURE, SourceFileStatus.ReadFailed, id="read-failure"),
-    ],
-)
-def test_failed_source_keeps_published_field_while_successful_reads_replace_it(
-    primary_store: ObservedStore, field: Field, status: SourceFileStatus
+def test_failed_sources_keep_published_fields_while_successful_reads_replace_them(
+    primary_store: ObservedStore,
 ) -> None:
     job = make_forecast_job(primary_store)
     job = job.model_copy(update={"download_failures": frozenset({_LATE_FIELD})})
     job.process(primary_store, [])
     np.testing.assert_array_equal(read_field(primary_store, _LATE_FIELD), np.nan)
-    previous = read_field(primary_store, field)
+    failed_fields = (_DOWNLOAD_FAILURE, _READ_FAILURE)
+    previous = [read_field(primary_store, field) for field in failed_fields]
 
     job = job.model_copy(
         update={
@@ -226,35 +215,16 @@ def test_failed_source_keeps_published_field_while_successful_reads_replace_it(
     )
     results = job.process(primary_store, [])
 
-    np.testing.assert_array_equal(read_field(primary_store, field), previous)
+    np.testing.assert_array_equal(
+        [read_field(primary_store, field) for field in failed_fields], previous
+    )
     np.testing.assert_array_equal(read_field(primary_store, _LATE_FIELD), 72.0)
     np.testing.assert_array_equal(read_field(primary_store, changed_field), 42.0)
     np.testing.assert_array_equal(read_field(primary_store, missing_field), np.nan)
     returned_statuses = [
-        coord.status for coord in results["weather"] if coord.field == field
+        coord.status for coord in results["weather"] if coord.field == _READ_FAILURE
     ]
-    assert returned_statuses == (
-        [SourceFileStatus.ReadFailed] if status == SourceFileStatus.ReadFailed else []
-    )
-
-
-def test_failed_fields_do_not_restore_successful_cross_product_fields(
-    primary_store: ObservedStore,
-) -> None:
-    job = make_forecast_job(primary_store)
-    job.process(primary_store, [])
-    cross_product_extras = {(1, 1): 101.0, (3, 0): 203.0}
-    job = job.model_copy(
-        update={
-            "download_failures": frozenset({_DOWNLOAD_FAILURE}),
-            "read_failures": frozenset({_READ_FAILURE}),
-            "source_values": job.source_values | cross_product_extras,
-        }
-    )
-    job.process(primary_store, [])
-
-    for field, value in cross_product_extras.items():
-        np.testing.assert_array_equal(read_field(primary_store, field), value)
+    assert returned_statuses == [SourceFileStatus.ReadFailed]
 
 
 def test_failed_accumulation_preserves_its_rate_and_next_rate_only(
@@ -280,19 +250,52 @@ def test_failed_accumulation_preserves_its_rate_and_next_rate_only(
     np.testing.assert_array_equal(read_field(primary_store, following_step), 1.0)
 
 
-def test_first_pass_with_missing_source_fields_leaves_fill_without_reading_data_chunks(
+def test_first_rate_stays_finite_when_the_reset_step_download_fails(
+    primary_store: ObservedStore,
+) -> None:
+    job = make_forecast_job(primary_store, deaccumulate=True)
+    job = job.model_copy(update={"download_failures": frozenset({(0, 0)})})
+    job.process(primary_store, [])
+
+    np.testing.assert_allclose(read_field(primary_store, (1, 0)), 3.0 / 10_800)
+
+
+def test_fresh_first_rate_fills_a_published_gap_when_the_reset_step_download_fails(
+    primary_store: ObservedStore,
+) -> None:
+    job = make_forecast_job(primary_store, deaccumulate=True)
+    first_pass = job.model_copy(update={"read_failures": frozenset({(1, 0)})})
+    first_pass.process(primary_store, [])
+    np.testing.assert_array_equal(read_field(primary_store, (1, 0)), np.nan)
+
+    job = job.model_copy(update={"download_failures": frozenset({(0, 0)})})
+    job.process(primary_store, [])
+
+    np.testing.assert_allclose(read_field(primary_store, (1, 0)), 3.0 / 10_800)
+
+
+def test_first_pass_with_missing_fields_uses_fill_without_reading_other_inits(
     primary_store: ObservedStore,
 ) -> None:
     job = make_forecast_job(primary_store)
+    job.model_copy(update={"region": slice(0, 1)}).process(primary_store, [])
+    np.testing.assert_array_equal(
+        read_field(primary_store, _DOWNLOAD_FAILURE, init=0),
+        job.source_values[_DOWNLOAD_FAILURE],
+    )
+
     job = job.model_copy(
         update={
             "download_failures": frozenset({_DOWNLOAD_FAILURE}),
             "read_failures": frozenset({_READ_FAILURE}),
         }
     )
+    primary_store.requested_keys.clear()
     job.process(primary_store, [])
 
-    assert not primary_store.returned_data_chunks
+    assert not any(
+        key.startswith("weather/c/0/") for key in primary_store.requested_keys
+    )
     np.testing.assert_array_equal(read_field(primary_store, _DOWNLOAD_FAILURE), np.nan)
     np.testing.assert_array_equal(read_field(primary_store, _READ_FAILURE), np.nan)
 

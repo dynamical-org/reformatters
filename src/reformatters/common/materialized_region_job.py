@@ -1,6 +1,6 @@
 import concurrent.futures
 import os
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import suppress
 from copy import deepcopy
@@ -338,108 +338,71 @@ class MaterializedRegionJob(
         if not failed_coords:
             return
 
+        spatial_dims = tuple(
+            dim
+            for dim in data_array.dims
+            if dim in {"latitude", "longitude", "y", "x", "cell"}
+        )
+        label_dims = tuple(dim for dim in data_array.dims if dim not in spatial_dims)
+        assert spatial_dims, (
+            f"Preserving stored values requires spatial dimensions for {data_var.path}"
+        )
+        assert data_array.dims == (*label_dims, *spatial_dims), (
+            f"Preserving stored values requires spatial dimensions last for {data_var.path}"
+        )
+        failed = xr.DataArray(
+            np.zeros(tuple(data_array.sizes[dim] for dim in label_dims), dtype=bool),
+            dims=label_dims,
+            coords={dim: data_array.indexes[dim] for dim in label_dims},
+        )
+        for coord in failed_coords:
+            location = coord.out_loc()
+            assert location.keys() <= failed.sizes.keys(), (
+                f"Preserving stored values requires out_loc() to label only non-spatial dimensions for {data_var.path}"
+            )
+            failed.loc[location] = True
+
         output_index = output_region_ds.indexes[self.append_dim]
         start = data_array.indexes[self.append_dim].get_loc(output_index[0])
         assert isinstance(start, int)
-        output = data_array.isel(
-            {self.append_dim: slice(start, start + len(output_index))}
-        )
-
-        restore_indexers: list[dict[Hashable, list[int]]] = []
-        for coord in failed_coords:
-            positions: dict[Hashable, list[int]] = {}
-            for dim, label in coord.out_loc().items():
-                index = output.indexes[dim]
-                if isinstance(label, slice):
-                    selection = index.slice_indexer(label.start, label.stop, label.step)
-                    positions[dim] = list(range(len(index))[selection])
-                else:
-                    positions[dim] = [
-                        int(i) for i in index.get_indexer([label]) if i >= 0
-                    ]
-            if any(not indices for indices in positions.values()):
-                continue
-            if (
-                data_var.internal_attrs.deaccumulate_to_rate
-                and "lead_time" in positions
-            ):
-                leads = positions["lead_time"]
-                positions["lead_time"] = sorted(
-                    {
-                        *leads,
-                        *(i + 1 for i in leads if i + 1 < output.sizes["lead_time"]),
-                    }
-                )
-            restore_indexers.append(positions)
-        if not restore_indexers:
+        output_slice = {self.append_dim: slice(start, start + len(output_index))}
+        failed = failed.isel(output_slice)
+        failed_fields = tuple(zip(*np.nonzero(failed.values), strict=True))
+        if not failed_fields:
             return
 
+        following_fields = ()
+        if data_var.internal_attrs.deaccumulate_to_rate:
+            following = failed.shift(lead_time=1, fill_value=False) & ~failed
+            following_fields = tuple(zip(*np.nonzero(following.values), strict=True))
+
+        output = data_array.isel(output_slice).values
         stored_array = zarr.open_array(primary_store, path=data_var.path, mode="r")
-        self._restore_fields_by_spatial_block(output, stored_array, restore_indexers)
+        block_sizes = dict(
+            zip(
+                data_array.dims, stored_array.shards or stored_array.chunks, strict=True
+            )
+        )
+        spatial_blocks = [
+            chunk_slices(data_array.sizes[dim], block_sizes[dim])
+            for dim in spatial_dims
+        ]
+        label_slices = tuple(
+            self.region if dim == self.append_dim else slice(None) for dim in label_dims
+        )
+        for block in product(*spatial_blocks):
+            stored_block = np.asarray(stored_array[(*label_slices, *block)])
+            output_block = output[(..., *block)]
+            for index in failed_fields:
+                output_block[index] = stored_block[index]
+            for index in following_fields:
+                field = output_block[index]
+                np.copyto(field, stored_block[index], where=np.isnan(field))
+            del stored_block
 
         log.info(
-            f"Restored {data_var.path} values from the primary store for "
-            f"{len(restore_indexers)} failed source files"
+            f"Wrote stored values for {len(failed_fields)} failed source fields of {data_var.path}"
         )
-
-    def _restore_fields_by_spatial_block(
-        self,
-        output: xr.DataArray,
-        stored_array: zarr.Array,
-        restore_indexers: Sequence[dict[Hashable, list[int]]],
-    ) -> None:
-        spatial_dims = {"latitude", "longitude", "y", "x", "cell"}
-        block_sizes = stored_array.shards or stored_array.chunks
-        spatial_slices = {
-            dim: chunk_slices(output.sizes[dim], block_size)
-            for dim, block_size in zip(output.dims, block_sizes, strict=True)
-            if dim in spatial_dims
-        }
-        source_indexers: dict[Hashable, slice | np.ndarray] = {}
-        stored_coords: dict[Hashable, Sequence[int]] = {}
-        for dim in output.dims:
-            if dim in spatial_slices:
-                continue
-            if all(dim in indexer for indexer in restore_indexers):
-                indices = sorted(
-                    {i for indexer in restore_indexers for i in indexer[dim]}
-                )
-                stored_coords[dim] = indices
-                offset = self.region.start if dim == self.append_dim else 0
-                source_indexers[dim] = np.asarray(indices, dtype=np.intp) + offset
-            else:
-                stored_coords[dim] = range(output.sizes[dim])
-                source_indexers[dim] = (
-                    self.region if dim == self.append_dim else slice(None)
-                )
-
-        for slices in product(*spatial_slices.values()):
-            block = dict(zip(spatial_slices, slices, strict=True))
-            block_positions = {
-                dim: range(output.sizes[dim])[selection]
-                for dim, selection in block.items()
-            }
-            block_indexers = []
-            for indexer in restore_indexers:
-                clipped = {
-                    dim: [i for i in indices if i in block_positions[dim]]
-                    if dim in block_positions
-                    else indices
-                    for dim, indices in indexer.items()
-                }
-                if all(clipped.values()):
-                    block_indexers.append(clipped)
-            if not block_indexers:
-                continue
-            store_selection = source_indexers | block
-            stored = xr.DataArray(
-                stored_array.oindex[tuple(store_selection[dim] for dim in output.dims)],
-                dims=output.dims,
-                coords=stored_coords | block_positions,
-            )
-            for indexer in block_indexers:
-                output[block | indexer] = stored.sel(indexer).variable
-            del stored
 
     def _get_region_datasets(self) -> tuple[xr.Dataset, xr.Dataset]:
         # Key by var path so the same var in different groups is distinct
