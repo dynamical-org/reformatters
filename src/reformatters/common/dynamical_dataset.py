@@ -666,24 +666,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             filter_variable_names=filter_variable_names,
         )
 
-        if (
-            all_jobs
-            and issubclass(self.region_job_class, MaterializedRegionJob)
-            and self.region_job_class.preserve_store_values_for_failed_reads
-        ):
-            published_through = pd.Timestamp.min
-            if overwrite_chunks:
-                with self.store_factory.open_primary_datatree(
-                    branch=from_branch or "main"
-                ) as existing:
-                    published_index = existing.indexes[self.template_config.append_dim]
-                    if len(published_index):
-                        published_through = pd.Timestamp(published_index[-1])
-            all_jobs = [
-                job.model_copy(update={"published_through": published_through})
-                for job in all_jobs
-            ]
-
         self._process_region_jobs(
             all_jobs=all_jobs,
             worker_index=worker_index,
@@ -806,6 +788,23 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         exclude_coord_value_chunks = (
             template_utils.store_written_coords(template_ds) if overwrite else set()
         )
+
+        if (
+            worker_jobs
+            and issubclass(self.region_job_class, MaterializedRegionJob)
+            and self.region_job_class.preserve_store_values_for_failed_reads
+            and (update_template_with_results or overwrite_chunks)
+        ):
+            with self.store_factory.open_primary_datatree(
+                branch=from_branch or "main"
+            ) as existing:
+                published = existing.indexes[self.template_config.append_dim]
+            if len(published):
+                published_through = pd.Timestamp(published[-1])
+                worker_jobs = [
+                    job.model_copy(update={"published_through": published_through})
+                    for job in worker_jobs
+                ]
 
         # 1. Set up / wait for setup
         setup_info = parallel_coordination.parallel_setup(
@@ -1043,9 +1042,8 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             assert job_reference_time is not None, (
                 "Materialized updates require job_reference_time"
             )
-            primary_store = self.store_factory.primary_store()
-            jobs, template_ds = job_class.operational_update_jobs(
-                primary_store=primary_store,
+            return job_class.operational_update_jobs(
+                primary_store=self.store_factory.primary_store(),
                 tmp_store=tmp_store,
                 get_template_fn=self._get_template,
                 append_dim=self.template_config.append_dim,
@@ -1053,25 +1051,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 reformat_job_name=reformat_job_name,
                 job_reference_time=job_reference_time,
             )
-            if job_class.preserve_store_values_for_failed_reads and any(
-                isinstance(job, MaterializedRegionJob) and job.published_through is None
-                for job in jobs
-            ):
-                with xr.open_zarr(primary_store, chunks=None) as existing:
-                    published_index = existing.indexes[self.template_config.append_dim]
-                    published_through = (
-                        pd.Timestamp(published_index[-1])
-                        if len(published_index)
-                        else pd.Timestamp.min
-                    )
-                jobs = [
-                    job.model_copy(update={"published_through": published_through})
-                    if isinstance(job, MaterializedRegionJob)
-                    and job.published_through is None
-                    else job
-                    for job in jobs
-                ]
-            return jobs, template_ds
         jobs, template_ds = job_class.operational_update_jobs(
             primary_store=self.store_factory.primary_store(),
             tmp_store=tmp_store,

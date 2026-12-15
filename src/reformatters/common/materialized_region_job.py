@@ -363,6 +363,9 @@ class MaterializedRegionJob(
         read_coords: Sequence[SOURCE_FILE_COORD],
         spatial_dims: tuple[str, ...],
     ) -> None:
+        if self.published_through is None:
+            return
+
         failed_coords = [
             coord
             for coord in downloaded_coords
@@ -380,12 +383,8 @@ class MaterializedRegionJob(
         start = processing_index.get_loc(output_index[0])
         assert isinstance(start, int)
         stop = start + len(output_index)
-        published_stop = (
-            len(processing_index)
-            if self.published_through is None
-            else int(
-                processing_index.searchsorted(self.published_through, side="right")
-            )
+        published_stop = int(
+            processing_index.searchsorted(self.published_through, side="right")
         )
         stop = min(stop, published_stop)
         if stop <= start:
@@ -470,7 +469,7 @@ class MaterializedRegionJob(
             assert array.shape == template.shape, (
                 f"Transform changed the probe shape for {data_var.path}"
             )
-        return (np.isnan(probe) & ~np.isnan(baseline)) | failed
+        return np.isnan(probe) & ~np.isnan(baseline)
 
     def _get_region_datasets(self) -> tuple[xr.Dataset, xr.Dataset]:
         # Key by var path so the same var in different groups is distinct

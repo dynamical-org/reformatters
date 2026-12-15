@@ -1,4 +1,5 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -153,7 +154,7 @@ def _check_transform(
     failed_at = dict.fromkeys(labels, 0)
     failed_at[dim] = failed_step
     failed[failed_at] = True
-    expected = failed.copy()
+    expected = xr.zeros_like(failed)
     if gefs_gap:
         if var.attrs.flag_values is None:
             expected[{**failed_at, dim: [failed_step - 1, failed_step + 1]}] = True
@@ -162,7 +163,7 @@ def _check_transform(
 
     for size in (1, 2):
         probe_template = array.isel({label: slice(size) for label in spatial})
-        actual = job._probe_tainted_fields(probe_template, var, failed)
+        actual = job._probe_tainted_fields(probe_template, var, failed) & ~failed
         np.testing.assert_array_equal(
             actual, expected.broadcast_like(actual), err_msg=var.path
         )
@@ -225,29 +226,29 @@ def _first_pass(
     )
 
 
-def _second_pass(
+def _use_template(
     dataset: DynamicalDataset[Any, Any],
     var: DataVar[Any],
     expanded: xr.DataTree,
-    reference_time: pd.Timestamp,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-) -> list[slice]:
+) -> None:
     def get_template(
         self: DynamicalDataset[Any, Any], end: DatetimeLike
     ) -> xr.DataTree:
-        return expanded.sel(
-            {
-                self.template_config.append_dim: slice(
-                    None, pd.Timestamp(end) - pd.Timedelta("1ns")
-                )
-            }
-        )
+        dim = self.template_config.append_dim
+        stop = int(expanded.indexes[dim].searchsorted(pd.Timestamp(end)))
+        return expanded.isel({dim: slice(stop)})
 
     monkeypatch.setattr(type(dataset), "_get_template", get_template)
     monkeypatch.setattr(
         type(dataset.template_config), "data_vars", property(lambda _: [var])
     )
+
+
+@contextmanager
+def _watch_restore_reads(
+    var: DataVar[Any], monkeypatch: pytest.MonkeyPatch
+) -> Generator[list[slice]]:
     reads = []
     getitem = zarr.Array.__getitem__
 
@@ -260,24 +261,45 @@ def _second_pass(
             reads.append(append_selection)
         return getitem(array, selection)
 
-    tmp_store = tmp_path / "second-tmp.zarr"
-    name = "second-pass"
-    jobs, template = dataset._operational_update_jobs(
-        name, tmp_store, job_reference_time=reference_time
-    )
     with monkeypatch.context() as watch_reads:
         watch_reads.setattr(zarr.Array, "__getitem__", record_read)
-        dataset._process_region_jobs(
-            jobs, 0, 1, name, template, tmp_store, update_template_with_results=True
-        )
+        yield reads
+
+
+def _second_pass(
+    dataset: DynamicalDataset[Any, Any],
+    var: DataVar[Any],
+    expanded: xr.DataTree,
+    reference_time: pd.Timestamp,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    workers_total: int = 1,
+) -> list[slice]:
+    _use_template(dataset, var, expanded, monkeypatch)
+    name = "second-pass"
+    with _watch_restore_reads(var, monkeypatch) as reads:
+        for worker_index in range(workers_total):
+            tmp_store = tmp_path / f"second-{worker_index}-tmp.zarr"
+            jobs, template = dataset._operational_update_jobs(
+                name, tmp_store, job_reference_time=reference_time
+            )
+            dataset._process_region_jobs(
+                jobs,
+                worker_index,
+                workers_total,
+                name,
+                template,
+                tmp_store,
+                update_template_with_results=True,
+            )
     return reads
 
 
-def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_inits(
+@pytest.fixture
+def aifs_forecast(
     local_icechunk: StorageConfig,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+) -> tuple[EcmwfAifsEnsForecastDataset, EcmwfDataVar, xr.DataTree]:
     dataset = EcmwfAifsEnsForecastDataset(primary_storage_config=local_icechunk)
     var = item(
         [
@@ -286,7 +308,7 @@ def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_ini
             if var.name == "precipitation_surface"
         ]
     )
-    times = pd.date_range("2026-11-10", periods=3, freq="6h")
+    times = pd.date_range("2026-11-10", periods=3, freq="6h", unit="us")
     leads = pd.timedelta_range("0h", periods=4, freq="6h")
     expanded = _template(
         dataset,
@@ -300,6 +322,17 @@ def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_ini
         },
         (1, 4, 1, 2, 3),
     )
+    return dataset, var, expanded
+
+
+def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_inits(
+    aifs_forecast: tuple[EcmwfAifsEnsForecastDataset, EcmwfDataVar, xr.DataTree],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset, var, expanded = aifs_forecast
+    times = expanded.indexes["init_time"]
+    leads = expanded.indexes["lead_time"]
     repass = False
 
     def read(
@@ -327,7 +360,13 @@ def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_ini
 
     repass = True
     reads = _second_pass(
-        dataset, var, expanded, times[-1] + pd.Timedelta("6h"), tmp_path, monkeypatch
+        dataset,
+        var,
+        expanded,
+        times[-1] + pd.Timedelta("6h"),
+        tmp_path,
+        monkeypatch,
+        workers_total=2,
     )
 
     assert reads
@@ -340,6 +379,129 @@ def test_aifs_update_retains_failed_rate_and_its_dependent_only_in_published_ini
         )
         np.testing.assert_array_equal(
             stored[var.name].isel(init_time=1, lead_time=3), 1.0
+        )
+        np.testing.assert_array_equal(
+            stored[var.name].isel(init_time=2, lead_time=slice(1, 3)), np.nan
+        )
+
+
+def test_new_backfill_with_failed_download_publishes_fill(
+    aifs_forecast: tuple[EcmwfAifsEnsForecastDataset, EcmwfDataVar, xr.DataTree],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset, var, expanded = aifs_forecast
+    times = expanded.indexes["init_time"]
+    _use_template(dataset, var, expanded, monkeypatch)
+    monkeypatch.setattr(
+        type(dataset), "_tmp_store", lambda _: tmp_path / "new-tmp.zarr"
+    )
+
+    def download(
+        self: EcmwfAifsEnsForecastRegionJob, coord: EcmwfAifsEnsForecastSourceFileCoord
+    ) -> Path:
+        if coord.init_time == times[0] and coord.lead_time == pd.Timedelta("6h"):
+            raise TimeoutError(coord.get_url())
+        return tmp_path / "fixture"
+
+    monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "download_file", download)
+    monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "read_data", _read_accumulation)
+
+    with _watch_restore_reads(var, monkeypatch) as reads:
+        dataset.backfill(
+            append_dim_end=times[1].to_pydatetime(),
+            reformat_job_name="new",
+            worker_index=0,
+            workers_total=1,
+        )
+
+    assert not reads
+    with xr.open_zarr(
+        dataset.store_factory.primary_store(), decode_timedelta=True, chunks=None
+    ) as stored:
+        np.testing.assert_array_equal(
+            stored[var.name].isel(init_time=0, lead_time=1), np.nan
+        )
+        np.testing.assert_array_equal(
+            stored[var.name].isel(init_time=0, lead_time=3), 1.0
+        )
+
+
+def _read_accumulation(
+    self: EcmwfAifsEnsForecastRegionJob,
+    coord: EcmwfAifsEnsForecastSourceFileCoord,
+    data_var: EcmwfDataVar,
+) -> ArrayFloat32:
+    return np.full((2, 5), coord.lead_time.total_seconds(), dtype=np.float32)
+
+
+@pytest.mark.parametrize("from_branch", [None, "source"], ids=["main", "named-branch"])
+def test_overwrite_backfill_uses_source_extent_when_extending_store(
+    aifs_forecast: tuple[EcmwfAifsEnsForecastDataset, EcmwfDataVar, xr.DataTree],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    from_branch: str | None,
+) -> None:
+    dataset, var, expanded = aifs_forecast
+    times = expanded.indexes["init_time"]
+    source_end = 1 if from_branch else 2
+    monkeypatch.setattr(
+        EcmwfAifsEnsForecastRegionJob, "download_file", lambda *_: tmp_path / "fixture"
+    )
+    monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "read_data", _read_accumulation)
+    _first_pass(dataset, var, expanded.isel(init_time=slice(source_end)), tmp_path)
+    _use_template(dataset, var, expanded, monkeypatch)
+
+    if from_branch:
+        monkeypatch.setattr(
+            type(dataset), "_tmp_store", lambda _: tmp_path / "source-tmp.zarr"
+        )
+        dataset.backfill(
+            append_dim_end=times[2].to_pydatetime(),
+            reformat_job_name="seed-source",
+            worker_index=0,
+            workers_total=1,
+            filter_start=times[1].to_pydatetime(),
+            overwrite_chunks=True,
+            overwrite_metadata=True,
+            keep_branch=from_branch,
+        )
+
+    def download(
+        self: EcmwfAifsEnsForecastRegionJob, coord: EcmwfAifsEnsForecastSourceFileCoord
+    ) -> Path:
+        if coord.lead_time == pd.Timedelta("6h"):
+            raise TimeoutError(coord.get_url())
+        return tmp_path / "fixture"
+
+    monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "download_file", download)
+    monkeypatch.setattr(
+        type(dataset), "_tmp_store", lambda _: tmp_path / "extend-tmp.zarr"
+    )
+    keep_branch = "repaired" if from_branch else None
+
+    with _watch_restore_reads(var, monkeypatch) as reads:
+        dataset.backfill(
+            append_dim_end=(times[-1] + pd.Timedelta("6h")).to_pydatetime(),
+            reformat_job_name="extend",
+            worker_index=0,
+            workers_total=1,
+            filter_start=times[1].to_pydatetime(),
+            overwrite_chunks=True,
+            overwrite_metadata=True,
+            keep_branch=keep_branch,
+            from_branch=from_branch,
+        )
+
+    assert reads
+    assert all(read == slice(1, 2) for read in reads)
+    with xr.open_zarr(
+        dataset.store_factory.primary_store(branch=keep_branch or "main"),
+        decode_timedelta=True,
+        chunks=None,
+    ) as stored:
+        np.testing.assert_array_equal(
+            stored[var.name].isel(init_time=1, lead_time=slice(1, 3)), 1.0
         )
         np.testing.assert_array_equal(
             stored[var.name].isel(init_time=2, lead_time=slice(1, 3)), np.nan

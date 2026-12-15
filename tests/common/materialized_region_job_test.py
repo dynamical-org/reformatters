@@ -248,6 +248,7 @@ def make_forecast_job(
         append_dim="init_time",
         region=slice(1, 2),
         reformat_job_name="test",
+        published_through=_INIT_TIMES[-1],
         source_values={
             field: float(1 + 2 * field[0] + field[1])
             for field in product(range(6), range(2))
@@ -268,8 +269,13 @@ def test_failed_sources_keep_published_fields_while_successful_reads_replace_the
     primary_store: ObservedStore,
 ) -> None:
     job = make_forecast_job(primary_store)
-    job = job.model_copy(update={"download_failures": frozenset({_LATE_FIELD})})
-    job.process(primary_store, [])
+    first_pass = job.model_copy(
+        update={
+            "published_through": None,
+            "download_failures": frozenset({_LATE_FIELD}),
+        }
+    )
+    first_pass.process(primary_store, [])
     np.testing.assert_array_equal(read_field(primary_store, _LATE_FIELD), np.nan)
     failed_fields = (_DOWNLOAD_FAILURE, _READ_FAILURE)
     previous = [read_field(primary_store, field) for field in failed_fields]
@@ -322,6 +328,38 @@ def test_failed_accumulation_preserves_its_rate_and_next_rate_only(
     np.testing.assert_array_equal(read_field(primary_store, following_step), 1.0)
 
 
+def test_dependent_field_keeps_fresh_cells_and_restores_only_missing_cells(
+    primary_store: ObservedStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = make_forecast_job(primary_store, deaccumulate=True)
+    failed_step, dependent_step = (1, 0), (2, 0)
+    transform = type(job).apply_data_transformations
+
+    def recover_one_cell(
+        self: ForecastJob, data: xr.DataArray, var: TestDataVar
+    ) -> None:
+        transform(self, data, var)
+        loc = {
+            "lead_time": _LEAD_TIMES[dependent_step[0]],
+            "ensemble_member": dependent_step[1],
+            "longitude": slice(2, 2),
+        }
+        data.loc[loc] = data.loc[loc].fillna(42.0)
+
+    monkeypatch.setattr(type(job), "apply_data_transformations", recover_one_cell)
+    job.process(primary_store, [])
+    expected = read_field(primary_store, dependent_step).copy()
+    assert np.isfinite(expected).all()
+    assert expected[2] != 42.0
+    expected[2] = 42.0
+
+    job.model_copy(update={"download_failures": frozenset({failed_step})}).process(
+        primary_store, []
+    )
+
+    np.testing.assert_array_equal(read_field(primary_store, dependent_step), expected)
+
+
 @pytest.mark.parametrize("skip_step", [False, True], ids=["next-step", "after-skip"])
 def test_failed_analysis_buffer_preserves_first_output_rate(
     primary_store: ObservedStore, skip_step: bool
@@ -365,28 +403,22 @@ def test_failed_analysis_buffer_preserves_first_output_rate(
     )
 
     job.process(primary_store, [])
-    job = job.model_copy(update={"fail_at": times[2 if skip_step else 3]})
+    job = job.model_copy(
+        update={"fail_at": times[2 if skip_step else 3], "published_through": times[-1]}
+    )
     job.process(primary_store, [])
 
     with xr.open_zarr(primary_store, chunks=None) as stored:
         np.testing.assert_allclose(stored["weather"].isel(time=4), 1.0 / 3600)
 
 
-def test_first_rate_stays_finite_when_the_reset_step_download_fails(
-    primary_store: ObservedStore,
-) -> None:
-    job = make_forecast_job(primary_store, deaccumulate=True)
-    job = job.model_copy(update={"download_failures": frozenset({(0, 0)})})
-    job.process(primary_store, [])
-
-    np.testing.assert_allclose(read_field(primary_store, (1, 0)), 3.0 / 10_800)
-
-
 def test_fresh_first_rate_fills_a_published_gap_when_the_reset_step_download_fails(
     primary_store: ObservedStore,
 ) -> None:
     job = make_forecast_job(primary_store, deaccumulate=True)
-    first_pass = job.model_copy(update={"read_failures": frozenset({(1, 0)})})
+    first_pass = job.model_copy(
+        update={"published_through": None, "read_failures": frozenset({(1, 0)})}
+    )
     first_pass.process(primary_store, [])
     np.testing.assert_array_equal(read_field(primary_store, (1, 0)), np.nan)
 
