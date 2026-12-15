@@ -18,6 +18,8 @@ from reformatters.google.pardig.nrt_source import (
 )
 from reformatters.google.pardig.source_listing import list_available_chunks
 
+GCS_LOCATION_PREFIX = f"{SOURCE_URL}/"
+
 # The :47 fire selects the batch ending at :30, before the next batch starts at :45.
 _BATCH_END_LAG = pd.Timedelta(minutes=75)
 
@@ -85,7 +87,7 @@ class GooglePardigNrtAnalysisVirtualRegionJob(
             VirtualRef(
                 data_var=item(self.data_vars),
                 out_loc=coord.out_loc(),
-                location=coord.get_url(),
+                location=f"{GCS_LOCATION_PREFIX}{coord.precipitation_key}",
                 offset=0,
                 length=file_size,
             )

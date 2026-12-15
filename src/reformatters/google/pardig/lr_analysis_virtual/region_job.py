@@ -22,8 +22,8 @@ from reformatters.google.pardig.lr_archive import (
 )
 from reformatters.google.pardig.source_listing import list_available_chunks
 
-_CHUNK_PREFIX = f"{SOURCE_MAP_PREFIX}/precipitation/c"
-LOCATION_PREFIX = f"https://storage.googleapis.com/{SOURCE_BUCKET}/{_CHUNK_PREFIX}/"
+_SOURCE_URL = f"gs://{SOURCE_BUCKET}/{SOURCE_MAP_PREFIX}/precipitation/c"
+LOCATION_PREFIX = f"{_SOURCE_URL}/"
 
 
 class GooglePardigLrSourceFileCoord(SourceFileCoord):
@@ -92,7 +92,7 @@ class GooglePardigLrAnalysisVirtualRegionJob(
         by_key = {
             coord.get_url().removeprefix(LOCATION_PREFIX): coord for coord in pending
         }
-        store = gcs_store(f"gs://{SOURCE_BUCKET}/{_CHUNK_PREFIX}")
+        store = gcs_store(_SOURCE_URL)
         # GCS lists in lexicographic order. Its exclusive offset must precede the first key.
         offset = min(by_key).removesuffix("/0")
         return list_available_chunks(store, by_key, offset)

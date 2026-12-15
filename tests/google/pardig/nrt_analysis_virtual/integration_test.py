@@ -23,7 +23,7 @@ from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
 )
 
 _SOURCE_ROOT = "NRT/zarr/2026_to_present"
-_LOCATION_PREFIX = f"https://storage.googleapis.com/pardig_1/{_SOURCE_ROOT}/"
+_LOCATION_PREFIX = f"gs://pardig_1/{_SOURCE_ROOT}/"
 _VARIABLE = "precipitation_rate_surface"
 
 
@@ -198,9 +198,16 @@ def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(
     assert pages == [2, 1]
     assert last_seen == [cutoff_key, _source_key(later)]
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    assert set(repo.readonly_session("main").all_virtual_chunk_locations()) == {
+    reopened = icechunk.Repository.open(repo.storage)
+    assert set(reopened.readonly_session("main").all_virtual_chunk_locations()) == {
         f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (first, last, later)
     }
+    containers = reopened.config.virtual_chunk_containers
+    assert containers is not None
+    assert set(containers) == {_LOCATION_PREFIX}
+    assert isinstance(
+        containers[_LOCATION_PREFIX].store, icechunk.ObjectStoreConfig.Gcs
+    )
 
 
 def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_next_fire(

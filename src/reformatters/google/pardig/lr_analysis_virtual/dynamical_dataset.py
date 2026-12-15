@@ -33,7 +33,7 @@ class GooglePardigLrAnalysisVirtualDataset(
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
             containers=(
-                icechunk.VirtualChunkContainer(LOCATION_PREFIX, icechunk.http_store()),
+                icechunk.VirtualChunkContainer(LOCATION_PREFIX, icechunk.gcs_store()),
             ),
             manifest_split=manifest_append_dim_split(split_size=25_000, dim="time"),
         )

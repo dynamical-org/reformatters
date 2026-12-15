@@ -173,10 +173,7 @@ A virtual dataset requires every storage config to use the `ICECHUNK` format and
 
 ### Containers as indirection
 
-A virtual chunk container is more than anonymous credentials — refs are stored *relative* to the registered container prefix:
-
-- **Dedup.** The repeated `s3://bucket/prefix` is not copied into every ref; on an all-virtual store this is most of the on-disk footprint.
-- **En-masse repoint.** Swapping a container registration (e.g. NODD-on-AWS → a GCS mirror, or a Source Coop move) repoints every ref at once, with no manifest rewrite.
+Icechunk routes virtual chunk reads by matching reference URLs to registered container prefixes. Changing a container registration leaves existing reference URLs intact.
 
 Container *definitions* are persisted into the repo's config (recovered by `Repository.fetch_config`), so a reader supplies only the credentials map via `authorize_virtual_chunk_access` at open. Credentials are never persisted — a read without them raises.
 
