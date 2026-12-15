@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import suppress
 from copy import deepcopy
 from datetime import timedelta
+from itertools import product
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 from typing import Any, ClassVar, Generic, cast
@@ -12,12 +13,17 @@ from typing import Any, ClassVar, Generic, cast
 import numpy as np
 import pandas as pd
 import xarray as xr
+import zarr
 from zarr.abc.store import Store
 
 from reformatters.common import storage, template_utils
 from reformatters.common.binary_rounding import round_float32_inplace
-from reformatters.common.download import SourceAccessError, is_not_found
-from reformatters.common.iterating import flatten_groups, split_groups
+from reformatters.common.download import (
+    SourceAccessError,
+    is_absent_on_all_sources,
+    is_not_found,
+)
+from reformatters.common.iterating import chunk_slices, flatten_groups, split_groups
 from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import (
@@ -38,6 +44,21 @@ from reformatters.common.zarr import copy_data_var
 log = get_logger(__name__)
 
 
+def _restore_spatial_dims(data_array: xr.DataArray) -> tuple[str, ...]:
+    spatial_dims = tuple(
+        dim
+        for dim in data_array.dims
+        if isinstance(dim, str) and dim in {"latitude", "longitude", "y", "x", "cell"}
+    )
+    assert spatial_dims, (
+        f"Preserving stored values requires spatial dimensions for {data_array.name}"
+    )
+    assert data_array.dims[-len(spatial_dims) :] == spatial_dims, (
+        f"Preserving stored values requires spatial dimensions last for {data_array.name}"
+    )
+    return spatial_dims
+
+
 class MaterializedRegionJob(
     RegionJob[DATA_VAR, SOURCE_FILE_COORD], Generic[DATA_VAR, SOURCE_FILE_COORD]
 ):
@@ -49,6 +70,8 @@ class MaterializedRegionJob(
     # If value is less than len(data_vars), downloading, reading/recompressing, and writing steps
     # will be pipelined within a region job.
     max_vars_per_download_group: ClassVar[int | None] = None
+    preserve_store_values_for_failed_reads: ClassVar[bool] = False
+    published_through: Timestamp | None = None
 
     expected_unavailable_window: ClassVar[timedelta] = timedelta(hours=48)
 
@@ -202,8 +225,9 @@ class MaterializedRegionJob(
             b. For each variable in the group:
                 i.   Read data from source files into the shared array
                 ii.  Apply any required data transformations (e.g., rounding, deaccumulation)
-                iii. Write output shards to the tmp_store
-                iv.  Upload chunk data from tmp_store to the primary store
+                iii. Restore stored values for failed source files when enabled
+                iv.  Write output shards to the tmp_store
+                v.   Upload chunk data from tmp_store to the primary store
 
         Returns
         -------
@@ -211,6 +235,14 @@ class MaterializedRegionJob(
             Mapping from variable paths to their source file coordinates with final processing status.
         """
         processing_region_ds, output_region_ds = self._get_region_datasets()
+        spatial_dims = (
+            {
+                var.path: _restore_spatial_dims(processing_region_ds[var.path])
+                for var in self.data_vars
+            }
+            if self.preserve_store_values_for_failed_reads
+            else {}
+        )
 
         data_var_groups = self.source_file_var_groups(self.data_vars)
         if self.max_vars_per_download_group is not None:
@@ -236,6 +268,19 @@ class MaterializedRegionJob(
                 source_file_coords = self.generate_source_file_coords(
                     processing_region_ds, data_var_group
                 )
+                if self.preserve_store_values_for_failed_reads:
+                    for var in data_var_group:
+                        data = processing_region_ds[var.path]
+                        labels = set(data.dims) - set(spatial_dims[var.path])
+                        assert labels <= data.indexes.keys(), (
+                            f"Preserving stored values requires indexed label dimensions for {var.path}"
+                        )
+                        assert all(
+                            coord.out_loc().keys() <= labels
+                            for coord in source_file_coords
+                        ), (
+                            f"Preserving stored values requires out_loc() to label only non-spatial dimensions for {var.path}"
+                        )
                 download_future = download_executor.submit(
                     self._download_processing_group, source_file_coords, data_var_names
                 )
@@ -267,6 +312,16 @@ class MaterializedRegionJob(
                         data_array,
                         data_var,
                     )
+                    if self.preserve_store_values_for_failed_reads:
+                        self._restore_failed_fields(
+                            data_array,
+                            data_var,
+                            output_region_ds,
+                            primary_store,
+                            source_file_coords,
+                            data_var_source_file_coords,
+                            spatial_dims[data_var.path],
+                        )
                     self._write_shards(
                         data_array_template,
                         shared_buffer,
@@ -297,6 +352,125 @@ class MaterializedRegionJob(
                 raise e
 
         return results
+
+    def _restore_failed_fields(
+        self,
+        data_array: xr.DataArray,
+        data_var: DATA_VAR,
+        output_region_ds: xr.Dataset,
+        primary_store: Store,
+        downloaded_coords: Sequence[SOURCE_FILE_COORD],
+        read_coords: Sequence[SOURCE_FILE_COORD],
+        spatial_dims: tuple[str, ...],
+    ) -> None:
+        failed_coords = [
+            coord
+            for coord in downloaded_coords
+            if coord.status == SourceFileStatus.DownloadFailed
+        ] + [
+            coord
+            for coord in read_coords
+            if coord.status == SourceFileStatus.ReadFailed
+        ]
+        if not failed_coords:
+            return
+
+        output_index = output_region_ds.indexes[self.append_dim]
+        processing_index = data_array.indexes[self.append_dim]
+        start = processing_index.get_loc(output_index[0])
+        assert isinstance(start, int)
+        stop = start + len(output_index)
+        published_stop = (
+            len(processing_index)
+            if self.published_through is None
+            else int(
+                processing_index.searchsorted(self.published_through, side="right")
+            )
+        )
+        stop = min(stop, published_stop)
+        if stop <= start:
+            return
+
+        label_dims = data_array.dims[: -len(spatial_dims)]
+        failed = xr.DataArray(
+            np.zeros(tuple(data_array.sizes[dim] for dim in label_dims), dtype=bool),
+            dims=label_dims,
+            coords={dim: data_array.indexes[dim] for dim in label_dims},
+        )
+        for coord in failed_coords:
+            failed.loc[coord.out_loc()] = True
+        failed[{self.append_dim: slice(published_stop, None)}] = False
+        if not failed.values.any():
+            return
+
+        probe_template = data_array.isel({dim: slice(1) for dim in spatial_dims})
+        tainted = self._probe_tainted_fields(probe_template, data_var, failed).squeeze(
+            dim=list(spatial_dims)
+        )
+        dependent = tainted & ~failed
+        output_slice = {self.append_dim: slice(start, stop)}
+        failed_fields = tuple(
+            zip(*np.nonzero(failed.isel(output_slice).values), strict=True)
+        )
+        dependent_fields = tuple(
+            zip(*np.nonzero(dependent.isel(output_slice).values), strict=True)
+        )
+        if not (failed_fields or dependent_fields):
+            return
+
+        output = data_array.isel(output_slice).values
+        stored_array = zarr.open_array(primary_store, path=data_var.path, mode="r")
+        block_sizes = dict(
+            zip(
+                data_array.dims, stored_array.shards or stored_array.chunks, strict=True
+            )
+        )
+        spatial_blocks = [
+            chunk_slices(data_array.sizes[dim], block_sizes[dim])
+            for dim in spatial_dims
+        ]
+        label_slices = tuple(
+            slice(self.region.start, self.region.start + stop - start)
+            if dim == self.append_dim
+            else slice(None)
+            for dim in label_dims
+        )
+        restored_dependents = set()
+        for block in product(*spatial_blocks):
+            stored_block = np.asarray(stored_array[(*label_slices, *block)])
+            output_block = output[(..., *block)]
+            for index in failed_fields:
+                output_block[index] = stored_block[index]
+            for index in dependent_fields:
+                field = output_block[index]
+                missing = np.isnan(field)
+                if missing.any():
+                    np.copyto(field, stored_block[index], where=missing)
+                    restored_dependents.add(index)
+            del stored_block
+
+        if failed_fields or restored_dependents:
+            log.info(
+                "Restored %s fields from the store (%d failed, %d dependent)",
+                data_var.path,
+                len(failed_fields),
+                len(restored_dependents),
+            )
+
+    def _probe_tainted_fields(
+        self, template: xr.DataArray, data_var: DATA_VAR, failed: xr.DataArray
+    ) -> xr.DataArray:
+        baseline = template.copy(data=np.ones(template.shape, dtype=np.float32))
+        probe = baseline.where(~failed)
+        for array in (probe, baseline):
+            self.apply_data_transformations(array, data_var)
+            assert array.dims == template.dims, (
+                f"Transform changed the probe dimensions for {data_var.path}"
+            )
+            assert array.shape == template.shape, (
+                f"Transform changed the probe shape for {data_var.path}"
+            )
+        return (np.isnan(probe) & ~np.isnan(baseline)) | failed
 
     def _get_region_datasets(self) -> tuple[xr.Dataset, xr.Dataset]:
         # Key by var path so the same var in different groups is distinct
@@ -330,7 +504,12 @@ class MaterializedRegionJob(
             except SourceAccessError:
                 raise
             except Exception as e:
-                updated_coord = replace(coord, status=SourceFileStatus.DownloadFailed)
+                status = (
+                    SourceFileStatus.DownloadAbsent
+                    if self.preserve_store_values_for_failed_reads
+                    and is_absent_on_all_sources(e)
+                    else SourceFileStatus.DownloadFailed
+                )
 
                 # Recent unavailable files log quietly; older file failures reach error reporting.
                 append_dim_coord = coord.append_dim_coord
@@ -345,7 +524,7 @@ class MaterializedRegionJob(
                 else:
                     log.exception(f"Download failed {coord.get_url()}")
 
-                return updated_coord
+                return replace(coord, status=status)
 
         log.info(f"Downloading {data_var_names} in {len(source_file_coords)} files...")
         with ThreadPoolExecutor(

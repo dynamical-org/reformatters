@@ -456,6 +456,10 @@ def is_not_found(e: Exception) -> bool:
     return http_status_code(e) in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND)
 
 
+def is_absent_on_all_sources(e: Exception) -> bool:
+    return getattr(e, "all_sources_not_found", is_not_found(e))
+
+
 class SourceAccessError(RuntimeError):
     pass
 

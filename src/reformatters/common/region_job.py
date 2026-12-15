@@ -52,6 +52,7 @@ class SourceFileStatus(Enum):
     DownloadFailed = auto()
     ReadFailed = auto()
     Succeeded = auto()
+    DownloadAbsent = auto()
 
 
 class SourceFileCoord[Label: CoordinateValue | slice = CoordinateValue](
@@ -66,7 +67,7 @@ class SourceFileCoord[Label: CoordinateValue | slice = CoordinateValue](
     Attributes
     ----------
     status : SourceFileStatus
-        The current processing status of this file (Processing, DownloadFailed, ReadFailed, Succeeded).
+        The current processing status of this file.
     downloaded_path : Path | None
         Local filesystem path to the downloaded file, or None if not downloaded.
     """

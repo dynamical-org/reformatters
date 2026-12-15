@@ -10,6 +10,7 @@ import pytest
 from obstore.exceptions import GenericError, PermissionDeniedError
 from obstore.store import HTTPStore
 
+from reformatters.common.download import is_absent_on_all_sources
 from reformatters.ecmwf.ecmwf_utils import (
     EcmwfOpenDataSource,
     ecmwf_download_with_fallback,
@@ -123,6 +124,26 @@ def test_exhausted_sources_attach_earlier_failure_to_original_final_exception(
     assert "gcs" in note
     assert note.endswith(earlier_detail.splitlines()[0])
     assert not caplog.records
+
+
+@pytest.mark.parametrize(
+    ("s3_missing", "gcs_missing"),
+    [(True, True), (False, True), (True, False), (False, False)],
+)
+def test_any_transient_mirror_failure_prevents_absent_classification(
+    s3_missing: bool, gcs_missing: bool
+) -> None:
+    errors = [
+        FileNotFoundError("Not found")
+        if missing
+        else GenericError(
+            "Server returned non-2xx status code: 503 Service Unavailable"
+        )
+        for missing in (s3_missing, gcs_missing)
+    ]
+    with pytest.raises((FileNotFoundError, GenericError)) as caught:
+        ecmwf_download_with_fallback(("s3", "gcs"), Mock(side_effect=errors))
+    assert is_absent_on_all_sources(caught.value) == (s3_missing and gcs_missing)
 
 
 def test_success_does_not_warn_or_try_another_source(

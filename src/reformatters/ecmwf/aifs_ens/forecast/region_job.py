@@ -95,6 +95,7 @@ class EcmwfAifsEnsForecastSourceFileCoord(InitLeadSourceFileCoord):
 class EcmwfAifsEnsForecastRegionJob(
     MaterializedRegionJob[EcmwfDataVar, EcmwfAifsEnsForecastSourceFileCoord]
 ):
+    preserve_store_values_for_failed_reads = True
     max_vars_per_download_group = 2
     max_vars_per_job = 4
 
@@ -241,8 +242,8 @@ class EcmwfAifsEnsForecastRegionJob(
         Sequence[RegionJob[EcmwfDataVar, EcmwfAifsEnsForecastSourceFileCoord]],
         xr.DataTree,
     ]:
-        existing_ds = xr.open_zarr(primary_store, chunks=None)
-        append_dim_start = existing_ds[append_dim].max()
+        with xr.open_zarr(primary_store, chunks=None) as existing_ds:
+            append_dim_start = pd.Timestamp(existing_ds.indexes[append_dim][-1])
         # Subtracting 5.5h here keeps a not-yet-published
         # cycle out of scope so pods don't waste time trying files that won't exist.
         append_dim_end = job_reference_time - pd.Timedelta(hours=5.5)
@@ -256,4 +257,7 @@ class EcmwfAifsEnsForecastRegionJob(
             reformat_job_name=reformat_job_name,
             filter_start=append_dim_start,
         )
-        return jobs, template_ds
+        return [
+            job.model_copy(update={"published_through": append_dim_start})
+            for job in jobs
+        ], template_ds
