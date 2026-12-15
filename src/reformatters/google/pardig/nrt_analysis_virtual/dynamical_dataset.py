@@ -15,10 +15,11 @@ from reformatters.google.pardig.nrt_analysis.dynamical_dataset import (
     NRT_ANALYSIS_UPDATE_TRIGGER,
 )
 from reformatters.google.pardig.nrt_source import (
+    LOCATION_PREFIX,
     GooglePardigNrtSourceFileCoord,
 )
 
-from .region_job import GCS_LOCATION_PREFIX, GooglePardigNrtAnalysisVirtualRegionJob
+from .region_job import GooglePardigNrtAnalysisVirtualRegionJob
 from .template_config import GooglePardigNrtAnalysisVirtualTemplateConfig
 
 
@@ -39,9 +40,7 @@ class GooglePardigNrtAnalysisVirtualDataset(
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
             containers=(
-                icechunk.VirtualChunkContainer(
-                    GCS_LOCATION_PREFIX, icechunk.gcs_store()
-                ),
+                icechunk.VirtualChunkContainer(LOCATION_PREFIX, icechunk.gcs_store()),
             ),
             manifest_split=manifest_append_dim_split(split_size=25_000, dim="time"),
         )

@@ -171,9 +171,10 @@ Tuning (completeness's `min_present_fraction`; cell completeness's `allowed_miss
 
 A virtual dataset requires every storage config to use the `ICECHUNK` format and an `icechunk_virtual_config` (`IcechunkVirtualConfig` on the `DynamicalDataset`, validated at construction). It holds the real icechunk objects directly — the `VirtualChunkContainer`s registering each source bucket and a `ManifestSplittingConfig` — rather than plain fields, because plain fields would be a lossy subset (no Source Coop S3-compatible endpoint, no GCS mirror, no per-array / multi-dim manifest splits). Nothing serializes the config: workers rebuild the whole dataset from the in-code registry by `dataset_id`, and `StoreFactory` consumes the config directly to register containers and build the `authorize_virtual_chunk_access` map.
 
-### Containers as indirection
+### Container prefixes
 
 Icechunk routes virtual chunk reads by matching reference URLs to registered container prefixes. Changing a container registration leaves existing reference URLs intact.
+Moving source objects to a different URL requires rewriting the references. Writing those references to a new store version preserves the existing reader path.
 
 Container *definitions* are persisted into the repo's config (recovered by `Repository.fetch_config`), so a reader supplies only the credentials map via `authorize_virtual_chunk_access` at open. Credentials are never persisted — a read without them raises.
 

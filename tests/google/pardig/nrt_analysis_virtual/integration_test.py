@@ -214,6 +214,7 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     labels = pd.date_range("2026-01-01", "2026-01-01T10:30", freq="15min")
     # The first Jan 1 fire at 05:47 selects time through 04:30. Its successor
@@ -264,7 +265,8 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
             _put_frame(source_objects, late_frame)
 
     monkeypatch.setattr(time, "sleep", next_poll)
-    result = runner.invoke(app, [local_dataset.dataset_id, "update", "first-fire"])
+    with caplog.at_level("INFO"):
+        result = runner.invoke(app, [local_dataset.dataset_id, "update", "first-fire"])
     assert result.exit_code == 20
     assert isinstance(result.exception, SystemExit)
     first_snapshot_count = recorded_ancestry[0]
@@ -273,9 +275,12 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
         first_snapshot_count,
         first_snapshot_count + 1,
     ]
-    assert {
+    committed_locations = {
         f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (late_frame, newest)
-    } <= locations()
+    }
+    assert committed_locations <= locations()
+    for location in committed_locations:
+        assert location in caplog.text
     assert f"{_LOCATION_PREFIX}{_source_key(gap)}" not in locations()
     with xr.open_zarr(repo.readonly_session("main").store, chunks=None) as partial:
         assert partial.time.values[-1] == np.datetime64("2026-01-01T04:30")
