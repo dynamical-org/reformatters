@@ -1,10 +1,11 @@
 import concurrent.futures
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import suppress
 from copy import deepcopy
 from datetime import timedelta
+from itertools import product
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 from typing import Any, ClassVar, Generic, cast
@@ -12,12 +13,13 @@ from typing import Any, ClassVar, Generic, cast
 import numpy as np
 import pandas as pd
 import xarray as xr
+import zarr
 from zarr.abc.store import Store
 
 from reformatters.common import storage, template_utils
 from reformatters.common.binary_rounding import round_float32_inplace
 from reformatters.common.download import SourceAccessError, is_not_found
-from reformatters.common.iterating import flatten_groups, split_groups
+from reformatters.common.iterating import chunk_slices, flatten_groups, split_groups
 from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import (
@@ -49,6 +51,7 @@ class MaterializedRegionJob(
     # If value is less than len(data_vars), downloading, reading/recompressing, and writing steps
     # will be pipelined within a region job.
     max_vars_per_download_group: ClassVar[int | None] = None
+    preserve_store_values_for_failed_reads: ClassVar[bool] = False
 
     expected_unavailable_window: ClassVar[timedelta] = timedelta(hours=48)
 
@@ -202,8 +205,9 @@ class MaterializedRegionJob(
             b. For each variable in the group:
                 i.   Read data from source files into the shared array
                 ii.  Apply any required data transformations (e.g., rounding, deaccumulation)
-                iii. Write output shards to the tmp_store
-                iv.  Upload chunk data from tmp_store to the primary store
+                iii. Restore stored values for failed source files when enabled
+                iv.  Write output shards to the tmp_store
+                v.   Upload chunk data from tmp_store to the primary store
 
         Returns
         -------
@@ -211,6 +215,12 @@ class MaterializedRegionJob(
             Mapping from variable paths to their source file coordinates with final processing status.
         """
         processing_region_ds, output_region_ds = self._get_region_datasets()
+        if self.preserve_store_values_for_failed_reads:
+            assert all(
+                "lead_time" in processing_region_ds[var.path].dims
+                for var in self.data_vars
+                if var.internal_attrs.deaccumulate_to_rate
+            ), "Preserving deaccumulated rates requires a lead_time dimension"
 
         data_var_groups = self.source_file_var_groups(self.data_vars)
         if self.max_vars_per_download_group is not None:
@@ -267,6 +277,15 @@ class MaterializedRegionJob(
                         data_array,
                         data_var,
                     )
+                    if self.preserve_store_values_for_failed_reads:
+                        self._restore_failed_fields(
+                            data_array,
+                            data_var,
+                            output_region_ds,
+                            primary_store,
+                            source_file_coords,
+                            data_var_source_file_coords,
+                        )
                     self._write_shards(
                         data_array_template,
                         shared_buffer,
@@ -297,6 +316,130 @@ class MaterializedRegionJob(
                 raise e
 
         return results
+
+    def _restore_failed_fields(
+        self,
+        data_array: xr.DataArray,
+        data_var: DATA_VAR,
+        output_region_ds: xr.Dataset,
+        primary_store: Store,
+        downloaded_coords: Sequence[SOURCE_FILE_COORD],
+        read_coords: Sequence[SOURCE_FILE_COORD],
+    ) -> None:
+        failed_coords = [
+            coord
+            for coord in downloaded_coords
+            if coord.status == SourceFileStatus.DownloadFailed
+        ] + [
+            coord
+            for coord in read_coords
+            if coord.status == SourceFileStatus.ReadFailed
+        ]
+        if not failed_coords:
+            return
+
+        output_index = output_region_ds.indexes[self.append_dim]
+        start = data_array.indexes[self.append_dim].get_loc(output_index[0])
+        assert isinstance(start, int)
+        output = data_array.isel(
+            {self.append_dim: slice(start, start + len(output_index))}
+        )
+
+        restore_indexers: list[dict[Hashable, list[int]]] = []
+        for coord in failed_coords:
+            positions: dict[Hashable, list[int]] = {}
+            for dim, label in coord.out_loc().items():
+                index = output.indexes[dim]
+                if isinstance(label, slice):
+                    selection = index.slice_indexer(label.start, label.stop, label.step)
+                    positions[dim] = list(range(len(index))[selection])
+                else:
+                    positions[dim] = [
+                        int(i) for i in index.get_indexer([label]) if i >= 0
+                    ]
+            if any(not indices for indices in positions.values()):
+                continue
+            if (
+                data_var.internal_attrs.deaccumulate_to_rate
+                and "lead_time" in positions
+            ):
+                leads = positions["lead_time"]
+                positions["lead_time"] = sorted(
+                    {
+                        *leads,
+                        *(i + 1 for i in leads if i + 1 < output.sizes["lead_time"]),
+                    }
+                )
+            restore_indexers.append(positions)
+        if not restore_indexers:
+            return
+
+        stored_array = zarr.open_array(primary_store, path=data_var.path, mode="r")
+        self._restore_fields_by_spatial_block(output, stored_array, restore_indexers)
+
+        log.info(
+            f"Restored {data_var.path} values from the primary store for "
+            f"{len(restore_indexers)} failed source files"
+        )
+
+    def _restore_fields_by_spatial_block(
+        self,
+        output: xr.DataArray,
+        stored_array: zarr.Array,
+        restore_indexers: Sequence[dict[Hashable, list[int]]],
+    ) -> None:
+        spatial_dims = {"latitude", "longitude", "y", "x", "cell"}
+        block_sizes = stored_array.shards or stored_array.chunks
+        spatial_slices = {
+            dim: chunk_slices(output.sizes[dim], block_size)
+            for dim, block_size in zip(output.dims, block_sizes, strict=True)
+            if dim in spatial_dims
+        }
+        source_indexers: dict[Hashable, slice | np.ndarray] = {}
+        stored_coords: dict[Hashable, Sequence[int]] = {}
+        for dim in output.dims:
+            if dim in spatial_slices:
+                continue
+            if all(dim in indexer for indexer in restore_indexers):
+                indices = sorted(
+                    {i for indexer in restore_indexers for i in indexer[dim]}
+                )
+                stored_coords[dim] = indices
+                offset = self.region.start if dim == self.append_dim else 0
+                source_indexers[dim] = np.asarray(indices, dtype=np.intp) + offset
+            else:
+                stored_coords[dim] = range(output.sizes[dim])
+                source_indexers[dim] = (
+                    self.region if dim == self.append_dim else slice(None)
+                )
+
+        for slices in product(*spatial_slices.values()):
+            block = dict(zip(spatial_slices, slices, strict=True))
+            block_positions = {
+                dim: range(output.sizes[dim])[selection]
+                for dim, selection in block.items()
+            }
+            block_indexers = []
+            for indexer in restore_indexers:
+                clipped = {
+                    dim: [i for i in indices if i in block_positions[dim]]
+                    if dim in block_positions
+                    else indices
+                    for dim, indices in indexer.items()
+                }
+                if all(clipped.values()):
+                    block_indexers.append(clipped)
+            if not block_indexers:
+                continue
+            store_selection = source_indexers | block
+            stored = xr.DataArray(
+                stored_array.oindex[tuple(store_selection[dim] for dim in output.dims)],
+                dims=output.dims,
+                coords=stored_coords | block_positions,
+            )
+            for indexer in block_indexers:
+                output[block | indexer] = stored.sel(indexer).variable
+            del stored
 
     def _get_region_datasets(self) -> tuple[xr.Dataset, xr.Dataset]:
         # Key by var path so the same var in different groups is distinct

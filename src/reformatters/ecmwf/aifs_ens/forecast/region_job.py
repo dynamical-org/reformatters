@@ -95,6 +95,7 @@ class EcmwfAifsEnsForecastSourceFileCoord(InitLeadSourceFileCoord):
 class EcmwfAifsEnsForecastRegionJob(
     MaterializedRegionJob[EcmwfDataVar, EcmwfAifsEnsForecastSourceFileCoord]
 ):
+    preserve_store_values_for_failed_reads = True
     max_vars_per_download_group = 2
     max_vars_per_job = 4
 
