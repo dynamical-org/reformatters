@@ -21,7 +21,7 @@ class GooglePardigNrtAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
     def dataset_attributes(self) -> DatasetAttributes:
         return DatasetAttributes(
             dataset_id="google-pardig-nrt-analysis-virtual",
-            dataset_version="0.1.0",
+            dataset_version="0.2.0",
             name="Google PARDIG-NRT analysis, virtual",
             description=(
                 "Global 15-minute precipitation estimates from the experimental "

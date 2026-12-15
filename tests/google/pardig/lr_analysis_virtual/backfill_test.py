@@ -1,6 +1,7 @@
 import os
 from typing import Any
 
+import icechunk
 import numpy as np
 import obstore
 import pandas as pd
@@ -16,7 +17,7 @@ from reformatters.google.pardig.lr_analysis_virtual import region_job
 
 _DATASET_ID = "google-pardig-lr-analysis-virtual"
 _SOURCE_ROOT = "LR/zarr/1999_to_2023/predictions.zarr"
-_CHUNK_ROOT = f"https://storage.googleapis.com/pardig_1/{_SOURCE_ROOT}/precipitation/c"
+_CHUNK_PREFIX = f"gs://pardig_1/{_SOURCE_ROOT}/precipitation/c/"
 _VARIABLE = "precipitation_rate_surface"
 
 
@@ -120,8 +121,13 @@ def test_backfill_resumes_missing_chunks_without_losing_existing_refs(
     assert result.exit_code == 0, result.output
 
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    initial = repo.readonly_session("main")
-    assert list(initial.all_virtual_chunk_locations()) == [f"{_CHUNK_ROOT}/{first}"]
+    reopened = icechunk.Repository.open(repo.storage)
+    initial = reopened.readonly_session("main")
+    assert list(initial.all_virtual_chunk_locations()) == [f"{_CHUNK_PREFIX}{first}"]
+    containers = reopened.config.virtual_chunk_containers
+    assert containers is not None
+    assert set(containers) == {_CHUNK_PREFIX}
+    assert isinstance(containers[_CHUNK_PREFIX].store, icechunk.ObjectStoreConfig.Gcs)
     with xr.open_zarr(initial.store, chunks=None) as incomplete:
         assert np.isnan(
             incomplete[_VARIABLE].isel(time=43, latitude=0, longitude=0).item()
@@ -134,7 +140,7 @@ def test_backfill_resumes_missing_chunks_without_losing_existing_refs(
 
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
     locations = list(repo.readonly_session("main").all_virtual_chunk_locations())
-    assert sorted(locations) == [f"{_CHUNK_ROOT}/{key}" for key in (second, first)]
+    assert sorted(locations) == [f"{_CHUNK_PREFIX}{key}" for key in (second, first)]
 
 
 def test_backfill_publishes_source_attribution_and_geographic_mapping(

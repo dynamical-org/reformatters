@@ -23,7 +23,7 @@ from reformatters.google.pardig.nrt_analysis_virtual.dynamical_dataset import (
 )
 
 _SOURCE_ROOT = "NRT/zarr/2026_to_present"
-_LOCATION_PREFIX = f"https://storage.googleapis.com/pardig_1/{_SOURCE_ROOT}/"
+_LOCATION_PREFIX = f"gs://pardig_1/{_SOURCE_ROOT}/"
 _VARIABLE = "precipitation_rate_surface"
 
 
@@ -198,15 +198,23 @@ def test_sparse_backfill_bounds_each_days_listing_even_with_an_interior_gap(
     assert pages == [2, 1]
     assert last_seen == [cutoff_key, _source_key(later)]
     repo, _ = local_dataset.store_factory.icechunk_primary_and_replica_repos()
-    assert set(repo.readonly_session("main").all_virtual_chunk_locations()) == {
+    reopened = icechunk.Repository.open(repo.storage)
+    assert set(reopened.readonly_session("main").all_virtual_chunk_locations()) == {
         f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (first, last, later)
     }
+    containers = reopened.config.virtual_chunk_containers
+    assert containers is not None
+    assert set(containers) == {_LOCATION_PREFIX}
+    assert isinstance(
+        containers[_LOCATION_PREFIX].store, icechunk.ObjectStoreConfig.Gcs
+    )
 
 
 def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_next_fire(
     local_dataset: GooglePardigNrtAnalysisVirtualDataset,
     source_objects: obstore.store.MemoryStore,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     labels = pd.date_range("2026-01-01", "2026-01-01T10:30", freq="15min")
     # The first Jan 1 fire at 05:47 selects time through 04:30. Its successor
@@ -257,7 +265,8 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
             _put_frame(source_objects, late_frame)
 
     monkeypatch.setattr(time, "sleep", next_poll)
-    result = runner.invoke(app, [local_dataset.dataset_id, "update", "first-fire"])
+    with caplog.at_level("INFO"):
+        result = runner.invoke(app, [local_dataset.dataset_id, "update", "first-fire"])
     assert result.exit_code == 20
     assert isinstance(result.exception, SystemExit)
     first_snapshot_count = recorded_ancestry[0]
@@ -266,9 +275,12 @@ def test_update_keeps_polling_after_out_of_order_arrival_and_repairs_gap_after_n
         first_snapshot_count,
         first_snapshot_count + 1,
     ]
-    assert {
+    committed_locations = {
         f"{_LOCATION_PREFIX}{_source_key(label)}" for label in (late_frame, newest)
-    } <= locations()
+    }
+    assert committed_locations <= locations()
+    for location in committed_locations:
+        assert location in caplog.text
     assert f"{_LOCATION_PREFIX}{_source_key(gap)}" not in locations()
     with xr.open_zarr(repo.readonly_session("main").store, chunks=None) as partial:
         assert partial.time.values[-1] == np.datetime64("2026-01-01T04:30")

@@ -32,6 +32,6 @@ class GooglePardigLrAnalysisVirtualTemplateConfig(PardigVirtualTemplateConfig):
         return replace(
             LR_DATASET_ATTRIBUTES,
             dataset_id="google-pardig-lr-analysis-virtual",
-            dataset_version="0.1.0",
+            dataset_version="0.2.0",
             name="Google PARDIG-LR analysis, virtual",
         )
