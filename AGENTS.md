@@ -135,6 +135,12 @@ Base class: `src/reformatters/common/dynamical_dataset.py`, commented example su
 
 Follow [operational update timing](docs/operational_update_timing.md) when choosing cron schedules, deadlines, and validator `max_delay`, using `src/scripts/timing_profile/` for measurements. Values are hand-set in each dataset's code.
 
+## Alerts and retries
+
+Alert when someone can take action or when a store doesn't contain what it normally should, even if there's nothing we can do about it. A transient failure that clears quickly should be silent. If retries continue for minutes without success, alert. Use judgment for exceptions.
+
+`retry_until` is a catch-all backstop for unexpected failures. It should rarely be reached and should log every exception that reaches it. When a transient failure reaches it, add a retry at the specific call site so a quick recovery stays quiet and a persistent failure still reaches the caller.
+
 ## Dataset structures
 
 1. **Forecast dataset** Dimensions init_time, lead_time, latitude/y, longitude/x (or `cell`) [, ensemble_member].
