@@ -558,7 +558,7 @@ class VirtualRegionJob(
     ) -> None:
         prepare_start = time.monotonic()
         # Reopen on conflict so filtering and extent use the new snapshot.
-        session = retry(partial(repo.writable_session, branch), max_attempts=3)
+        session = retry(partial(repo.writable_session, branch), max_attempts=2)
         mapper = self.for_store(session.store)
         if self.rolling_positions is not None:
             labels = mapper.template_ds.to_dataset().get_index(self.append_dim)

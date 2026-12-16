@@ -450,7 +450,7 @@ def test_persistent_session_open_failure_reaches_caller_after_retries(
 
     with pytest.raises(icechunk.StorageError):
         _process_virtual(job, repo)
-    assert open_session.call_count == 3
+    assert open_session.call_count == 2
 
 
 def _queue_stale_sessions(

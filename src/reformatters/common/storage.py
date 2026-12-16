@@ -533,7 +533,7 @@ def _get_icechunk_store(
                 config=repo_config,
                 authorize_virtual_chunk_access=credentials,
             ),
-            max_attempts=3,
+            max_attempts=2,
         )
         session = repo.writable_session(branch)
         return session.store

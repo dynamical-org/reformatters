@@ -799,7 +799,7 @@ def test_persistent_repository_open_failure_reaches_caller_after_retries(
 
     with pytest.raises(icechunk.StorageError):
         factory.primary_store(writable=True)
-    assert open_repo.call_count == 3
+    assert open_repo.call_count == 2
 
 
 class TestBranchSupport:
