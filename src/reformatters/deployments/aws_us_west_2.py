@@ -108,6 +108,24 @@ from reformatters.noaa.gfs.analysis import NoaaGfsAnalysisDataset
 from reformatters.noaa.gfs.analysis_virtual import NoaaGfsAnalysisVirtualDataset
 from reformatters.noaa.gfs.forecast import NoaaGfsForecastDataset
 from reformatters.noaa.gfs.forecast_virtual import NoaaGfsForecastVirtualDataset
+from reformatters.noaa.goes_east.abi_full_disk_2017_2023_virtual import (
+    NoaaGoesEastAbiFullDisk20172023VirtualDataset,
+)
+from reformatters.noaa.goes_east.abi_full_disk_2026_jul_nov_virtual import (
+    NoaaGoesEastAbiFullDisk2026JulNovVirtualDataset,
+)
+from reformatters.noaa.goes_east.abi_full_disk_virtual import (
+    NoaaGoesEastAbiFullDiskVirtualDataset,
+)
+from reformatters.noaa.goes_west.abi_full_disk_2018_2023_virtual import (
+    NoaaGoesWestAbiFullDisk20182023VirtualDataset,
+)
+from reformatters.noaa.goes_west.abi_full_disk_2026_jul_nov_virtual import (
+    NoaaGoesWestAbiFullDisk2026JulNovVirtualDataset,
+)
+from reformatters.noaa.goes_west.abi_full_disk_virtual import (
+    NoaaGoesWestAbiFullDiskVirtualDataset,
+)
 from reformatters.noaa.hrrr.analysis.dynamical_dataset import (
     NoaaHrrrAnalysisDataset,
 )
@@ -160,6 +178,12 @@ class NoaaHrrrIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
     """Configuration for the storage of a AWS Open Data dataset."""
 
     base_path: str = "s3://dynamical-noaa-hrrr"
+    k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
+    format: DatasetFormat = DatasetFormat.ICECHUNK
+
+
+class NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(StorageConfig):
+    base_path: str = "s3://dynamical-noaa-goes"
     k8s_secret_name: str = "aws-open-data-icechunk-storage-options-key"  # noqa: S105
     format: DatasetFormat = DatasetFormat.ICECHUNK
 
@@ -382,6 +406,24 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     ),
     NoaaHrrrAnalysisVirtualDataset(
         primary_storage_config=NoaaHrrrIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesEastAbiFullDiskVirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesEastAbiFullDisk20172023VirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesEastAbiFullDisk2026JulNovVirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesWestAbiFullDiskVirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesWestAbiFullDisk20182023VirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaGoesWestAbiFullDisk2026JulNovVirtualDataset(
+        primary_storage_config=NoaaGoesIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     NoaaRtmaAnalysisVirtualDataset(
         primary_storage_config=NoaaRtmaIcechunkAwsOpenDataDatasetStorageConfig(),

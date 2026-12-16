@@ -41,6 +41,7 @@ type SpatialResolution = Literal[
     "0.5 degrees (~40km)",
     "1.5 degrees (~165km)",
     "0-240 hours: 0.25 degrees (~20km), 246-840 hours: 0.5 degrees (~40km)",
+    "2 km",
     "2.5 km",
     "3 km",
     "4 km",
@@ -84,6 +85,8 @@ class DataVarAttrs(FrozenBaseModel):
     standard_name: Annotated[str, pydantic.Field(min_length=1)] | None = None
     # Must follow CF Conventions if CF defines a standard name for this variable
     units: Annotated[str, pydantic.Field(min_length=1)]
+    # CF calendar of a variable whose values are times.
+    calendar: Literal["proleptic_gregorian"] | None = None
     comment: Annotated[str, pydantic.Field(min_length=1)] | None = None
     step_type: Literal["instant", "accum", "avg", "min", "max"]
     ensemble_statistic: EnsembleStatistic | None = None
@@ -176,7 +179,15 @@ class Encoding(pydantic.BaseModel):
     # Could be any np.typing.DTypeLike but that type is loose and allows any string.
     # It's fine to add any valid dtype string to this literal.
     dtype: Literal[
-        "float32", "float64", "uint16", "int16", "int32", "int64", "bool", "object"
+        "float32",
+        "float64",
+        "uint8",
+        "uint16",
+        "int16",
+        "int32",
+        "int64",
+        "bool",
+        "object",
     ]
     chunks: tuple[int, ...] | int
     shards: tuple[int, ...] | int | None  # We don't shard coordinate arrays

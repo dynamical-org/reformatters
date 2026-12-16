@@ -1,0 +1,68 @@
+{
+  "shape": [
+    1,
+    5424,
+    5424
+  ],
+  "data_type": "uint8",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        1,
+        226,
+        226
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": 255,
+  "codecs": [
+    {
+      "name": "bytes"
+    },
+    {
+      "name": "numcodecs.shuffle",
+      "configuration": {
+        "elementsize": 1
+      }
+    },
+    {
+      "name": "numcodecs.zlib",
+      "configuration": {
+        "level": 1
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 13 (10.33 \u00b5m)",
+    "short_name": "dqf_c13",
+    "standard_name": "status_flag",
+    "units": "1",
+    "comment": "NaN outside the Earth disk, where the cell views space.",
+    "step_type": "instant",
+    "flag_values": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+    "coordinates": "latitude longitude platform spatial_ref",
+    "_FillValue": 255
+  },
+  "dimension_names": [
+    "time",
+    "y",
+    "x"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

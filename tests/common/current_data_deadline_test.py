@@ -32,6 +32,8 @@ _FRESHNESS_DEADLINES = [
     ("noaa-hrrr-analysis-virtual", "2026-09-26 23:00", "80m"),
     ("noaa-rtma-analysis-virtual", "2026-09-27 00:00", "74m"),
     ("noaa-rtma-ru-analysis-virtual", "2026-09-27 00:15", "43m"),
+    ("noaa-goes-east-abi-full-disk-virtual", "2026-09-27 00:10", "19m"),
+    ("noaa-goes-west-abi-full-disk-virtual", "2026-09-27 00:10", "19m"),
     ("noaa-urma-analysis-virtual", "2026-09-27 00:00", "7h17m"),
     ("noaa-hrrr-forecast-48-hour-virtual", "2026-09-27 00:00", "74m"),
     ("noaa-hrrr-forecast-18-hour-virtual", "2026-09-27 00:00", "74m"),

@@ -15,6 +15,9 @@ from reformatters.common.config_models import DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.types import Dim
 from reformatters.common.virtual_region_job import VirtualRegionJob
+from reformatters.noaa.goes.abi_full_disk_virtual.template_config import (
+    NoaaGoesAbiFullDiskVirtualTemplateConfig,
+)
 from reformatters.noaa.rrfs.template_config import NoaaRrfsForecastTemplateConfig
 from tests.dataset_helpers import IMPLEMENTED_DATASETS
 
@@ -511,6 +514,14 @@ CF_STANDARD_NAMES_PENDING_PUBLICATION: dict[str, str] = {
 }
 
 ALLOWED_MISSING_STANDARD_NAME: set[str] = {
+    "reflectance_factor_band_1",
+    "reflectance_factor_band_2",
+    "reflectance_factor_band_3",
+    "reflectance_factor_band_4",
+    "reflectance_factor_band_5",
+    "reflectance_factor_band_6",
+    "scan_start_time",
+    "scan_end_time",
     "snow_albedo_surface",
     "sea_surface_height",
     "net_long_wave_radiation_run_total_atmosphere_top",
@@ -1929,7 +1940,13 @@ _REFS_LOCAL_QUANTITIES = {
     "VWSH",
     "var discipline=0 center=7 local_table=1 parmcat=6 parm=202",
 }
-# Threshold probabilities and product-specific statistics lack ECMWF parameters.
+_GOES_ABI_DATASETS = tuple(
+    d
+    for d in IMPLEMENTED_DATASETS
+    if isinstance(d.template_config, NoaaGoesAbiFullDiskVirtualTemplateConfig)
+)
+# Threshold probabilities, product-specific statistics and satellite imagery lack ECMWF
+# parameters.
 DATASET_ECMWF_SHORTNAME_EXEMPT = {
     (dataset.dataset_id, var.attrs.short_name)
     for dataset in _REFS_PRODUCTS_DATASETS
@@ -1937,6 +1954,10 @@ DATASET_ECMWF_SHORTNAME_EXEMPT = {
     if var.name in _REFS_TEMPERATURE_STANDARD_DEVIATIONS
     or var.internal_attrs.source_families[0] in _REFS_DERIVED_FAMILIES
     or var.internal_attrs.grib_element in _REFS_LOCAL_QUANTITIES
+} | {
+    (dataset.dataset_id, var.attrs.short_name)
+    for dataset in _GOES_ABI_DATASETS
+    for var in dataset.template_config.data_vars
 }
 DATASET_ECMWF_LONGNAME_EXEMPT = {
     (dataset.dataset_id, var.attrs.long_name)
@@ -1945,6 +1966,10 @@ DATASET_ECMWF_LONGNAME_EXEMPT = {
     if var.name in _REFS_TEMPERATURE_STANDARD_DEVIATIONS
     or var.internal_attrs.source_families[0] in _REFS_DERIVED_FAMILIES
     or var.internal_attrs.grib_element in _REFS_LOCAL_QUANTITIES
+} | {
+    (dataset.dataset_id, var.attrs.long_name)
+    for dataset in _GOES_ABI_DATASETS
+    for var in dataset.template_config.data_vars
 }
 # These derived ensemble quantities have no matching CF standard name.
 DATASET_MISSING_STANDARD_NAME_EXEMPT = {

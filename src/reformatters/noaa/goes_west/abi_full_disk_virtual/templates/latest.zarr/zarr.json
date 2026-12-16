@@ -1,0 +1,3009 @@
+{
+  "attributes": {
+    "dataset_id": "noaa-goes-west-abi-full-disk-virtual",
+    "dataset_version": "0.1.0",
+    "name": "NOAA GOES-West ABI full disk, virtual",
+    "description": "Cloud and Moisture Imagery from the Advanced Baseline Imager (ABI) on NOAA's GOES-West satellite: all 16 bands on the 2 km full disk grid every 10 minutes.",
+    "attribution": "NOAA NESDIS GOES-R ABI data processed by dynamical.org from NOAA Open Data Dissemination archives.",
+    "license": "CC-BY-4.0",
+    "spatial_domain": "Earth disk seen from 137 degrees west",
+    "spatial_resolution": "2 km",
+    "time_domain": "2023-03-27 17:00:00 UTC to Present",
+    "time_resolution": "10 minutes"
+  },
+  "zarr_format": 3,
+  "consolidated_metadata": {
+    "kind": "inline",
+    "must_understand": false,
+    "metadata": {
+      "brightness_temperature_band_10": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 126.91000366210938,
+              "scale": 20.044423148191083
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 10 (7.34 \u00b5m)",
+          "short_name": "cmi_c10",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_11": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 127.69000244140625,
+              "scale": 19.17019146163615
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 11 (8.44 \u00b5m)",
+          "short_name": "cmi_c11",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_12": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 117.48999786376953,
+              "scale": 21.154914932459402
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 12 (9.61 \u00b5m)",
+          "short_name": "cmi_c12",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_13": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 89.62000274658203,
+              "scale": 16.272513813745547
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 13 (10.33 \u00b5m)",
+          "short_name": "cmi_c13",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_14": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 96.19000244140625,
+              "scale": 16.708228767682538
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 14 (11.19 \u00b5m)",
+          "short_name": "cmi_c14",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_15": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 97.37999725341797,
+              "scale": 16.789560524375545
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 15 (12.27 \u00b5m)",
+          "short_name": "cmi_c15",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_16": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 92.69999694824219,
+              "scale": 18.154905546091545
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 16 (13.27 \u00b5m)",
+          "short_name": "cmi_c16",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_7": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 197.30999755859375,
+              "scale": 76.35814522003972
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 7 (3.89 \u00b5m)",
+          "short_name": "cmi_c07",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_8": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 138.0500030517578,
+              "scale": 23.668718390034353
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 8 (6.17 \u00b5m)",
+          "short_name": "cmi_c08",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "brightness_temperature_band_9": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "offset": 137.6999969482422,
+              "scale": 23.618824919813065
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere, band 9 (6.93 \u00b5m)",
+          "short_name": "cmi_c09",
+          "standard_name": "toa_brightness_temperature",
+          "units": "K",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "latitude": {
+        "shape": [
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              5424,
+              5424
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Latitude",
+          "standard_name": "latitude",
+          "units": "degree_north",
+          "statistics_approximate": {
+            "min": -81.1488265991211,
+            "max": 81.1468505859375
+          },
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "longitude": {
+        "shape": [
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              5424,
+              5424
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Longitude",
+          "standard_name": "longitude",
+          "units": "degree_east",
+          "statistics_approximate": {
+            "min": -180.0,
+            "max": 179.99998474121094
+          },
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "platform": {
+        "shape": [
+          1
+        ],
+        "data_type": "string",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              893520
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "",
+        "codecs": [
+          {
+            "name": "vlen-utf8",
+            "configuration": {}
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Satellite",
+          "standard_name": "platform_name"
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_1": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 1 (0.47 \u00b5m)",
+          "short_name": "dqf_c01",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_10": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 10 (7.34 \u00b5m)",
+          "short_name": "dqf_c10",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_11": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 11 (8.44 \u00b5m)",
+          "short_name": "dqf_c11",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_12": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 12 (9.61 \u00b5m)",
+          "short_name": "dqf_c12",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_13": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 13 (10.33 \u00b5m)",
+          "short_name": "dqf_c13",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_14": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 14 (11.19 \u00b5m)",
+          "short_name": "dqf_c14",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_15": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 15 (12.27 \u00b5m)",
+          "short_name": "dqf_c15",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_16": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 16 (13.27 \u00b5m)",
+          "short_name": "dqf_c16",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_2": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 2 (0.64 \u00b5m)",
+          "short_name": "dqf_c02",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_3": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 3 (0.87 \u00b5m)",
+          "short_name": "dqf_c03",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_4": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 4 (1.38 \u00b5m)",
+          "short_name": "dqf_c04",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_5": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 5 (1.61 \u00b5m)",
+          "short_name": "dqf_c05",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_6": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor data quality flags, band 6 (2.25 \u00b5m)",
+          "short_name": "dqf_c06",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_7": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 7 (3.89 \u00b5m)",
+          "short_name": "dqf_c07",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_8": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 8 (6.17 \u00b5m)",
+          "short_name": "dqf_c08",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "quality_flag_band_9": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "uint8",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 255,
+        "codecs": [
+          {
+            "name": "bytes"
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 1
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery brightness temperature at top of atmosphere data quality flags, band 9 (6.93 \u00b5m)",
+          "short_name": "dqf_c09",
+          "standard_name": "status_flag",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "flag_values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "flag_meanings": "good_pixel_qf conditionally_usable_pixel_qf out_of_range_pixel_qf no_value_pixel_qf focal_plane_temperature_threshold_exceeded_qf",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": 255
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_1": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 1 (0.47 \u00b5m)",
+          "short_name": "cmi_c01",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_2": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 2 (0.64 \u00b5m)",
+          "short_name": "cmi_c02",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_3": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 3 (0.87 \u00b5m)",
+          "short_name": "cmi_c03",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_4": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 4 (1.38 \u00b5m)",
+          "short_name": "cmi_c04",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_5": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 5 (1.61 \u00b5m)",
+          "short_name": "cmi_c05",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "reflectance_factor_band_6": {
+        "shape": [
+          1,
+          5424,
+          5424
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1,
+              226,
+              226
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "scale_offset",
+            "configuration": {
+              "scale": 3150.003017828548
+            }
+          },
+          {
+            "name": "cast_value",
+            "configuration": {
+              "data_type": "uint16",
+              "scalar_map": {
+                "encode": [
+                  [
+                    "NaN",
+                    65535
+                  ]
+                ],
+                "decode": [
+                  [
+                    65535,
+                    "NaN"
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "numcodecs.shuffle",
+            "configuration": {
+              "elementsize": 2
+            }
+          },
+          {
+            "name": "numcodecs.zlib",
+            "configuration": {
+              "level": 1
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "ABI Cloud and Moisture Imagery reflectance factor, band 6 (2.25 \u00b5m)",
+          "short_name": "cmi_c06",
+          "units": "1",
+          "comment": "NaN outside the Earth disk, where the cell views space.",
+          "step_type": "instant",
+          "coordinates": "latitude longitude platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "scan_end_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Scan end time",
+          "short_name": "scan_end_time",
+          "units": "seconds since 2000-01-01 12:00:00",
+          "calendar": "proleptic_gregorian",
+          "step_type": "instant",
+          "coordinates": "platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "scan_start_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Scan start time",
+          "short_name": "scan_start_time",
+          "units": "seconds since 2000-01-01 12:00:00",
+          "calendar": "proleptic_gregorian",
+          "step_type": "instant",
+          "coordinates": "platform spatial_ref",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "spatial_ref": {
+        "shape": [],
+        "data_type": "int64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": []
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "crs_wkt": "PROJCRS[\"unknown\",BASEGEOGCRS[\"unknown\",DATUM[\"Unknown based on GRS 1980 ellipsoid\",ELLIPSOID[\"GRS 1980\",6378137,298.2572221,LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]]],PRIMEM[\"Greenwich\",0,ANGLEUNIT[\"degree\",0.0174532925199433],ID[\"EPSG\",8901]]],CONVERSION[\"unknown\",METHOD[\"Geostationary Satellite (Sweep X)\"],PARAMETER[\"Longitude of natural origin\",-137,ANGLEUNIT[\"degree\",0.0174532925199433],ID[\"EPSG\",8802]],PARAMETER[\"Satellite Height\",35786023,LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]],PARAMETER[\"False easting\",0,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",8806]],PARAMETER[\"False northing\",0,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",8807]]],CS[Cartesian,2],AXIS[\"(E)\",east,ORDER[1],LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]],AXIS[\"(N)\",north,ORDER[2],LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]]]",
+          "semi_major_axis": 6378137.0,
+          "semi_minor_axis": 6356752.314140284,
+          "inverse_flattening": 298.2572221,
+          "reference_ellipsoid_name": "GRS 1980",
+          "longitude_of_prime_meridian": 0.0,
+          "prime_meridian_name": "Greenwich",
+          "geographic_crs_name": "unknown",
+          "horizontal_datum_name": "Unknown based on GRS 1980 ellipsoid",
+          "grid_mapping_name": "geostationary",
+          "spatial_ref": "PROJCRS[\"unknown\",BASEGEOGCRS[\"unknown\",DATUM[\"Unknown based on GRS 1980 ellipsoid\",ELLIPSOID[\"GRS 1980\",6378137,298.2572221,LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]]],PRIMEM[\"Greenwich\",0,ANGLEUNIT[\"degree\",0.0174532925199433],ID[\"EPSG\",8901]]],CONVERSION[\"unknown\",METHOD[\"Geostationary Satellite (Sweep X)\"],PARAMETER[\"Longitude of natural origin\",-137,ANGLEUNIT[\"degree\",0.0174532925199433],ID[\"EPSG\",8802]],PARAMETER[\"Satellite Height\",35786023,LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]],PARAMETER[\"False easting\",0,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",8806]],PARAMETER[\"False northing\",0,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",8807]]],CS[Cartesian,2],AXIS[\"(E)\",east,ORDER[1],LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]],AXIS[\"(N)\",north,ORDER[2],LENGTHUNIT[\"metre\",1,ID[\"EPSG\",9001]]]]",
+          "false_easting": 0.0,
+          "false_northing": 0.0,
+          "latitude_of_projection_origin": 0.0,
+          "projected_crs_name": "unknown"
+        },
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "time": {
+        "shape": [
+          1
+        ],
+        "data_type": "int64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              893520
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Time",
+          "standard_name": "time",
+          "axis": "T",
+          "statistics_approximate": {
+            "min": "2023-03-27T17:00:00",
+            "max": "Present"
+          },
+          "comment": "Start of the 10 minute slot in which the scan started. scan_start_time and scan_end_time give the scan's own times.",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian"
+        },
+        "dimension_names": [
+          "time"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "x": {
+        "shape": [
+          5424
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              5424
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "X coordinate of projection",
+          "standard_name": "projection_x_coordinate",
+          "axis": "X",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -5433892.692,
+            "max": 5433893.21
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "y": {
+        "shape": [
+          5424
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              5424
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Y coordinate of projection",
+          "standard_name": "projection_y_coordinate",
+          "axis": "Y",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -5433893.21,
+            "max": 5433892.692
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      }
+    }
+  },
+  "node_type": "group"
+}
