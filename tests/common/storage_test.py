@@ -3,7 +3,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, Mock
+from unittest.mock import DEFAULT, MagicMock, Mock
 
 import fsspec
 import icechunk
@@ -771,6 +771,35 @@ class TestPersistVirtualConfig:
         calls = _spy_save_config(monkeypatch)
         factory.persist_virtual_config()
         assert calls == []
+
+
+def test_transient_repository_open_failure_recovers_without_logging_an_exception(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    factory = _local_factory(str(tmp_path), DatasetFormat.ICECHUNK)
+    open_repo = Mock(
+        wraps=icechunk.Repository.open_or_create,
+        side_effect=[icechunk.StorageError("repo read failed"), DEFAULT],
+    )
+    monkeypatch.setattr(icechunk.Repository, "open_or_create", open_repo)
+
+    store = factory.primary_store(writable=True)
+
+    zarr.open_group(store, mode="w")
+    assert not any(record.exc_info for record in caplog.records)
+
+
+def test_persistent_repository_open_failure_reaches_caller_after_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = _local_factory(str(tmp_path), DatasetFormat.ICECHUNK)
+    open_repo = Mock(side_effect=icechunk.StorageError("repo read failed"))
+    monkeypatch.setattr(icechunk.Repository, "open_or_create", open_repo)
+    monkeypatch.setattr(retry_module.time, "sleep", lambda _: None)
+
+    with pytest.raises(icechunk.StorageError):
+        factory.primary_store(writable=True)
+    assert open_repo.call_count == 3
 
 
 class TestBranchSupport:
