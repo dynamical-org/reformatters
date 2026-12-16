@@ -17,7 +17,7 @@ from datetime import timedelta
 from itertools import batched, count
 from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
-from unittest.mock import Mock
+from unittest.mock import DEFAULT, Mock
 
 import dask.array
 import icechunk
@@ -413,6 +413,44 @@ def virtual_memory_repo(
         "reformatters.common.retry.exponential_backoff_time", lambda attempt: 0.0
     )
     return repo
+
+
+def test_transient_session_open_failure_commits_batch_once_without_logging_an_exception(
+    virtual_memory_repo: icechunk.Repository,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    repo = virtual_memory_repo
+    job = _make_region_job(
+        _create_template_ds(1), region=slice(0, 1), processing_mode="update"
+    )
+    before = _snapshot_count(repo)
+    open_session = Mock(
+        wraps=repo.writable_session,
+        side_effect=[icechunk.StorageError("repo read failed"), DEFAULT],
+    )
+    monkeypatch.setattr(repo, "writable_session", open_session)
+
+    _process_virtual(job, repo)
+
+    assert _snapshot_count(repo) == before + 1
+    _assert_store_values(repo.readonly_session("main").store, n_inits=1)
+    assert not any(record.exc_info for record in caplog.records)
+
+
+def test_persistent_session_open_failure_reaches_caller_after_retries(
+    virtual_memory_repo: icechunk.Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = virtual_memory_repo
+    job = _make_region_job(
+        _create_template_ds(1), region=slice(0, 1), processing_mode="update"
+    )
+    open_session = Mock(side_effect=icechunk.StorageError("repo read failed"))
+    monkeypatch.setattr(repo, "writable_session", open_session)
+
+    with pytest.raises(icechunk.StorageError):
+        _process_virtual(job, repo)
+    assert open_session.call_count == 2
 
 
 def _queue_stale_sessions(

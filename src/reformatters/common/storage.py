@@ -526,8 +526,14 @@ def _get_icechunk_store(
         log.info(
             f"Opening icechunk store {store_path} on branch {branch} in writable mode"
         )
-        repo = icechunk.Repository.open_or_create(
-            storage, config=repo_config, authorize_virtual_chunk_access=credentials
+        repo = retry(
+            functools.partial(
+                icechunk.Repository.open_or_create,
+                storage,
+                config=repo_config,
+                authorize_virtual_chunk_access=credentials,
+            ),
+            max_attempts=2,
         )
         session = repo.writable_session(branch)
         return session.store
