@@ -8,15 +8,20 @@ import pandas as pd
 import rasterio
 import requests
 import xarray as xr
+import zarr
+from pydantic import PrivateAttr
 from zarr.abc.store import Store
 
 from reformatters.common.config_models import mask_source_fill_value_inplace
 from reformatters.common.download import get_local_path
+from reformatters.common.iterating import chunk_slices
+from reformatters.common.logging import get_logger
 from reformatters.common.materialized_region_job import MaterializedRegionJob
 from reformatters.common.region_job import (
     CoordinateValue,
     RegionJob,
     SourceFileCoord,
+    SourceFileStatus,
 )
 from reformatters.common.retry import retry
 from reformatters.common.types import (
@@ -29,6 +34,8 @@ from reformatters.common.types import (
 from reformatters.nasa.imerg.imerg_config_models import ImergRun, NasaImergDataVar
 from reformatters.nasa.imerg.template_config import GRID_LAT_SIZE, GRID_LON_SIZE
 from reformatters.nasa.nasa_auth import get_earthdata_session, get_pps_session
+
+log = get_logger(__name__)
 
 # Leading bytes of every HDF5 file; used to reject non-granule response bodies.
 _HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
@@ -122,6 +129,47 @@ class NasaImergAnalysisMaterializedRegionJob(
     MaterializedRegionJob[NasaImergDataVar, NasaImergAnalysisSourceFileCoord]
 ):
     run: ImergRun
+    _primary_store: Store = PrivateAttr()
+
+    def process(
+        self, primary_store: Store, replica_stores: list[Store]
+    ) -> Mapping[str, Sequence[NasaImergAnalysisSourceFileCoord]]:
+        self._primary_store = primary_store
+        return super().process(primary_store, replica_stores)
+
+    def _read_into_data_array(
+        self,
+        out: xr.DataArray,
+        data_var: NasaImergDataVar,
+        source_file_coords: Sequence[NasaImergAnalysisSourceFileCoord],
+    ) -> list[NasaImergAnalysisSourceFileCoord]:
+        results = super()._read_into_data_array(out, data_var, source_file_coords)
+        succeeded = {c.time for c in results if c.status == SourceFileStatus.Succeeded}
+        is_last_shard = self.region.stop >= self.template_ds.sizes[self.append_dim]
+        if is_last_shard and not succeeded:
+            return results
+        last_success = max(succeeded) if is_last_shard else None
+        failed = [
+            i
+            for i, c in enumerate(source_file_coords)
+            if c.time not in succeeded
+            and (last_success is None or c.time < last_success)
+        ]
+        if not failed:
+            return results
+
+        # Store listing can deadlock with a concurrent upload to Icechunk.
+        stored = zarr.open_array(self._primary_store, path=data_var.path, mode="r")
+        start = self.region.start
+        offsets = np.array(failed)
+        for latitudes in chunk_slices(stored.shape[1], stored.chunks[1]):
+            out.values[offsets, latitudes, :] = stored.oindex[
+                offsets + start, latitudes, :
+            ]
+        log.info(
+            f"Filled {len(failed)} failed half-hours of {data_var.name} from the store"
+        )
+        return results
 
     def generate_source_file_coords(
         self,
