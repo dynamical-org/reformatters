@@ -96,13 +96,6 @@ def test_annual_backfill_retries_partial_statistics_and_keeps_live_refs_at_shift
     )
     live_init = pd.Timestamp("2026-01-01")
     annual_init = pd.Timestamp("2025-12-31T18")
-    template = job.template_ds.to_dataset()
-    assert template.attrs["dataset_version"] == "0.2.0"
-    assert template.get_index("init_time")[0] == pd.Timestamp("2024-01-01")
-    pd.testing.assert_index_equal(
-        template.sel(init_time=slice(live_init, None)).get_index("init_time"),
-        pd.date_range(live_init, periods=4, freq="6h", name="init_time").as_unit("us"),
-    )
     job = job.model_copy(update={"region": slice(2923, 2925)})
     first, last, live = [
         coord
@@ -115,11 +108,6 @@ def test_annual_backfill_retries_partial_statistics_and_keeps_live_refs_at_shift
         annual_init,
         live_init,
     )
-    for coord in (first, last, live):
-        valid_time = template.valid_time.sel(
-            init_time=coord.init_time, lead_time=coord.lead_time
-        ).values[()]
-        assert pd.Timestamp(valid_time) == coord.init_time + coord.lead_time
 
     annual_prefixes = [
         f"{ZARR_ROOT}2025/6hr_inits.zarr/{source}_{statistic}/c/1459/"

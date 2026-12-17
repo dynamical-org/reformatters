@@ -53,7 +53,7 @@ from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import ReformatCronJob
 from reformatters.common.logging import get_logger
 
-from .datasets import expected_units, is_virtual, source_gap
+from .datasets import expected_units, is_virtual, profile_anchors, source_gap
 from .report import aggregate_unit, render_dataset
 from .runtime import RuntimeStats, fetch_checkins, measure_runtime
 from .sources import TimestampSource, listing_prefix
@@ -70,7 +70,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--days",
         type=int,
         default=365,
-        help="Use the longest single-regime history available, at least 180 days; default 365.",
+        help="Use the longest single-regime history available, at least 180 days; default 365. WeatherNext 3 source timing starts at its first operational initialization.",
     )
     parser.add_argument(
         "--source",
@@ -137,10 +137,7 @@ def measure_source(
     weather_next = "weathernext" in dataset.dataset_id
     if weather_next and not gap:
         config = dataset.template_config
-        frequency = config.append_dim_frequency
-        anchors = pd.date_range(
-            start.ceil(frequency), end, freq=frequency, inclusive="left"
-        )
+        anchors = profile_anchors(dataset, start, end)
         pages = (
             len(anchors)
             * sum(

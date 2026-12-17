@@ -90,6 +90,19 @@ def anchor_spacing(dataset: DynamicalDataset[Any, Any]) -> pd.Timedelta:
     return dataset.template_config.append_dim_frequency
 
 
+def profile_anchors(
+    dataset: DynamicalDataset[Any, Any], start: pd.Timestamp, end: pd.Timestamp
+) -> pd.DatetimeIndex:
+    if dataset.dataset_id.startswith("google-weathernext3-"):
+        # Annual archives lack operational arrival times.
+        first_operational_init = pd.Timestamp("2026-01-01", tz="UTC").tz_convert(
+            start.tz
+        )
+        start = max(start, first_operational_init)
+    spacing = anchor_spacing(dataset)
+    return pd.date_range(start.ceil(spacing), end, freq=spacing, inclusive="left")
+
+
 def usable_file(coord: SourceFileCoord) -> frozenset[str]:
     if isinstance(coord, DwdIconEuSourceFileCoord):
         return frozenset([coord.get_fallback_url()])
@@ -219,7 +232,7 @@ def expected_units(
         if observational and frequency >= pd.Timedelta(days=1)
         else pd.Timedelta(0)
     )
-    anchors = pd.date_range(start.ceil(spacing), end, freq=spacing, inclusive="left")
+    anchors = profile_anchors(dataset, start, end)
     if issubclass(
         dataset.region_job_class,
         (
