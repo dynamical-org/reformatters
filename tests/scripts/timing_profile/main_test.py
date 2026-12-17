@@ -75,16 +75,19 @@ def test_proxy_capture_estimate_includes_all_four_wn2_cycles(
 
 
 @pytest.mark.parametrize(
-    "variant",
+    ("variant", "pages_per_variable"),
     [
-        "15-day-0-1-degree",
-        "15-day-0-05-degree",
-        "48-hour-0-1-degree",
-        "48-hour-0-05-degree",
+        ("15-day-0-1-degree", 14),
+        ("15-day-0-05-degree", 14),
+        ("48-hour-0-1-degree", 20),
+        ("48-hour-0-05-degree", 20),
     ],
 )
-def test_weathernext3_measures_proxy_finalization_with_compact_summaries(
-    variant: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_weathernext3_proxy_profile_starts_at_first_operational_init(
+    variant: str,
+    pages_per_variable: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     dataset_id = f"google-weathernext3-forecast-{variant}-virtual"
     dataset = next(d for d in DYNAMICAL_DATASETS if d.dataset_id == dataset_id)
@@ -119,7 +122,10 @@ def test_weathernext3_measures_proxy_finalization_with_compact_summaries(
         )
         assert prefix.startswith("https://wn.dynamical.org/chunks/")
         assert prefix.endswith("_")
-        match = re.search(r"/(\d{8})_(\d{2})hr_", prefix)
+        match = re.search(
+            r"/2026_to_present/(\d{8})_(\d{2})hr_01_preds/predictions\.zarr/\w+_$",
+            prefix,
+        )
         assert match is not None
         anchor = pd.to_datetime(match[1] + match[2], format="%Y%m%d%H")
         assert generated[-1] <= anchor + config.append_dim_frequency
@@ -148,8 +154,10 @@ def test_weathernext3_measures_proxy_finalization_with_compact_summaries(
             "1",
             "--workers",
             "1",
+            "--source",
+            "listings",
             "--as-of",
-            "2026-10-29T12:00",
+            "2026-01-01T08:00Z",
             "--checkins-dir",
             str(tmp_path),
             "--cache-dir",
@@ -164,6 +172,19 @@ def test_weathernext3_measures_proxy_finalization_with_compact_summaries(
     assert "reconstructed_source_finalization" in report
     assert "06:02:00" in report
     assert "suspended: `False`" in report
+    anchors = pd.date_range(
+        "2026-01-01",
+        "2026-01-01T08",
+        freq=config.append_dim_frequency,
+        inclusive="left",
+    )
+    assert generated == list(anchors)
+    estimate = next(
+        call.args[2]
+        for call in logger.info.call_args_list
+        if "uncached proxy capture estimate" in call.args[0]
+    )
+    assert estimate == len(config.data_vars) * pages_per_variable
     measurements = rendered.call_args.args[2]
     assert measurements
     assert all(not unit.unit.files and not unit.file_arrivals for unit in measurements)
