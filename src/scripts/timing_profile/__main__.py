@@ -70,7 +70,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--days",
         type=int,
         default=365,
-        help="Use the longest single-regime history available, at least 180 days; default 365. WeatherNext 3 source timing starts at its first operational initialization.",
+        help="Use the longest single-regime history available, at least 180 days; default 365.",
     )
     parser.add_argument(
         "--source",
