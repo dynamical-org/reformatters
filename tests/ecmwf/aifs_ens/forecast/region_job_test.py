@@ -1,3 +1,4 @@
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
@@ -7,11 +8,16 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+import zarr
+from icechunk import IcechunkStore
+from obstore.exceptions import GenericError, PermissionDeniedError
 
 from reformatters.common import template_utils
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
+from reformatters.common.types import ArrayFloat32
+from reformatters.ecmwf.aifs_ens.forecast import region_job as region_job_module
 from reformatters.ecmwf.aifs_ens.forecast.region_job import (
     EcmwfAifsEnsForecastRegionJob,
     EcmwfAifsEnsForecastSourceFileCoord,
@@ -325,6 +331,282 @@ def test_download_file_raises_when_all_sources_fail(
 
     with pytest.raises(FileNotFoundError):
         region_job.download_file(coord)
+
+
+def _server_error(status: int) -> GenericError:
+    return GenericError(
+        "Generic HTTP error: Error performing GET https://example.com/a.grib2 in 49.2s, "
+        "after 16 retries, max_retries: 16, retry_timeout: 300s  - "
+        f"Server returned non-2xx status code: {status}: <Error><Code>X</Code></Error>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("s3_error", "gcs_error", "expect_recorded"),
+    [
+        *[
+            pytest.param(_server_error(s), FileNotFoundError("gcs"), True, id=str(s))
+            for s in (500, 502, 503, 504)
+        ],
+        pytest.param(_server_error(503), None, False, id="503-gcs-succeeds"),
+        pytest.param(
+            FileNotFoundError("s3"), _server_error(503), False, id="404-gcs-503"
+        ),
+        pytest.param(
+            _server_error(429), FileNotFoundError("gcs"), False, id="throttled-429"
+        ),
+        pytest.param(
+            PermissionDeniedError("s3"), FileNotFoundError("gcs"), False, id="403"
+        ),
+        pytest.param(
+            GenericError("HTTP error: request or response body error"),
+            FileNotFoundError("gcs"),
+            False,
+            id="interrupted-body",
+        ),
+    ],
+)
+def test_download_file_records_only_unrecovered_s3_server_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    s3_error: Exception,
+    gcs_error: Exception | None,
+    expect_recorded: bool,
+) -> None:
+    region_job = _make_region_job()
+    coord = EcmwfAifsEnsForecastSourceFileCoord(
+        init_time=pd.Timestamp("2025-07-02T00:00"),
+        lead_time=pd.Timedelta("6h"),
+        ensemble_member=0,
+        data_var_group=[v for v in region_job.data_vars if v.name == "temperature_2m"],
+    )
+    _patch_pd_now(monkeypatch, pd.Timestamp("2025-07-02T12:00"))
+    _patch_index(monkeypatch, _CF_INDEX)
+
+    def fake_download(url: str, *_args: object, **_kwargs: object) -> Path:
+        error = s3_error if "ecmwf-forecasts.s3" in url else gcs_error
+        if error is not None:
+            raise error
+        return Path("downloaded")
+
+    monkeypatch.setattr(region_job_module, "http_download_to_disk", fake_download)
+
+    if gcs_error is None:
+        region_job.download_file(coord)
+    else:
+        with pytest.raises(type(gcs_error)):
+            region_job.download_file(coord)
+
+    assert region_job._s3_server_error_coords == ([coord] if expect_recorded else [])
+
+
+class _SmallStore:
+    """Runs the region job over a small grid into a local Icechunk store."""
+
+    var_names = (
+        "temperature_2m",
+        "geopotential_height_500hpa",
+        "downward_short_wave_radiation_flux_surface",
+        "pressure_reduced_to_mean_sea_level",
+    )
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        monkeypatch.setattr("os.cpu_count", lambda: 1)
+        # Treat the fixed init time as recent so S3 is tried first.
+        monkeypatch.setattr(
+            region_job_module, "_RECENT_CUTOFF", pd.Timedelta(days=36500)
+        )
+        monkeypatch.setattr(
+            region_job_module,
+            "grib_message_byte_ranges_from_index",
+            lambda _index_path, data_vars, **_kwargs: (
+                [self.var_names.index(v.name) for v in data_vars],
+                [self.var_names.index(v.name) + 1 for v in data_vars],
+            ),
+        )
+        monkeypatch.setattr(region_job_module, "http_download_to_disk", self._download)
+        monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "read_data", self._read)
+        self.tmp_path = tmp_path
+        self.seed = 0
+        self.s3_error: Exception | None = None
+        self.failing_var_names: tuple[str, ...] = self.var_names
+
+        config = EcmwfAifsEnsForecastTemplateConfig()
+        self.data_vars = [
+            item(v for v in config.data_vars if v.name == name)
+            for name in self.var_names
+        ]
+        ds = (
+            config.get_template(pd.Timestamp("2025-07-02T06:01"))
+            .to_dataset()[list(self.var_names)]
+            .isel(
+                lead_time=slice(4),
+                ensemble_member=slice(3),
+                latitude=slice(5),
+                longitude=slice(4),
+            )
+        )
+        for var in ds.data_vars.values():
+            var.encoding.update(chunks=(1, 4, 3, 2, 2), shards=(1, 4, 3, 4, 4))
+        self.template = xr.DataTree(ds)
+        self.store_factory = StoreFactory(
+            primary_storage_config=StorageConfig(
+                base_path="unused", format=DatasetFormat.ICECHUNK
+            ),
+            dataset_id=config.dataset_id,
+            template_config_version="test",
+        )
+        template_utils.write_metadata(self.template, self.store_factory)
+
+    def _download(
+        self,
+        url: str,
+        *_args: object,
+        byte_ranges: tuple[list[int], list[int]] | None = None,
+        **_kwargs: object,
+    ) -> Path:
+        path = self.tmp_path / f"{Path(url).name}-{uuid.uuid4().hex}"
+        if (
+            self.s3_error is not None
+            and url.endswith("-6h-enfo-pf.grib2")
+            and byte_ranges is not None
+            and self.var_names[byte_ranges[0][0]] in self.failing_var_names
+        ):
+            raise (
+                self.s3_error if "ecmwf-forecasts.s3" in url else FileNotFoundError(url)
+            )
+        path.touch()
+        return path
+
+    def _read(
+        self, coord: EcmwfAifsEnsForecastSourceFileCoord, data_var: EcmwfDataVar
+    ) -> ArrayFloat32:
+        step = int(coord.lead_time / pd.Timedelta("6h"))
+        rng = np.random.default_rng(
+            [
+                self.seed,
+                coord.init_time.hour,
+                self.var_names.index(data_var.name),
+                step,
+                coord.ensemble_member,
+            ]
+        )
+        # Increases with lead time by plausible amounts for the accumulated variable.
+        return (rng.uniform(1e5, 2e5, (5, 4)) + step * 1e6).astype(np.float32)
+
+    def run(self, *, seed: int, s3_error: Exception | None = None) -> None:
+        self.seed = seed
+        self.s3_error = s3_error
+        jobs = EcmwfAifsEnsForecastRegionJob.get_jobs(
+            self.tmp_path / f"{uuid.uuid4().hex}-tmp.zarr",
+            self.template,
+            "init_time",
+            self.data_vars,
+            "test",
+        )
+        EcmwfAifsEnsForecastRegionJob.process_worker_jobs(
+            jobs, self.store_factory, "main", 0, overwrite_chunks=True
+        )
+
+    def read(self) -> xr.Dataset:
+        return xr.open_zarr(
+            self.store_factory.primary_store(), decode_timedelta=True, chunks=None
+        ).load()
+
+
+@pytest.fixture
+def small_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _SmallStore:
+    return _SmallStore(monkeypatch, tmp_path)
+
+
+_FAILED = {"lead_time": pd.Timedelta("6h"), "ensemble_member": slice(1, None)}
+_STEP_AFTER_FAILED = {**_FAILED, "lead_time": pd.Timedelta("12h")}
+_ACCUMULATED = "downward_short_wave_radiation_flux_surface"
+
+
+def test_rerun_with_s3_server_error_keeps_stored_values(
+    small_store: _SmallStore,
+) -> None:
+    small_store.run(seed=1)
+    expected = small_store.read()
+    small_store.run(seed=2)
+    stored = small_store.read()
+    small_store.run(seed=1, s3_error=_server_error(503))
+
+    for name in small_store.var_names:
+        if name == _ACCUMULATED:
+            assert np.isfinite(stored[name].sel(_STEP_AFTER_FAILED)).all()
+            expected[name].loc[_FAILED] = np.nan
+            expected[name].loc[_STEP_AFTER_FAILED] = np.nan
+        else:
+            assert np.isfinite(stored[name]).all()
+            assert (stored[name] != expected[name]).any(("latitude", "longitude")).all()
+            expected[name].loc[_FAILED] = stored[name].sel(_FAILED)
+    xr.testing.assert_identical(small_store.read(), expected)
+
+
+def test_rerun_keeps_stored_values_only_for_variables_in_the_failed_download(
+    small_store: _SmallStore,
+) -> None:
+    small_store.run(seed=1)
+    expected = small_store.read()
+    small_store.run(seed=2)
+    stored = small_store.read()
+    small_store.failing_var_names = ("temperature_2m", "geopotential_height_500hpa")
+    small_store.run(seed=1, s3_error=_server_error(503))
+
+    for name in small_store.failing_var_names:
+        assert np.isfinite(stored[name]).all()
+        expected[name].loc[_FAILED] = stored[name].sel(_FAILED)
+    xr.testing.assert_identical(small_store.read(), expected)
+
+
+def test_keeping_stored_values_does_not_list_the_store(
+    small_store: _SmallStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Listing an Icechunk store blocks the event loop a concurrent upload is waiting on."""
+    list_dir = Mock(side_effect=AssertionError("listed the store"))
+    monkeypatch.setattr(IcechunkStore, "list_dir", list_dir)
+
+    small_store.run(seed=1, s3_error=_server_error(503))
+
+    assert list_dir.call_count == 0
+
+
+def test_rerun_with_missing_s3_file_writes_nan(small_store: _SmallStore) -> None:
+    small_store.run(seed=1)
+    small_store.run(seed=2, s3_error=FileNotFoundError("s3"))
+
+    rerun = small_store.read()
+    for name in small_store.var_names:
+        assert rerun[name].sel(_FAILED).isnull().all()
+
+
+def test_first_run_with_s3_server_error_writes_nan(small_store: _SmallStore) -> None:
+    small_store.run(seed=1, s3_error=_server_error(503))
+
+    first = small_store.read()
+    for name in small_store.var_names:
+        assert first[name].sel(_FAILED).isnull().all()
+    assert np.isfinite(first["temperature_2m"].sel(ensemble_member=0)).all()
+
+
+@pytest.mark.parametrize("s3_error", [None, FileNotFoundError("s3")])
+def test_store_is_not_read_without_s3_server_error(
+    small_store: _SmallStore,
+    monkeypatch: pytest.MonkeyPatch,
+    s3_error: Exception | None,
+) -> None:
+    small_store.run(seed=1)
+    open_array = Mock(wraps=zarr.open_array)
+    monkeypatch.setattr(region_job_module.zarr, "open_array", open_array)
+
+    small_store.run(seed=2, s3_error=s3_error)
+    assert open_array.call_count == 0
+
+    small_store.run(seed=2, s3_error=_server_error(503))
+    non_accumulated_vars = len(small_store.var_names) - 1
+    n_init_times = small_store.template.sizes["init_time"]
+    assert open_array.call_count == non_accumulated_vars * n_init_times
 
 
 def test_read_data(monkeypatch: pytest.MonkeyPatch) -> None:
