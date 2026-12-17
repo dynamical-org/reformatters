@@ -12,16 +12,17 @@ import requests
 import xarray as xr
 from icechunk import IcechunkStore
 
-from reformatters.common import template_utils
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import SourceFileResult, SourceFileStatus
 from reformatters.common.storage import DatasetFormat
+from reformatters.common.types import DatetimeLike
 from reformatters.nasa.imerg import region_job
 from reformatters.nasa.imerg.analysis_late import NasaImergAnalysisLateDataset
 from reformatters.nasa.imerg.template_config import APPEND_DIM_START
 from tests.common.dynamical_dataset_test import NOOP_STORAGE_CONFIG
 
 _TIMES = pd.date_range(APPEND_DIM_START, periods=9, freq="30min")
+_UPDATE_END = _TIMES[-1] + pd.Timedelta(minutes=30)
 _STARTS = tuple(_TIMES.strftime("%H%M%S"))
 _PRECIP = "precipitation_surface"
 _READ_ERROR = b"read-error"
@@ -31,34 +32,67 @@ type Failure = Literal["502", "read", "404"]
 
 class _SmallStore:
     def __init__(self, tmp_path: Path) -> None:
+        self.tmp_store = tmp_path / "imerg-tmp.zarr"
         self.dataset = NasaImergAnalysisLateDataset(
             primary_storage_config=replace(
                 NOOP_STORAGE_CONFIG, format=DatasetFormat.ICECHUNK
             ),
         )
-        config = self.dataset.template_config
-        template = config.get_template(_TIMES[-1] + config.append_dim_frequency)
+        self.failure: Failure | None = None
+        self.failed_times: tuple[int, ...] = ()
+        self.multiplier = 1
+
+    def template(self, end: DatetimeLike) -> xr.DataTree:
+        template = self.dataset.template_config.get_template(end)
         template = template.isel(latitude=slice(0, 5), longitude=slice(0, 4))
         for var in template.data_vars.values():
             var.encoding.update(chunks=(5, 2, 2), shards=(5, 4, 4))
         for dim in ("latitude", "longitude"):
             template[dim].encoding["chunks"] = (template.sizes[dim],)
-        self.jobs = self.dataset.region_job_class.get_jobs(
-            tmp_path / "imerg-tmp.zarr",
-            template,
-            "time",
-            config.data_vars,
-            "test-imerg",
-        )
-        self.failure: Failure | None = None
-        self.failed_times: tuple[int, ...] = ()
-        self.multiplier = 1
-        template_utils.write_metadata(template, self.dataset.store_factory)
+        return template
 
-    def run(self) -> dict[str, list[SourceFileResult]]:
-        return self.dataset.region_job_class.process_worker_jobs(
-            self.jobs, self.dataset.store_factory, "main", 0, overwrite_chunks=True
+    def backfill(self, steps: int = len(_TIMES)) -> None:
+        self.dataset.backfill_local(_TIMES[0] + pd.Timedelta(minutes=30 * steps))
+
+    def run_update_worker(
+        self, monkeypatch: pytest.MonkeyPatch, *forbidden_store_methods: str
+    ) -> dict[str, list[SourceFileResult]]:
+        jobs, _ = self.dataset.region_job_class.operational_update_jobs(
+            self.dataset.store_factory.primary_store(),
+            self.tmp_store,
+            self.template,
+            "time",
+            self.dataset.template_config.data_vars,
+            "test-imerg",
+            job_reference_time=_UPDATE_END,
         )
+        with monkeypatch.context() as worker:
+            for method in forbidden_store_methods:
+                worker.setattr(
+                    IcechunkStore, method, Mock(side_effect=AssertionError(method))
+                )
+            return self.dataset.region_job_class.process_worker_jobs(
+                jobs, self.dataset.store_factory, "main", 0, overwrite_chunks=True
+            )
+
+    def rerun_newest_shard(self) -> None:
+        self.dataset.backfill(
+            _UPDATE_END,
+            "test-backfill",
+            worker_index=0,
+            workers_total=1,
+            filter_start=_TIMES[5],
+            overwrite_chunks=True,
+        )
+
+    def update(self, monkeypatch: pytest.MonkeyPatch, workers: int = 1) -> None:
+        monkeypatch.setattr(
+            pd.Timestamp, "now", classmethod(lambda *_args, **_kwargs: _UPDATE_END)
+        )
+        for worker in range(workers):
+            self.dataset.update(
+                "test-update", worker_index=worker, workers_total=workers
+            )
 
     def read(self) -> xr.Dataset:
         return xr.open_zarr(
@@ -69,6 +103,8 @@ class _SmallStore:
 @pytest.fixture
 def small_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _SmallStore:
     store = _SmallStore(tmp_path)
+    monkeypatch.setitem(store.dataset.__dict__, "_get_template", store.template)
+    monkeypatch.setitem(store.dataset.__dict__, "_tmp_store", lambda: store.tmp_store)
 
     def open_raster(subdataset_path: str) -> object:
         _, path, variable = subdataset_path.split(":", 2)
@@ -111,31 +147,30 @@ def small_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _SmallStore:
     monkeypatch.setattr(rasterio, "open", open_raster)
     session = Mock(get=get_granule)
     monkeypatch.setattr(region_job, "get_earthdata_session", lambda: session)
+    monkeypatch.setattr(region_job, "get_pps_session", lambda: session)
     return store
 
 
 @pytest.mark.parametrize("failure", ["502", "read"])
-def test_rerun_keeps_stored_values_when_old_granules_fail(
+def test_update_keeps_stored_values_when_old_granules_fail(
     small_store: _SmallStore,
     monkeypatch: pytest.MonkeyPatch,
     failure: Failure,
 ) -> None:
-    small_store.run()
+    small_store.backfill()
     old = small_store.read()
     small_store.multiplier = 2
     small_store.failure = failure
     small_store.failed_times = (5, 7)
 
-    with monkeypatch.context() as worker:
-        for method in ("list", "list_dir", "list_prefix"):
-            worker.setattr(
-                IcechunkStore, method, Mock(side_effect=AssertionError(method))
-            )
-        results = small_store.run()
+    results = small_store.run_update_worker(
+        monkeypatch, "list", "list_dir", "list_prefix"
+    )
 
     restored = small_store.read()
     for name in old.data_vars:
-        expected = 2 * old[name].values
+        expected = old[name].values.copy()
+        expected[5:] *= 2
         if failure != "read" or name == _PRECIP:
             failed_indices = list(small_store.failed_times)
             expected[failed_indices] = old[name].values[failed_indices]
@@ -161,30 +196,35 @@ def test_rerun_keeps_stored_values_when_old_granules_fail(
         pytest.param(tuple(range(5)), id="entire-previous-shard"),
     ],
 )
-def test_rerun_keeps_failed_granules_when_new_shard_succeeds(
-    small_store: _SmallStore, failed_times: tuple[int, ...]
+def test_update_keeps_failed_granules_when_new_shard_succeeds(
+    small_store: _SmallStore,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_times: tuple[int, ...],
 ) -> None:
-    small_store.run()
+    small_store.backfill(steps=5)
     old = small_store.read()
     small_store.multiplier = 2
     small_store.failure = "404"
     small_store.failed_times = failed_times
-    small_store.run()
+    small_store.update(monkeypatch, workers=2)
 
     restored = small_store.read()
     failed_indices = list(failed_times)
     for name in old.data_vars:
         expected = 2 * old[name].values
         expected[failed_indices] = old[name].values[failed_indices]
+        previously_published = restored[name].values[:5]
         np.testing.assert_array_equal(
-            restored[name].values.view(np.uint32), expected.view(np.uint32)
+            previously_published.view(np.uint32), expected.view(np.uint32)
         )
+        assert np.isfinite(restored[name].values[5:]).all()
+    np.testing.assert_array_equal(restored["time"].values, _TIMES.values)
 
 
 def test_first_run_leaves_unavailable_old_granule_nan(small_store: _SmallStore) -> None:
     small_store.failure = "404"
     small_store.failed_times = (5,)
-    small_store.run()
+    small_store.backfill()
 
     stored = small_store.read()
     for var in stored.data_vars.values():
@@ -193,18 +233,64 @@ def test_first_run_leaves_unavailable_old_granule_nan(small_store: _SmallStore) 
         assert np.isfinite(var.values[6:]).all()
 
 
-def test_rerun_does_not_read_store_for_unpublished_granules(
+def test_update_does_not_read_store_for_unpublished_granules(
     small_store: _SmallStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    small_store.backfill(steps=7)
     small_store.failure = "404"
-    small_store.failed_times = (7, 8)
-    small_store.run()
+    small_store.failed_times = (7,)
     small_store.multiplier = 2
 
-    with monkeypatch.context() as worker:
-        for method in ("get", "get_partial_values", "get_ranges"):
-            worker.setattr(
-                IcechunkStore, method, Mock(side_effect=AssertionError(method))
-            )
-        small_store.run()
+    small_store.run_update_worker(
+        monkeypatch, "get", "get_partial_values", "get_ranges"
+    )
+
+
+@pytest.mark.parametrize(
+    "failed_times",
+    [
+        pytest.param((5, 6, 7, 8), id="entire-newest-shard"),
+        pytest.param((7, 8), id="newest-shard-tail"),
+    ],
+)
+def test_backfill_publishes_stored_values_when_newest_granules_fail(
+    small_store: _SmallStore, failed_times: tuple[int, ...]
+) -> None:
+    small_store.backfill()
+    old = small_store.read()
+    small_store.multiplier = 2
+    small_store.failure = "404"
+    small_store.failed_times = failed_times
+    small_store.rerun_newest_shard()
+
+    restored = small_store.read()
+    for name in old.data_vars:
+        expected = old[name].values.copy()
+        expected[5 : failed_times[0]] *= 2
+        np.testing.assert_array_equal(
+            restored[name].values.view(np.uint32), expected.view(np.uint32)
+        )
+
+
+def test_update_keeps_published_precipitation_when_only_quality_index_advances(
+    small_store: _SmallStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    small_store.backfill(steps=7)
+    published_end = _TIMES[6]
+    old_precipitation = small_store.read()[_PRECIP].sel(time=published_end)
+    small_store.failure = "read"
+    small_store.failed_times = (6, 7, 8)
+    monkeypatch.setattr(NasaImergAnalysisLateDataset, "validators", lambda self: [])
+    small_store.update(monkeypatch)
+
+    restored = small_store.read()
+    new_times = _TIMES[7:]
+    assert restored.indexes["time"][-1] == new_times[-1]
+    assert np.isfinite(
+        restored["precipitation_quality_index_surface"].sel(time=new_times).values
+    ).all()
+    assert np.isnan(restored[_PRECIP].sel(time=new_times).values).all()
+    np.testing.assert_array_equal(
+        restored[_PRECIP].sel(time=published_end).values, old_precipitation.values
+    )

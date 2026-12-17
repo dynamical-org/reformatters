@@ -129,6 +129,7 @@ class NasaImergAnalysisMaterializedRegionJob(
     MaterializedRegionJob[NasaImergDataVar, NasaImergAnalysisSourceFileCoord]
 ):
     run: ImergRun
+    published_end: Timestamp | None = None
     _primary_store: Store = PrivateAttr()
 
     def process(
@@ -145,15 +146,11 @@ class NasaImergAnalysisMaterializedRegionJob(
     ) -> list[NasaImergAnalysisSourceFileCoord]:
         results = super()._read_into_data_array(out, data_var, source_file_coords)
         succeeded = {c.time for c in results if c.status == SourceFileStatus.Succeeded}
-        is_last_shard = self.region.stop >= self.template_ds.sizes[self.append_dim]
-        if is_last_shard and not succeeded:
-            return results
-        last_success = max(succeeded) if is_last_shard else None
         failed = [
             i
             for i, c in enumerate(source_file_coords)
             if c.time not in succeeded
-            and (last_success is None or c.time < last_success)
+            and (self.published_end is None or c.time <= self.published_end)
         ]
         if not failed:
             return results
@@ -282,7 +279,7 @@ class NasaImergAnalysisMaterializedRegionJob(
         xr.DataTree,
     ]:
         existing_ds = xr.open_zarr(primary_store)
-        append_dim_start = existing_ds[append_dim].max()
+        published_end = pd.Timestamp(existing_ds[append_dim].max().item())
         append_dim_end = job_reference_time
         template_ds = get_template_fn(append_dim_end)
 
@@ -292,6 +289,8 @@ class NasaImergAnalysisMaterializedRegionJob(
             append_dim=append_dim,
             all_data_vars=all_data_vars,
             reformat_job_name=reformat_job_name,
-            filter_start=append_dim_start,
+            filter_start=published_end,
         )
-        return jobs, template_ds
+        return [
+            job.model_copy(update={"published_end": published_end}) for job in jobs
+        ], template_ds
