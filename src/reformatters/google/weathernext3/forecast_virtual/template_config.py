@@ -45,6 +45,7 @@ class GoogleWeathernext3ForecastVirtualTemplateConfig(
     grid_degrees: ClassVar[float]
     dataset_id_value: ClassVar[str]
     dataset_name_value: ClassVar[str]
+    dataset_version_value: ClassVar[str] = "0.1.0"
     dims: Dims = {ROOT: ("init_time", "statistic", "lead_time", "y", "x")}
     append_dim: AppendDim = "init_time"
     append_dim_start: Timestamp = pd.Timestamp("2026-01-01T00:00")
@@ -58,7 +59,7 @@ class GoogleWeathernext3ForecastVirtualTemplateConfig(
             description += " These variables are WeatherNext 3's station-trained head, defined everywhere."
         return DatasetAttributes(
             dataset_id=self.dataset_id_value,
-            dataset_version="0.1.0",
+            dataset_version=self.dataset_version_value,
             name=self.dataset_name_value,
             description=description,
             attribution=(
