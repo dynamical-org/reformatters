@@ -1,7 +1,9 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from pathlib import Path
+from threading import Thread
 from unittest.mock import Mock
 
 import numpy as np
@@ -12,7 +14,7 @@ import zarr
 from icechunk import IcechunkStore
 from obstore.exceptions import GenericError, PermissionDeniedError
 
-from reformatters.common import template_utils
+from reformatters.common import download, template_utils
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
@@ -397,6 +399,60 @@ def test_download_file_records_only_unrecovered_s3_server_errors(
             region_job.download_file(coord)
 
     assert region_job._s3_server_error_coords == ([coord] if expect_recorded else [])
+
+
+def test_download_file_recognizes_a_server_error_raised_by_the_downloader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(503)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    region_job = _make_region_job()
+    coord = EcmwfAifsEnsForecastSourceFileCoord(
+        init_time=pd.Timestamp("2025-07-02T00:00"),
+        lead_time=pd.Timedelta("6h"),
+        ensemble_member=0,
+        data_var_group=[v for v in region_job.data_vars if v.name == "temperature_2m"],
+    )
+    _patch_pd_now(monkeypatch, pd.Timestamp("2025-07-02T12:00"))
+    monkeypatch.setattr(
+        download, "_CLIENT_OPTIONS", {**download._CLIENT_OPTIONS, "allow_http": True}
+    )
+    monkeypatch.setattr(
+        download, "_RETRY_CONFIG", {**download._RETRY_CONFIG, "max_retries": 0}
+    )
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+
+        def download_from_server(
+            url: str, dataset_id: str, *, disk_cache: bool = False
+        ) -> Path:
+            if "ecmwf-forecasts.s3" not in url:
+                raise FileNotFoundError(url)
+            return download.http_download_to_disk(
+                f"http://127.0.0.1:{server.server_port}/{Path(url).name}",
+                dataset_id,
+                disk_cache=disk_cache,
+            )
+
+        monkeypatch.setattr(
+            region_job_module, "http_download_to_disk", download_from_server
+        )
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            with pytest.raises(FileNotFoundError):
+                region_job.download_file(coord)
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert region_job._s3_server_error_coords == [coord]
 
 
 class _SmallStore:
