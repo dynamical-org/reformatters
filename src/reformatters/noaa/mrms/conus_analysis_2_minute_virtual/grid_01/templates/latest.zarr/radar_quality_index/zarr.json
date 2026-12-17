@@ -1,0 +1,58 @@
+{
+  "shape": [
+    1,
+    3500,
+    7000
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        1,
+        3500,
+        7000
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": "NaN",
+  "codecs": [
+    {
+      "name": "gribberish",
+      "configuration": {
+        "var": "RadarQualityIndex_00.00",
+        "adjust_longitude_range": true,
+        "north_up": true
+      }
+    },
+    {
+      "name": "gzip",
+      "configuration": {
+        "level": 5
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "Radar data quality index",
+    "short_name": "rdqi",
+    "units": "1",
+    "comment": "Valid range 0 to 1. Mask values < 0.",
+    "step_type": "instant",
+    "coordinates": "radar_quality_index_precise_time spatial_ref",
+    "_FillValue": "AAAAAAAA+H8="
+  },
+  "dimension_names": [
+    "time",
+    "latitude",
+    "longitude"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

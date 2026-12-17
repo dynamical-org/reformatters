@@ -1,0 +1,64 @@
+{
+  "shape": [
+    1,
+    7000,
+    14000
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        1,
+        7000,
+        14000
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": "NaN",
+  "codecs": [
+    {
+      "name": "scale_offset",
+      "configuration": {
+        "scale": 1000
+      }
+    },
+    {
+      "name": "gribberish",
+      "configuration": {
+        "var": "MergedAzShear_0-2kmAGL_00.50",
+        "adjust_longitude_range": true,
+        "north_up": true
+      }
+    },
+    {
+      "name": "gzip",
+      "configuration": {
+        "level": 5
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "Azimuthal shear at 0-2 km above ground",
+    "short_name": "MergedAzShear_0-2kmAGL",
+    "units": "s-1",
+    "comment": "Zero also means no radar coverage.",
+    "step_type": "instant",
+    "coordinates": "azimuthal_shear_0_2000m_precise_time spatial_ref",
+    "_FillValue": "AAAAAAAA+H8="
+  },
+  "dimension_names": [
+    "time",
+    "latitude",
+    "longitude"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

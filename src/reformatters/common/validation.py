@@ -951,13 +951,17 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
 
     Positions past the store's append-dim extent are skipped: the window runs ahead of what
     the source has published, and an update grows the append dim only as far as the refs it
-    writes. So a wholly un-ingested recent stretch is CheckCurrentData's job, while an
-    interior gap still fails here.
+    writes. So a wholly un-ingested recent stretch is CheckCurrentData's job, while this
+    check covers interior gaps.
 
       (1.0,)      every append-dim position whole (default).
-      (0.5, 1.0)  the newest may be half-published (e.g. GEFS 35-day's slow long lead
+      (0.5, 1.0)  the newest may be half-ingested (e.g. GEFS 35-day's slow long lead
                   times); older append-dim positions whole.
       (0.0, 1.0)  the newest is excused entirely; every older position whole.
+
+    With `source_has_permanent_gaps`, expected files are those already in the manifest
+    or reported as published by the region job's discovery. The same tiers apply,
+    and a position with no expected files passes.
 
     `include_vars` / `exclude_vars` narrow the check to the source files carrying those
     variables — a file is expected when it carries any of them — so variables publishing
@@ -969,14 +973,13 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
     """
 
     min_present_fraction: tuple[float, ...] = (1.0,)
+    source_has_permanent_gaps: bool = False
 
     requires_virtual_dataset: ClassVar[bool] = True
 
     @pydantic.model_validator(mode="after")
     def _validate_thresholds(self) -> CheckVirtualManifestCompleteness:
         assert self.min_present_fraction, "min_present_fraction must be non-empty"
-        # If a real source ever leaves append-dim positions permanently incomplete, add
-        # an explicit opt-out field rather than relaxing this into a soft convention.
         assert self.min_present_fraction[-1] == 1.0, (
             "the last min_present_fraction tier holds for every older append-dim "
             "position, so it must be 1.0; loosen only the leading tiers, which cover "
@@ -1010,18 +1013,24 @@ class CheckVirtualManifestCompleteness(VariableSelection, Validator):
                 ),
             )
 
-        missing_per_position = Counter(
-            c.out_loc()[append_dim]
-            for c in region_job.filter_already_present(candidates, store)
-        )
+        missing = region_job.filter_already_present(candidates, store)
+        missing_per_position = Counter(c.out_loc()[append_dim] for c in missing)
+        present_per_position = expected_per_position - missing_per_position
+        if self.source_has_permanent_gaps and missing:
+            awaited_per_position = Counter(
+                c.out_loc()[append_dim]
+                for c, _ in region_job.discover_available(missing)
+            )
+        else:
+            awaited_per_position = missing_per_position
         problems = []
         for recency, position in enumerate(positions):
             required = self.min_present_fraction[
                 min(recency, len(self.min_present_fraction) - 1)
             ]
-            expected = expected_per_position[position]
-            present = expected - missing_per_position[position]
-            if present / expected < required:
+            present = present_per_position[position]
+            expected = present + awaited_per_position[position]
+            if expected and present / expected < required:
                 problems.append(
                     f"{append_dim}={position}: {present}/{expected} present "
                     f"({present / expected:.1%} < required {required:.0%})"

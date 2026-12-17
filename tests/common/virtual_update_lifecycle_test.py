@@ -74,6 +74,8 @@ ADOPTED_VIRTUAL_IDS = (
     "noaa-hrrr-analysis-virtual",
     "noaa-hrrr-forecast-18-hour-virtual",
     "noaa-hrrr-forecast-48-hour-virtual",
+    "noaa-mrms-conus-analysis-2-minute-0-01-degree-virtual",
+    "noaa-mrms-conus-analysis-2-minute-0-005-degree-virtual",
     "noaa-rtma-analysis-virtual",
     "noaa-rtma-ru-analysis-virtual",
     "noaa-urma-analysis-virtual",

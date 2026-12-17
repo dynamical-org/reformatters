@@ -583,6 +583,14 @@ ALLOWED_MISSING_STANDARD_NAME: set[str] = {
     # NASA IMERG quality index (dimensionless, no CF standard name)
     "precipitation_quality_index_surface",
     "flash_qpe_ffg_max_surface",
+    "radar_quality_index",
+    "maximum_estimated_hail_size",
+    "azimuthal_shear_0_2000m",
+    "azimuthal_shear_3000_6000m",
+    "rotation_track_0_2000m_30min",
+    "rotation_track_0_2000m_60min",
+    "rotation_track_3000_6000m_30min",
+    "rotation_track_3000_6000m_60min",
     "soil_water_runoff",
     "qa",
     # snowfall_surface is a snow depth rate (m s-1); CF has no standard name for this quantity
@@ -893,8 +901,15 @@ ECMWF_SHORTNAME_EXEMPT: set[str] = {
     "80sp",
     "80si",
     "80wdir",
-    # NOAA MRMS FLASH system (no ECMWF equivalent)
+    # NOAA MRMS products without ECMWF equivalents.
     "FLASH_QPE_FFGMAX",
+    "MESH",
+    "MergedAzShear_0-2kmAGL",
+    "MergedAzShear_3-6kmAGL",
+    "RotationTrack30min",
+    "RotationTrack60min",
+    "RotationTrackML30min",
+    "RotationTrackML60min",
     # NASA IMERG quality index (no ECMWF equivalent)
     "pqi",
     # HRRR forecast-48-hour-virtual fields with no ECMWF parameter-database entry.
@@ -982,8 +997,15 @@ ECMWF_LONGNAME_EXEMPT: set[str] = {
     "80 metre pressure",
     "80 metre wind speed",
     "80 metre wind direction",
-    # NOAA MRMS FLASH system (no ECMWF equivalent)
+    # NOAA MRMS products without ECMWF equivalents.
     "FLASH QPE-to-FFG percentage maximum",
+    "Maximum estimated hail size",
+    "Azimuthal shear at 0-2 km above ground",
+    "Azimuthal shear at 3-6 km above ground",
+    "Maximum 30-minute azimuthal shear at 0-2 km above ground",
+    "Maximum 60-minute azimuthal shear at 0-2 km above ground",
+    "Maximum 30-minute azimuthal shear at 3-6 km above ground",
+    "Maximum 60-minute azimuthal shear at 3-6 km above ground",
     # HRRR forecast-48-hour-virtual fields with no ECMWF parameter-database entry.
     "Aerosol optical thickness",
     "Boundary layer cloud cover",
@@ -1812,6 +1834,16 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
         "categorical_precipitation_type_surface",
         "flag_meanings",
         "noaa-mrms-conus-analysis-hourly",
+    ),
+    (
+        "categorical_precipitation_type_surface",
+        "flag_values",
+        "noaa-mrms-conus-analysis-2-minute-0-01-degree-virtual",
+    ),
+    (
+        "categorical_precipitation_type_surface",
+        "flag_meanings",
+        "noaa-mrms-conus-analysis-2-minute-0-01-degree-virtual",
     ),
     (
         "categorical_precipitation_type_surface",

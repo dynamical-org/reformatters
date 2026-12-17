@@ -33,6 +33,7 @@ def split_var_path(path: str) -> tuple[str | None, str]:
 type AttributeStr = Annotated[str, pydantic.Field(pattern=r"^[A-Z0-9].*[^.]$")]
 type Sentence = Annotated[str, pydantic.Field(pattern=r"^[A-Z].*\.$")]
 type SpatialResolution = Literal[
+    "0.005 degrees (~500m)",
     "0.01 degrees (~1km)",
     "0.05 degrees (~5km)",
     "0.0625 degrees (~7km)",
