@@ -61,4 +61,9 @@ class NasaImergAnalysisMaterializedDataset(
                 spatial_sampling="quarter",
                 append_dim_window=3,
             ),
+            validation.CheckRecentNans(
+                max_nan_fraction=0.9,
+                spatial_sampling="random_points",
+                sampled_points=8,
+            ),
         )

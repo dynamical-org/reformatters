@@ -1,5 +1,7 @@
+from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
+import icechunk
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,7 +10,6 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 from reformatters.common import validation
 from reformatters.nasa.imerg.analysis_early import NasaImergAnalysisEarlyDataset
-from reformatters.nasa.imerg.analysis_late import NasaImergAnalysisLateDataset
 from reformatters.nasa.imerg.dynamical_dataset import (
     NasaImergAnalysisMaterializedDataset,
 )
@@ -135,14 +136,75 @@ def test_operational_kubernetes_resources() -> None:
     assert "nasa-earthdata" in update_cron_job.secret_names
 
 
+@pytest.fixture
+def precipitation_window() -> xr.DataArray:
+    return xr.DataArray(
+        np.ones((14, 16, 16), dtype=np.float32),
+        name="precipitation_surface",
+        dims=("time", "latitude", "longitude"),
+        coords={
+            "time": pd.date_range("2020-01-01", periods=14, freq="30min"),
+            "latitude": np.linspace(89.95, -89.95, 16),
+            "longitude": np.linspace(-179.95, 179.95, 16),
+        },
+    )
+
+
+def _validate_imerg_window(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, precipitation: xr.DataArray
+) -> None:
+    dataset = NasaImergAnalysisEarlyDataset(primary_storage_config=NOOP_STORAGE_CONFIG)
+    now = (
+        pd.Timestamp(precipitation.time.values[-1])
+        + dataset.max_expected_delay
+        + pd.Timedelta(minutes=15)
+    )
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda *_args, **_kwargs: now))
+    repo = icechunk.Repository.create(
+        icechunk.local_filesystem_storage(str(tmp_path / "imerg.icechunk"))
+    )
+    session = repo.writable_session("main")
+    precipitation.to_dataset().to_zarr(
+        session.store,
+        consolidated=False,
+        encoding={"precipitation_surface": {"chunks": (5, 4, 4), "shards": (5, 8, 8)}},
+    )
+    session.commit("Write IMERG test data")
+    validation.validate_dataset(
+        dataset.validators(),
+        store=repo.readonly_session("main").store,
+        append_dim="time",
+        dataset_id=dataset.dataset_id,
+        append_dim_frequency=dataset.template_config.append_dim_frequency,
+        data_vars=dataset.template_config.data_vars,
+    )
+
+
 @pytest.mark.parametrize(
-    "dataset",
+    "gap",
     [
-        NasaImergAnalysisEarlyDataset(primary_storage_config=NOOP_STORAGE_CONFIG),
-        NasaImergAnalysisLateDataset(primary_storage_config=NOOP_STORAGE_CONFIG),
+        pytest.param(10, id="current-shard"),
+        pytest.param(6, id="previous-shard"),
     ],
 )
-def test_validators(dataset: NasaImergAnalysisMaterializedDataset) -> None:
-    validators = tuple(dataset.validators())
-    assert len(validators) == 2
-    assert all(isinstance(v, validation.Validator) for v in validators)
+def test_validators_report_missing_older_granule(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    precipitation_window: xr.DataArray,
+    gap: int,
+) -> None:
+    precipitation_window.values[gap] = np.nan
+    missing_time = pd.Timestamp(precipitation_window.time.values[gap]).isoformat()
+    with pytest.raises(validation.OperationalValidationError, match=missing_time):
+        _validate_imerg_window(monkeypatch, tmp_path, precipitation_window)
+
+
+def test_validators_accept_sparse_polar_gaps_in_partial_shard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, precipitation_window: xr.DataArray
+) -> None:
+    precipitation_window.values[:, 0, 0] = np.nan
+    precipitation_window.values[-1, -1, 1] = np.nan
+    default_rng = np.random.default_rng
+    monkeypatch.setattr(np.random, "default_rng", lambda: default_rng(0))
+
+    _validate_imerg_window(monkeypatch, tmp_path, precipitation_window)
