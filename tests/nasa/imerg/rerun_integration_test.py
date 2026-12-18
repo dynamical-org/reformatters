@@ -194,6 +194,36 @@ def test_update_keeps_stored_values_when_old_granules_fail(
 @pytest.mark.parametrize(
     "failed_times",
     [
+        pytest.param(tuple(range(4, len(_TIMES))), id="published-tail"),
+        pytest.param(tuple(range(len(_TIMES))), id="no-downloads-succeed"),
+    ],
+)
+def test_update_publishes_without_retracting_when_published_end_fails(
+    small_store: _SmallStore,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_times: tuple[int, ...],
+) -> None:
+    small_store.backfill(steps=5)
+    old = small_store.read()
+    repo, _ = small_store.dataset.store_factory.icechunk_primary_and_replica_repos()
+    old_snapshot = repo.lookup_branch("main")
+    small_store.failure = "404"
+    small_store.failed_times = failed_times
+
+    small_store.update(monkeypatch, workers=2)
+
+    assert repo.lookup_branch("main") != old_snapshot
+    restored = small_store.read()
+    np.testing.assert_array_equal(restored["time"].values, old["time"].values)
+    for name in old.data_vars:
+        np.testing.assert_array_equal(
+            restored[name].values.view(np.uint32), old[name].values.view(np.uint32)
+        )
+
+
+@pytest.mark.parametrize(
+    "failed_times",
+    [
         pytest.param((3, 4), id="previous-shard-tail"),
         pytest.param(tuple(range(5)), id="entire-previous-shard"),
     ],

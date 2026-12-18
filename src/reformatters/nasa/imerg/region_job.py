@@ -24,6 +24,7 @@ from reformatters.common.region_job import (
     CoordinateValue,
     RegionJob,
     SourceFileCoord,
+    SourceFileResult,
     SourceFileStatus,
 )
 from reformatters.common.retry import retry
@@ -189,6 +190,16 @@ class NasaImergAnalysisMaterializedRegionJob(
             f"Filled {len(failed)} failed half-hours of {data_var.name} from the store"
         )
         return results
+
+    def update_template_with_results(
+        self, process_results: Mapping[str, Sequence[SourceFileResult]]
+    ) -> xr.DataTree:
+        trimmed = super().update_template_with_results(process_results)
+        assert self.published_end is not None
+        times = trimmed.indexes["time"]
+        if times.empty or times[-1] < self.published_end:
+            return self.template_ds.sel(time=slice(None, self.published_end))
+        return trimmed
 
     def generate_source_file_coords(
         self,
