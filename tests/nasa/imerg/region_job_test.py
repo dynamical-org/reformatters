@@ -370,9 +370,9 @@ def test_gesdisc_retry_limit_stops_outage_and_bounds_each_redirect_hop(
         if not redirected_probe:
             advance(15)
             return urllib3.HTTPResponse(status=502)
-        assert timeout.connect_timeout == 1
-        assert timeout.read_timeout == 2
-        advance(3)
+        assert timeout.connect_timeout == 3
+        assert timeout.read_timeout == 10
+        advance(13)
         if len(hops) <= 2:
             location = (
                 f"https://{login}/oauth/authorize"
@@ -403,7 +403,7 @@ def test_gesdisc_retry_limit_stops_outage_and_bounds_each_redirect_hop(
         (failed,) = job._download_processing_group([later], [])
         assert failed.status == SourceFileStatus.DownloadFailed
         assert hops == [archive, login, archive]
-        assert elapsed == 9
+        assert elapsed == 39
 
 
 def test_gesdisc_rate_limit_exhaustion_does_not_reduce_retries(

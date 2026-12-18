@@ -232,7 +232,7 @@ class NasaImergAnalysisMaterializedRegionJob(
         # Earthdata sessions and adapters are private to each download thread.
         adapter.max_retries = Retry(total=0)
         try:
-            return session.get(url, timeout=(1, 2), stream=True, allow_redirects=True)
+            return session.get(url, timeout=(3, 10), stream=True, allow_redirects=True)
         finally:
             adapter.max_retries = retries
 
