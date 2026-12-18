@@ -157,7 +157,10 @@ class EcmwfAifsEnsForecastRegionJob(
             try:
                 return self._download_from_source(coord, source)
             except GenericError as e:
-                if source == "s3" and re.search(r"status code: 5\d\d", str(e)):
+                if source == "s3" and re.match(
+                    r"5\d\d\b",
+                    str(e).partition("Server returned non-2xx status code: ")[2],
+                ):
                     s3_server_error = True
                 raise
 
