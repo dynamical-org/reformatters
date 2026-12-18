@@ -1,15 +1,20 @@
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.parse import urlparse
 
 import numpy as np
 import pandas as pd
 import pytest
 import rasterio
 import requests
+import urllib3
 import xarray as xr
+from urllib3.connection import HTTPSConnection
 
 from reformatters.common.download import is_not_found
 from reformatters.common.pydantic import replace
+from reformatters.common.region_job import SourceFileStatus
 from reformatters.nasa.imerg.analysis_early.region_job import (
     NasaImergAnalysisEarlyRegionJob,
 )
@@ -30,6 +35,7 @@ from reformatters.nasa.imerg.template_config import (
     MM_PER_HR_TO_KG_M2_S,
     SOURCE_FILL_VALUE,
 )
+from reformatters.nasa.nasa_auth import _session_with_retries
 
 
 def test_variant_region_jobs_carry_run() -> None:
@@ -178,6 +184,139 @@ def _patch_sessions(
     )
 
 
+@pytest.mark.parametrize("failure", ["502", "connection-reset", "read-timeout"])
+def test_download_switches_gesdisc_to_single_attempts_and_recovers(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    first = NasaImergAnalysisSourceFileCoord(
+        run="early", time=pd.Timestamp("2001-06-15")
+    )
+    later = replace(first, time=first.time + pd.Timedelta(minutes=30))
+    body = _HDF5_MAGIC + b"granule"
+    requests_sent: list[str] = []
+    recovered = False
+    candidates = first.candidate_urls()[: 1 if failure == "502" else 2]
+    full_attempts = [urlparse(url).path for _, url in candidates for _ in range(6)]
+
+    def assert_full_retries(job: NasaImergAnalysisEarlyRegionJob) -> None:
+        requests_sent.clear()
+        (failed,) = job._download_processing_group([first], [])
+        assert failed.status == SourceFileStatus.DownloadFailed
+        assert requests_sent == full_attempts * 6
+
+    def request(
+        pool: urllib3.HTTPSConnectionPool,
+        conn: HTTPSConnection,
+        _method: str,
+        url: str,
+        **_kwargs: object,
+    ) -> urllib3.HTTPResponse:
+        requests_sent.append(url)
+        if recovered:
+            return urllib3.HTTPResponse(
+                status=200, body=BytesIO(body), preload_content=False
+            )
+        if failure == "connection-reset":
+            raise urllib3.exceptions.NewConnectionError(conn, "Connection reset")
+        if failure == "read-timeout":
+            raise urllib3.exceptions.ReadTimeoutError(pool, url, "Read timed out")
+        return urllib3.HTTPResponse(status=502)
+
+    monkeypatch.setattr(urllib3.HTTPSConnectionPool, "_make_request", request)
+    pps = MagicMock()
+    pps.get.return_value = _fake_response(body)
+    with _session_with_retries() as session:
+        session.trust_env = False
+        _patch_sessions(
+            monkeypatch, tmp_path, pps=pps, earthdata=MagicMock(wraps=session)
+        )
+        sleep = MagicMock()
+        monkeypatch.setattr("reformatters.common.retry.time.sleep", sleep)
+        job = _job()
+        assert_full_retries(job)
+
+        sleep.reset_mock()
+        requests_sent.clear()
+        (failed,) = job._download_processing_group([later], [])
+        assert failed.status == SourceFileStatus.DownloadFailed
+        assert job.download_file(_recent_coord()).read_bytes() == body
+        pps.get.assert_called_once()
+        assert requests_sent == [urlparse(later.get_url()).path]
+        sleep.assert_not_called()
+
+        requests_sent.clear()
+        recovered = True
+        assert job.download_file(later).read_bytes() == body
+        assert requests_sent == [urlparse(later.get_url()).path]
+
+        recovered = False
+        assert_full_retries(job)
+        assert_full_retries(_job())
+    first_drop, restore, second_drop, fresh_drop = [
+        record
+        for record in caplog.records
+        if record.levelname == "WARNING"
+        and record.name == "reformatters.nasa.imerg.region_job"
+    ]
+    cause = {
+        "502": "502",
+        "connection-reset": "Connection reset",
+        "read-timeout": "Read timed out",
+    }[failure]
+    for warning in (first_drop, second_drop, fresh_drop):
+        assert "single GES DISC attempts" in warning.message
+        assert cause in warning.message
+    assert "Restored full GES DISC retries" in restore.message
+
+
+@pytest.mark.parametrize(
+    "transient_502", [False, True], ids=["healthy", "transient-502"]
+)
+def test_download_keeps_using_gesdisc_when_adapter_returns_a_granule(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, transient_502: bool
+) -> None:
+    first = NasaImergAnalysisSourceFileCoord(
+        run="early", time=pd.Timestamp("2001-06-15")
+    )
+    later = replace(first, time=first.time + pd.Timedelta(minutes=30))
+    body = _HDF5_MAGIC + b"granule"
+    requests_sent: list[str] = []
+
+    def request(
+        _pool: urllib3.HTTPSConnectionPool,
+        _conn: HTTPSConnection,
+        _method: str,
+        url: str,
+        **_kwargs: object,
+    ) -> urllib3.HTTPResponse:
+        requests_sent.append(url)
+        if transient_502 and len(requests_sent) == 1:
+            return urllib3.HTTPResponse(status=502)
+        return urllib3.HTTPResponse(
+            status=200, body=BytesIO(body), preload_content=False
+        )
+
+    monkeypatch.setattr(urllib3.HTTPSConnectionPool, "_make_request", request)
+    with _session_with_retries() as session:
+        session.trust_env = False
+        pps = MagicMock()
+        _patch_sessions(
+            monkeypatch, tmp_path, pps=pps, earthdata=MagicMock(wraps=session)
+        )
+        job = _job()
+        assert job.download_file(first).read_bytes() == body
+        assert job.download_file(later).read_bytes() == body
+        pps.get.assert_not_called()
+
+    assert requests_sent == [
+        *[urlparse(first.get_url()).path] * (2 if transient_502 else 1),
+        urlparse(later.get_url()).path,
+    ]
+
+
 def test_download_file_falls_through_connection_error_to_archive(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -208,11 +347,17 @@ def test_download_file_rejects_non_hdf5_body(
     session.get.return_value.status_code = status
     _patch_sessions(monkeypatch, tmp_path, pps=session, earthdata=session)
 
-    coord = _recent_coord()
+    coord = NasaImergAnalysisSourceFileCoord(
+        run="early", time=pd.Timestamp("2001-06-15")
+    )
+    job = _job()
     with pytest.raises(FileNotFoundError) as caught:
-        _job().download_file(coord)
+        job.download_file(coord)
     assert coord.candidate_urls()[-1][1] in str(caught.value)
     assert ("404 Not Found" if status == 404 else "Non-HDF5 body") in str(caught.value)
+    session.get.return_value = _fake_response(_HDF5_MAGIC + b"next-granule")
+    later = replace(coord, time=coord.time + pd.Timedelta(minutes=30))
+    assert job.download_file(later).read_bytes() == _HDF5_MAGIC + b"next-granule"
 
 
 def test_download_file_all_sources_connection_error_raises_file_not_found(

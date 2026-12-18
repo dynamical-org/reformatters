@@ -11,6 +11,7 @@ import rasterio
 import requests
 import xarray as xr
 from icechunk import IcechunkStore
+from requests.adapters import HTTPAdapter
 
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import SourceFileResult, SourceFileStatus
@@ -146,6 +147,7 @@ def small_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _SmallStore:
     )
     monkeypatch.setattr(rasterio, "open", open_raster)
     session = Mock(get=get_granule)
+    session.get_adapter.return_value = HTTPAdapter()
     monkeypatch.setattr(region_job, "get_earthdata_session", lambda: session)
     monkeypatch.setattr(region_job, "get_pps_session", lambda: session)
     return store

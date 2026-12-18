@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from threading import Event, Lock
 from typing import Literal, assert_never
 from urllib.parse import urlparse
 
@@ -10,6 +11,8 @@ import requests
 import xarray as xr
 import zarr
 from pydantic import PrivateAttr
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from zarr.abc.store import Store
 
 from reformatters.common.config_models import mask_source_fill_value_inplace
@@ -131,6 +134,8 @@ class NasaImergAnalysisMaterializedRegionJob(
     run: ImergRun
     published_end: Timestamp | None = None
     _primary_store: Store = PrivateAttr()
+    _gesdisc_single_attempt: Event = PrivateAttr(default_factory=Event)
+    _gesdisc_retry_lock: Lock = PrivateAttr(default_factory=Lock)
 
     def process(
         self, primary_store: Store, replica_stores: list[Store]
@@ -178,64 +183,140 @@ class NasaImergAnalysisMaterializedRegionJob(
             for time in processing_region_ds["time"].values
         ]
 
+    def _set_gesdisc_retry_mode(
+        self, failure: requests.RequestException | None
+    ) -> None:
+        with self._gesdisc_retry_lock:
+            if failure is None and self._gesdisc_single_attempt.is_set():
+                self._gesdisc_single_attempt.clear()
+                log.warning(
+                    "Restored full GES DISC retries after a successful download"
+                )
+            elif failure is not None and not self._gesdisc_single_attempt.is_set():
+                self._gesdisc_single_attempt.set()
+                log.warning(f"Using single GES DISC attempts after {failure}")
+
+    @staticmethod
+    def _request_granule(
+        session: requests.Session, url: str, *, single_attempt: bool
+    ) -> requests.Response:
+        if not single_attempt:
+            return session.get(url, timeout=30, stream=True, allow_redirects=True)
+        adapter = session.get_adapter(url)
+        assert isinstance(adapter, HTTPAdapter)
+        retries = adapter.max_retries
+        # Earthdata sessions and adapters are private to each download thread.
+        adapter.max_retries = Retry(total=0)
+        try:
+            return session.get(url, timeout=(3, 12), stream=True, allow_redirects=True)
+        finally:
+            adapter.max_retries = retries
+
+    def _download_candidate(
+        self, session: requests.Session, url: str, *, single_attempt: bool = False
+    ) -> Path | str | ValueError:
+        response = self._request_granule(session, url, single_attempt=single_attempt)
+        if response.status_code == 404:
+            return f"404 Not Found at {url}"
+        response.raise_for_status()
+        local_path = get_local_path(
+            self.template_ds.attrs["dataset_id"], path=urlparse(url).path
+        )
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(local_path, "wb") as f:
+            f.writelines(response.iter_content(chunk_size=8192))
+        with open(local_path, "rb") as f:
+            is_hdf5 = f.read(len(_HDF5_MAGIC)) == _HDF5_MAGIC
+        if not is_hdf5:
+            # GES DISC serves an HTML/JSON error body (not a 404) for a
+            # not-yet-published granule; skip it rather than handing a
+            # non-HDF5 file to the reader.
+            return f"Non-HDF5 body from {url}"
+        try:
+            for data_var in self.data_vars:
+                subdataset = f"HDF5:{local_path}:{data_var.internal_attrs.h5_path}"
+                with rasterio.open(subdataset):
+                    pass
+        except rasterio.errors.RasterioIOError as e:
+            return ValueError(f"Unreadable HDF5 body from {url}: {e}")
+        return local_path
+
     def download_file(self, coord: NasaImergAnalysisSourceFileCoord) -> Path:
-        def _download() -> Path:
+        single_attempt = self._gesdisc_single_attempt.is_set()
+        not_found = f"No IMERG granule found for {coord.run} {coord.time}"
+        archive_error: requests.RequestException | None = None
+
+        def _download() -> Path | str:
+            nonlocal archive_error
+            archive_error = None
             last_failure = "no candidates"
             unreadable_error: ValueError | None = None
             for source, url in coord.candidate_urls():
+                if source == "gesdisc":
+                    if single_attempt:
+                        # The archive probe runs outside the file retry loop.
+                        return url
+                    archive_error = None
                 session = (
                     get_pps_session()
                     if source == "jsimpson"
                     else get_earthdata_session()
                 )
                 try:
-                    response = session.get(
-                        url, timeout=30, stream=True, allow_redirects=True
-                    )
-                    if response.status_code == 404:
-                        last_failure = f"404 Not Found at {url}"
-                        continue
-                    response.raise_for_status()
-                    local_path = get_local_path(
-                        self.template_ds.attrs["dataset_id"], path=urlparse(url).path
-                    )
-                    local_path.parent.mkdir(parents=True, exist_ok=True)
-                    with open(local_path, "wb") as f:
-                        f.writelines(response.iter_content(chunk_size=8192))
+                    candidate = self._download_candidate(session, url)
                 except requests.ConnectionError as e:
                     # jsimpson resets the connection for a not-yet-published
                     # granule rather than returning 404; fall through to the
                     # next candidate (e.g. the GES DISC archive).
+                    if source == "gesdisc":
+                        archive_error = e
                     last_failure = f"Connection failed for {url}: {e}"
                     continue
-                with open(local_path, "rb") as f:
-                    is_hdf5 = f.read(len(_HDF5_MAGIC)) == _HDF5_MAGIC
-                if not is_hdf5:
-                    # GES DISC serves an HTML/JSON error body (not a 404) for a
-                    # not-yet-published granule; skip it rather than handing a
-                    # non-HDF5 file to the reader.
-                    last_failure = f"Non-HDF5 body from {url}"
-                    continue
-                try:
-                    for data_var in self.data_vars:
-                        subdataset = (
-                            f"HDF5:{local_path}:{data_var.internal_attrs.h5_path}"
+                except (
+                    requests.exceptions.RetryError,
+                    requests.Timeout,
+                    requests.HTTPError,
+                ) as e:
+                    if source == "gesdisc" and (
+                        not isinstance(e, requests.HTTPError)
+                        or (
+                            e.response is not None
+                            and 500 <= e.response.status_code < 600
                         )
-                        with rasterio.open(subdataset):
-                            pass
-                except rasterio.errors.RasterioIOError as e:
-                    unreadable_error = ValueError(
-                        f"Unreadable HDF5 body from {url}: {e}"
-                    )
-                    continue
-                return local_path
+                    ):
+                        archive_error = e
+                    raise
+                match candidate:
+                    case Path():
+                        if source == "gesdisc":
+                            self._set_gesdisc_retry_mode(None)
+                        return candidate
+                    case ValueError():
+                        unreadable_error = candidate
+                    case str():
+                        last_failure = candidate
             if unreadable_error is not None:
+                archive_error = None
                 raise unreadable_error
-            raise FileNotFoundError(
-                f"No IMERG granule found for {coord.run} {coord.time}: {last_failure}"
-            )
+            raise FileNotFoundError(f"{not_found}: {last_failure}")
 
-        return retry(_download, max_attempts=6)
+        try:
+            result = retry(_download, max_attempts=6)
+        except Exception:
+            if archive_error is not None:
+                self._set_gesdisc_retry_mode(archive_error)
+            raise
+        if isinstance(result, Path):
+            return result
+        candidate = self._download_candidate(
+            get_earthdata_session(), result, single_attempt=True
+        )
+        if isinstance(candidate, ValueError):
+            raise candidate
+        if isinstance(candidate, str):
+            raise FileNotFoundError(f"{not_found}: {candidate}")
+        self._set_gesdisc_retry_mode(None)
+        return candidate
 
     def read_data(
         self,
