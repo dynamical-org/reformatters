@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from threading import Event, Lock
-from typing import Literal, assert_never, cast
+from typing import Literal, assert_never
 from urllib.parse import urlparse
 
 import numpy as np
@@ -13,7 +13,6 @@ import zarr
 from pydantic import PrivateAttr
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from urllib3.util.timeout import Timeout
 from zarr.abc.store import Store
 
 from reformatters.common.config_models import mask_source_fill_value_inplace
@@ -218,14 +217,10 @@ class NasaImergAnalysisMaterializedRegionJob(
         url: str,
         *,
         single_attempt: bool,
-        timeout: float | Timeout,
+        timeout: float | tuple[float, float],
     ) -> requests.Response:
-        # Requests passes urllib3 timeout objects through to its adapter.
-        request_timeout = cast("float | tuple[float, float]", timeout)
         if not single_attempt:
-            return session.get(
-                url, timeout=request_timeout, stream=True, allow_redirects=True
-            )
+            return session.get(url, timeout=timeout, stream=True, allow_redirects=True)
         adapter = session.get_adapter(url)
         assert isinstance(adapter, HTTPAdapter)
         retries = adapter.max_retries
@@ -242,7 +237,7 @@ class NasaImergAnalysisMaterializedRegionJob(
         url: str,
         *,
         single_attempt: bool = False,
-        timeout: float | Timeout = 30,
+        timeout: float | tuple[float, float] = 30,
     ) -> Path | str | ValueError:
         response = self._request_granule(
             session, url, single_attempt=single_attempt, timeout=timeout
@@ -307,9 +302,7 @@ class NasaImergAnalysisMaterializedRegionJob(
                     candidate = self._download_candidate(
                         session,
                         url,
-                        timeout=Timeout(total=20, connect=3, read=17)
-                        if source == "gesdisc"
-                        else 30,
+                        timeout=(3, 17) if source == "gesdisc" else 30,
                     )
                 except requests.RequestException as e:
                     if source == "gesdisc" and _is_gesdisc_outage(e):

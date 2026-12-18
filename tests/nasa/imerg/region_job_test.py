@@ -294,11 +294,6 @@ def test_download_keeps_using_gesdisc_when_adapter_returns_a_granule(
     later = replace(first, time=first.time + pd.Timedelta(minutes=30))
     body = _HDF5_MAGIC + b"granule"
     requests_sent: list[str] = []
-    elapsed = 0.0
-
-    def advance(seconds: float) -> None:
-        nonlocal elapsed
-        elapsed += seconds
 
     def request(
         _pool: urllib3.HTTPSConnectionPool,
@@ -311,23 +306,18 @@ def test_download_keeps_using_gesdisc_when_adapter_returns_a_granule(
         if (
             url == urlparse(later.get_url()).path and requests_sent.count(url) == 1
         ) or len(requests_sent) <= transient_502s:
-            advance(15)
             return urllib3.HTTPResponse(status=502)
         return urllib3.HTTPResponse(
             status=200, body=BytesIO(body), preload_content=False
         )
 
     monkeypatch.setattr(urllib3.HTTPSConnectionPool, "_make_request", request)
-    monkeypatch.setattr(
-        "reformatters.nasa.imerg.region_job.monotonic", lambda: elapsed, raising=False
-    )
     with _session_with_retries() as session:
         session.trust_env = False
         pps = MagicMock()
         _patch_sessions(
             monkeypatch, tmp_path, pps=pps, earthdata=MagicMock(wraps=session)
         )
-        monkeypatch.setattr("reformatters.common.retry.time.sleep", advance)
         job = _job()
         assert job.download_file(first).read_bytes() == body
         assert job.download_file(later).read_bytes() == body
@@ -368,6 +358,9 @@ def test_gesdisc_retry_limit_stops_outage_and_bounds_each_redirect_hop(
     ) -> urllib3.HTTPResponse:
         hops.append(pool.host)
         if not redirected_probe:
+            timeout.start_connect()
+            assert timeout.connect_timeout == 3
+            assert timeout.read_timeout == 17
             advance(15)
             return urllib3.HTTPResponse(status=502)
         assert timeout.connect_timeout == 3
