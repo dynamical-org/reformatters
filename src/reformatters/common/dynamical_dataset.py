@@ -455,6 +455,8 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
     ) -> None:
         """Run dataset reformatting using Kubernetes index jobs.
 
+        Chunk-writing jobs require a configured operational update CronJob.
+
         See docs/backfill.md for usage.
         """
         assert self._can_run_in_kubernetes(), (

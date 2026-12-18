@@ -16,13 +16,6 @@ from reformatters.ecmwf.archive_gribs.forecast_46_day_archiver import (
     EcmwfIfsEns46DayGribArchiver,
 )
 from reformatters.ecmwf.archive_gribs.request_shards import initialization_selections
-from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day15DegreeDataset,
-)
-from reformatters.ecmwf.ifs_ens.forecast_46_day_6_hourly_1_5_degree.dynamical_dataset import (
-    EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset,
-)
-from tests.common.dynamical_dataset_test import NOOP_STORAGE_CONFIG
 
 runner = CliRunner()
 
@@ -164,8 +157,8 @@ def test_archiver_is_not_a_dataset_and_defines_no_reformat_crons() -> None:
 @pytest.mark.parametrize(
     ("prod", "destination", "readiness", "expected_triggers"),
     [
-        (True, ARCHIVE_RCLONE_ROOT, [True, True], 4),
-        (True, ARCHIVE_RCLONE_ROOT, [True, False], 4),
+        (True, ARCHIVE_RCLONE_ROOT, [True, True], 2),
+        (True, ARCHIVE_RCLONE_ROOT, [True, False], 2),
         (True, ARCHIVE_RCLONE_ROOT, [False, True], 0),
         (True, ARCHIVE_RCLONE_ROOT, [], 0),
         (False, ARCHIVE_RCLONE_ROOT, [True], 0),
@@ -173,7 +166,7 @@ def test_archiver_is_not_a_dataset_and_defines_no_reformat_crons() -> None:
     ],
 )
 @pytest.mark.parametrize("newest_first", [True, False])
-def test_archive_triggers_after_completion(
+def test_archive_triggers_only_subs_after_completion(
     monkeypatch: pytest.MonkeyPatch,
     prod: bool,
     destination: str,
@@ -215,8 +208,6 @@ def test_archive_triggers_after_completion(
         assert submit.call_count == expected_triggers
         if expected_triggers:
             assert {call.args[0] for call in first_calls} == {
-                "ecmwf-ifs-ens-46-day-daily-update",
-                "ecmwf-ifs-ens-46-day-6-hourly-update",
                 "ecmwf-ifs-subs-46-day-daily-update",
                 "ecmwf-ifs-subs-46-day-6-hourly-update",
             }
@@ -228,30 +219,6 @@ def test_archive_triggers_after_completion(
         submit.reset_mock()
         archiver.archive_grib_files("different-archive-job", dst_root_path=destination)
         assert submit.call_args_list == first_calls
-
-
-def test_trigger_targets_keep_their_cron_backstops() -> None:
-    for dataset, name, schedule in (
-        (
-            EcmwfIfsEnsForecast46Day15DegreeDataset(
-                primary_storage_config=NOOP_STORAGE_CONFIG
-            ),
-            "ecmwf-ifs-ens-46-day-daily-update",
-            "5 10 * * *",
-        ),
-        (
-            EcmwfIfsEnsForecast46Day6Hourly15DegreeDataset(
-                primary_storage_config=NOOP_STORAGE_CONFIG
-            ),
-            "ecmwf-ifs-ens-46-day-6-hourly-update",
-            "5 10 * * *",
-        ),
-    ):
-        (cron,) = dataset.operational_kubernetes_resources("image")
-        assert cron.name == name
-        assert cron.schedule == schedule
-        assert not cron.suspend
-        assert cron.service_account_name == SERVICE_ACCOUNT
 
 
 def test_archive_failure_does_not_submit_updates(

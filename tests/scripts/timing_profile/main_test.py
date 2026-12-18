@@ -190,7 +190,7 @@ def test_unknown_dataset_is_rejected() -> None:
 
 def test_trigger_producers_include_archivers() -> None:
     producers = trigger_producers()
-    assert producers["ecmwf-ifs-ens-46-day-daily-update"] == [
+    assert producers["ecmwf-ifs-subs-46-day-daily-update"] == [
         "ecmwf-ifs-ens-46-day-gribs"
     ]
     assert producers["noaa-gfs-forecast-update"] == ["noaa-gfs-forecast-virtual"]
