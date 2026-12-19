@@ -1,14 +1,20 @@
 from concurrent.futures import ThreadPoolExecutor
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from pathlib import Path
+from threading import Thread
+from time import monotonic
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import numpy as np
+import obstore.store
 import pandas as pd
 import pytest
 import xarray as xr
 
-from reformatters.common import template_utils
+from reformatters.common import download, template_utils
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
@@ -20,6 +26,9 @@ from reformatters.ecmwf.aifs_ens.forecast.template_config import (
     EcmwfAifsEnsForecastTemplateConfig,
 )
 from reformatters.ecmwf.ecmwf_config_models import EcmwfDataVar
+
+if TYPE_CHECKING:
+    from obstore._store import ClientConfig, RetryConfig
 
 
 def test_source_file_coord_url_cf() -> None:
@@ -168,7 +177,9 @@ def _patch_index(monkeypatch: pytest.MonkeyPatch, index_text: str) -> None:
     monkeypatch.setattr("pandas.read_json", lambda path, **kwargs: mock_index_df)
 
 
-def test_download_file_cf(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_file_cf_waits_longer_to_retry_both_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     region_job = _make_region_job()
     config = EcmwfAifsEnsForecastTemplateConfig()
     t2m_var = item(v for v in config.data_vars if v.name == "temperature_2m")
@@ -180,25 +191,82 @@ def test_download_file_cf(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     # Recent: 12h after init_time, S3 should be tried first.
     _patch_pd_now(monkeypatch, pd.Timestamp("2025-07-02T12:00"))
-    _patch_index(monkeypatch, _CF_INDEX)
+    index_path = "/s3/forecast.index"
+    data_path = "/s3/forecast.grib2"
+    first_attempt: dict[str, float] = {}
+    retry_delays: dict[str, float] = {}
+    data = b"x" * 665525
 
-    download_to_disk_mock = Mock()
-    monkeypatch.setattr(
-        "reformatters.ecmwf.aifs_ens.forecast.region_job.http_download_to_disk",
-        download_to_disk_mock,
-    )
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path not in (index_path, data_path):
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+                return
+            if self.path not in first_attempt:
+                first_attempt[self.path] = monotonic()
+                self.send_response(HTTPStatus.SERVICE_UNAVAILABLE)
+                self.end_headers()
+                return
 
-    region_job.download_file(coord)
+            retry_delays[self.path] = monotonic() - first_attempt[self.path]
+            if self.path != data_path:
+                body = _CF_INDEX.encode()
+                self.send_response(HTTPStatus.OK)
+            else:
+                if self.headers.get("Range") != "bytes=0-665524":
+                    self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    return
+                body = data
+                self.send_response(HTTPStatus.PARTIAL_CONTENT)
+                self.send_header("Content-Range", "bytes 0-665524/1365525")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
-    assert download_to_disk_mock.call_count == 2
-    idx_url = download_to_disk_mock.call_args_list[0][0][0]
-    data_url, _dataset_id = download_to_disk_mock.call_args_list[1][0]
-    kwargs = download_to_disk_mock.call_args_list[1][1]
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
 
-    assert "ecmwf-forecasts.s3" in idx_url
-    assert "ecmwf-forecasts.s3" in data_url
-    assert "20250702000000-6h-enfo-cf.grib2" in data_url
-    assert kwargs["byte_ranges"] == ([0], [665525])
+    from_url = obstore.store.HTTPStore.from_url
+
+    def faster_store(
+        url: str, *, client_options: ClientConfig, retry_config: RetryConfig
+    ) -> obstore.store.HTTPStore:
+        backoff = retry_config["backoff"]
+        return from_url(
+            url,
+            client_options={**client_options, "allow_http": True},
+            retry_config={
+                **retry_config,
+                "backoff": {
+                    **backoff,
+                    "init_backoff": backoff["init_backoff"] / 5,
+                    "max_backoff": backoff["max_backoff"] / 5,
+                },
+            },
+        )
+
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(obstore.store.HTTPStore, "from_url", staticmethod(faster_store))
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        monkeypatch.setattr(
+            EcmwfAifsEnsForecastSourceFileCoord,
+            "_get_base_url",
+            lambda self, source: f"{base_url}/{source}/forecast",
+        )
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            result = region_job.download_file(coord)
+        finally:
+            server.shutdown()
+            thread.join()
+            download.http_store.cache_clear()
+
+    assert result.read_bytes() == data
+    for path in (index_path, data_path):
+        assert retry_delays[path] >= 0.3, path
 
 
 def test_download_file_pf(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -485,7 +553,8 @@ def test_download_file_from_ecmwf_open_data() -> None:
 
     Scoped to a single (init_time, lead_time, ensemble_member) so only one grib file
     is fetched. The cf and pf URL/index paths are covered separately by the
-    test_download_file_cf / test_download_file_pf unit tests.
+    test_download_file_cf_waits_longer_to_retry_both_requests and
+    test_download_file_pf tests.
     """
     template_config = EcmwfAifsEnsForecastTemplateConfig()
     init_time = (pd.Timestamp.now() - pd.Timedelta(days=5)).floor("D")
