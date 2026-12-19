@@ -30,7 +30,8 @@ def test_sentry_cluster_identity(
             envelopes.append(envelope)
 
     def init(**options: Any) -> None:  # noqa: ANN401
-        sdk_client = sentry_sdk.Client(**options, transport=RecordingTransport())
+        options["transport"] = RecordingTransport()
+        sdk_client = sentry_sdk.Client(**options)
         sentry_sdk.get_current_scope().set_client(sdk_client)
 
     monkeypatch.setattr(sentry_sdk, "init", init)
