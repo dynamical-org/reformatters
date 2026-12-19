@@ -1,6 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from pathlib import Path
+from threading import Thread
 from unittest.mock import Mock
 
 import numpy as np
@@ -8,7 +12,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from reformatters.common import template_utils
+from reformatters.common import download, template_utils
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
@@ -168,7 +172,9 @@ def _patch_index(monkeypatch: pytest.MonkeyPatch, index_text: str) -> None:
     monkeypatch.setattr("pandas.read_json", lambda path, **kwargs: mock_index_df)
 
 
-def test_download_file_cf(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_file_cf_recovers_after_twenty_503s_on_both_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     region_job = _make_region_job()
     config = EcmwfAifsEnsForecastTemplateConfig()
     t2m_var = item(v for v in config.data_vars if v.name == "temperature_2m")
@@ -180,25 +186,75 @@ def test_download_file_cf(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     # Recent: 12h after init_time, S3 should be tried first.
     _patch_pd_now(monkeypatch, pd.Timestamp("2025-07-02T12:00"))
-    _patch_index(monkeypatch, _CF_INDEX)
+    index_path = "/s3/forecast.index"
+    data_path = "/s3/forecast.grib2"
+    attempts: dict[str, int] = {}
+    data = b"x" * 665525
 
-    download_to_disk_mock = Mock()
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            attempts[self.path] = attempts.get(self.path, 0) + 1
+            if self.path not in (index_path, data_path):
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+                return
+            if attempts[self.path] <= 20:
+                self.send_response(HTTPStatus.SERVICE_UNAVAILABLE)
+                self.end_headers()
+                return
+
+            if self.path == index_path:
+                body = _CF_INDEX.encode()
+                self.send_response(HTTPStatus.OK)
+            else:
+                if self.headers.get("Range") != "bytes=0-665524":
+                    self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    return
+                body = data
+                self.send_response(HTTPStatus.PARTIAL_CONTENT)
+                self.send_header("Content-Range", "bytes 0-665524/1365525")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
     monkeypatch.setattr(
-        "reformatters.ecmwf.aifs_ens.forecast.region_job.http_download_to_disk",
-        download_to_disk_mock,
+        download, "_CLIENT_OPTIONS", {**download._CLIENT_OPTIONS, "allow_http": True}
     )
+    monkeypatch.setattr(
+        download,
+        "_RETRY_CONFIG",
+        {
+            **download._RETRY_CONFIG,
+            "backoff": {
+                **download._RETRY_CONFIG["backoff"],
+                "init_backoff": timedelta(milliseconds=20),
+                "max_backoff": timedelta(milliseconds=20),
+            },
+        },
+    )
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        monkeypatch.setattr(
+            EcmwfAifsEnsForecastSourceFileCoord,
+            "_get_base_url",
+            lambda self, source: (
+                f"http://127.0.0.1:{server.server_port}/{source}/forecast"
+            ),
+        )
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            result = region_job.download_file(coord)
+        finally:
+            server.shutdown()
+            thread.join()
+            download.http_store.cache_clear()
 
-    region_job.download_file(coord)
-
-    assert download_to_disk_mock.call_count == 2
-    idx_url = download_to_disk_mock.call_args_list[0][0][0]
-    data_url, _dataset_id = download_to_disk_mock.call_args_list[1][0]
-    kwargs = download_to_disk_mock.call_args_list[1][1]
-
-    assert "ecmwf-forecasts.s3" in idx_url
-    assert "ecmwf-forecasts.s3" in data_url
-    assert "20250702000000-6h-enfo-cf.grib2" in data_url
-    assert kwargs["byte_ranges"] == ([0], [665525])
+    assert result.read_bytes() == data
+    assert attempts == {index_path: 21, data_path: 21}
 
 
 def test_download_file_pf(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -485,7 +541,8 @@ def test_download_file_from_ecmwf_open_data() -> None:
 
     Scoped to a single (init_time, lead_time, ensemble_member) so only one grib file
     is fetched. The cf and pf URL/index paths are covered separately by the
-    test_download_file_cf / test_download_file_pf unit tests.
+    test_download_file_cf_recovers_after_twenty_503s_on_both_requests and
+    test_download_file_pf tests.
     """
     template_config = EcmwfAifsEnsForecastTemplateConfig()
     init_time = (pd.Timestamp.now() - pd.Timedelta(days=5)).floor("D")

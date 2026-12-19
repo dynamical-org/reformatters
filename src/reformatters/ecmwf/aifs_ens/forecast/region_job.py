@@ -40,6 +40,9 @@ log = get_logger(__name__)
 # S3 throttling). See https://forum.ecmwf.int/t/503-slowdown-errors-for-requests-to-s3-ecmwf-forecasts/14345
 _RECENT_CUTOFF = pd.Timedelta(hours=24)
 
+# The shortest backoff is 1 second, so the 5 minute retry timeout decides when to give up.
+_HTTP_MAX_RETRIES = 300
+
 # GRIB master table version changes caused metadata differences for precipitation.
 # Early data (table v27): generic product template codes.
 # Recent data (table v34+): specific parameter names with different step encoding.
@@ -144,7 +147,10 @@ class EcmwfAifsEnsForecastRegionJob(
         source: EcmwfOpenDataSource,
     ) -> Path:
         idx_local_path = http_download_to_disk(
-            coord.get_index_url(source), self.dataset_id, disk_cache=True
+            coord.get_index_url(source),
+            self.dataset_id,
+            disk_cache=True,
+            max_retries=_HTTP_MAX_RETRIES,
         )
 
         # cf files have no "number" column (single member); pf files have a "number" column.
@@ -162,6 +168,7 @@ class EcmwfAifsEnsForecastRegionJob(
             self.dataset_id,
             byte_ranges=(byte_range_starts, byte_range_ends),
             local_path_suffix=f"-{suffix}",
+            max_retries=_HTTP_MAX_RETRIES,
         )
 
     def read_data(

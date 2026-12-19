@@ -56,10 +56,12 @@ def http_download_to_disk(
     byte_ranges: tuple[Sequence[int], Sequence[int]] | None = None,
     local_path_suffix: str = "",
     disk_cache: bool = False,
+    *,
+    max_retries: int | None = None,
 ) -> Path:
     parsed_url = urlparse(url)
     base_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
-    store = http_store(base_url)
+    store = http_store(base_url, max_retries=max_retries)
     local_path = get_local_path(dataset_id, parsed_url.path, local_path_suffix)
     download_to_disk(
         store,
@@ -266,12 +268,15 @@ _RETRY_CONFIG: RetryConfig = {
         "init_backoff": timedelta(seconds=1),
         "max_backoff": timedelta(seconds=16),
     },
+    # A backstop, shouldn't hit this with the above backoff settings
     "retry_timeout": timedelta(minutes=5),
 }
 
 
 @functools.cache
-def http_store(base_url: str) -> obstore.store.HTTPStore:
+def http_store(
+    base_url: str, *, max_retries: int | None = None
+) -> obstore.store.HTTPStore:
     """
     A obstore.store.HTTPStore tuned to maximize chance of success at the expense
     of latency, while not waiting indefinitely for unresponsive servers.
@@ -279,8 +284,11 @@ def http_store(base_url: str) -> obstore.store.HTTPStore:
     return obstore.store.HTTPStore.from_url(
         base_url,
         client_options={**_CLIENT_OPTIONS, "user_agent": USER_AGENT},
-        # Let the timeout set the retry budget.
-        retry_config={**_RETRY_CONFIG, "max_retries": 300},
+        retry_config=(
+            _RETRY_CONFIG
+            if max_retries is None
+            else {**_RETRY_CONFIG, "max_retries": max_retries}
+        ),
     )
 
 
