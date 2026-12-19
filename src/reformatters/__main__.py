@@ -69,6 +69,7 @@ if Config.is_sentry_enabled:
 
     sentry_sdk.init(
         dsn=Config.sentry_dsn,
+        transport=monitoring.RetryingSentryTransport,
         environment=Config.env.value,
         project_root="src/",
         in_app_include=["reformatters"],

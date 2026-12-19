@@ -2,9 +2,14 @@ import json
 import logging
 import runpy
 import signal
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
+from time import monotonic
 from typing import Any, cast
 from unittest.mock import Mock
 from unittest.mock import call as mock_call
@@ -64,6 +69,114 @@ def _configured_sentry_options(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         "default_integrations": False,
         "integrations": [],
     }
+
+
+@contextmanager
+def _serve_sentry_checkins(
+    monkeypatch: pytest.MonkeyPatch, *responses: HTTPStatus | None
+) -> Generator[tuple[list[int], list[str]]]:
+    responses_iter = iter(responses)
+    request_ports: list[int] = []
+    received_checkins: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            request_ports.append(self.client_address[1])
+            status = next(responses_iter, HTTPStatus.OK)
+            if status is None:
+                self.close_connection = True
+                return
+            if status == HTTPStatus.OK:
+                received_checkins.extend(
+                    json.loads(item.get_bytes())["status"]
+                    for item in Envelope.deserialize(body).items
+                    if item.type == "check_in"
+                )
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            if status == HTTPStatus.TOO_MANY_REQUESTS:
+                self.send_header("Retry-After", "60")
+            self.end_headers()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        options: dict[str, Any] = _configured_sentry_options(monkeypatch) | {
+            "dsn": f"http://public@127.0.0.1:{server.server_port}/1",
+            "http_proxy": "",
+            "_experiments": {"transport_compression_level": 0},
+        }
+        client = sentry_sdk.Client(**options)
+        thread = Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
+        thread.start()
+        try:
+            with sentry_sdk.isolation_scope(), sentry_sdk.new_scope() as scope:
+                scope.set_client(client)
+                yield request_ports, received_checkins
+        finally:
+            client.close(timeout=0)
+            server.shutdown()
+            thread.join()
+
+
+def test_terminal_checkin_retried_and_warned_on_broken_keepalive(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("JOB_INDEX_FAILURE_COUNT", raising=False)
+    monkeypatch.delenv("JOB_INDEX_IGNORED_FAILURE_COUNT", raising=False)
+    with (
+        _serve_sentry_checkins(monkeypatch, HTTPStatus.OK, None) as (
+            request_ports,
+            received_checkins,
+        ),
+        caplog.at_level(logging.WARNING, logger="urllib3.connectionpool"),
+        monitor_cron(_CRON_JOB, "job-name"),
+    ):
+        pass
+
+    assert request_ports[0] == request_ports[1]
+    assert received_checkins == ["in_progress", "ok"]
+    assert any(
+        record.name == "urllib3.connectionpool"
+        and record.levelno == logging.WARNING
+        and "RemoteDisconnected" in record.getMessage()
+        for record in caplog.records
+    )
+
+
+def test_checkin_resubmitted_after_service_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _serve_sentry_checkins(monkeypatch, HTTPStatus.SERVICE_UNAVAILABLE) as (
+        _,
+        received_checkins,
+    ):
+        sentry_sdk.crons.capture_checkin(monitor_slug=_CRON_JOB.name, status="ok")
+        sentry_sdk.flush(timeout=15)
+
+    assert received_checkins == ["ok"]
+
+
+def test_checkin_rate_limit_does_not_retry_or_delay_flush(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _serve_sentry_checkins(monkeypatch, HTTPStatus.TOO_MANY_REQUESTS) as (
+        request_ports,
+        _,
+    ):
+        sentry_sdk.crons.capture_checkin(monitor_slug=_CRON_JOB.name, status="ok")
+        start = monotonic()
+        sentry_sdk.flush(timeout=3)
+        elapsed = monotonic() - start
+
+    assert len(request_ports) == 1
+    assert elapsed < 2
 
 
 def _prepared_error_event(
