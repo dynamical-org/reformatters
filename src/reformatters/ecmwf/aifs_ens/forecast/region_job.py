@@ -1,5 +1,6 @@
 import itertools
 from collections.abc import Callable, Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import assert_never
 
@@ -10,7 +11,11 @@ import xarray as xr
 from zarr.abc.store import Store
 
 from reformatters.common.deaccumulation import deaccumulate_to_rates_inplace
-from reformatters.common.download import byte_ranges_digest, http_download_to_disk
+from reformatters.common.download import (
+    HttpRetrySettings,
+    byte_ranges_digest,
+    http_download_to_disk,
+)
 from reformatters.common.iterating import group_by
 from reformatters.common.logging import get_logger
 from reformatters.common.materialized_region_job import MaterializedRegionJob
@@ -40,8 +45,14 @@ log = get_logger(__name__)
 # S3 throttling). See https://forum.ecmwf.int/t/503-slowdown-errors-for-requests-to-s3-ecmwf-forecasts/14345
 _RECENT_CUTOFF = pd.Timedelta(hours=24)
 
-# The shortest backoff is 1 second, so the 5 minute retry timeout decides when to give up.
-_HTTP_MAX_RETRIES = 300
+# Space out retries so a file throttled for several minutes can still succeed.
+_HTTP_RETRY_SETTINGS = HttpRetrySettings(
+    max_retries=16,
+    init_backoff=timedelta(seconds=2),
+    max_backoff=timedelta(seconds=30),
+    base=4,
+    retry_timeout=timedelta(minutes=5),
+)
 
 # GRIB master table version changes caused metadata differences for precipitation.
 # Early data (table v27): generic product template codes.
@@ -150,7 +161,7 @@ class EcmwfAifsEnsForecastRegionJob(
             coord.get_index_url(source),
             self.dataset_id,
             disk_cache=True,
-            max_retries=_HTTP_MAX_RETRIES,
+            retry_settings=_HTTP_RETRY_SETTINGS,
         )
 
         # cf files have no "number" column (single member); pf files have a "number" column.
@@ -168,7 +179,7 @@ class EcmwfAifsEnsForecastRegionJob(
             self.dataset_id,
             byte_ranges=(byte_range_starts, byte_range_ends),
             local_path_suffix=f"-{suffix}",
-            max_retries=_HTTP_MAX_RETRIES,
+            retry_settings=_HTTP_RETRY_SETTINGS,
         )
 
     def read_data(
