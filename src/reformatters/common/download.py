@@ -51,7 +51,7 @@ class HttpRetrySettings(FrozenBaseModel):
     init_backoff: timedelta = timedelta(seconds=1)
     max_backoff: timedelta = timedelta(seconds=16)
     base: int | float = 2
-    # A backstop, shouldn't hit this with the above backoff settings
+    # After this much elapsed time, a failed attempt does not schedule another retry.
     retry_timeout: timedelta = timedelta(minutes=5)
 
     def to_obstore(self) -> RetryConfig:

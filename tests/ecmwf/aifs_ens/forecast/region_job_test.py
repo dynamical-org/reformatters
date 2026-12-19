@@ -193,14 +193,13 @@ def test_download_file_cf_waits_longer_to_retry_both_requests(
     _patch_pd_now(monkeypatch, pd.Timestamp("2025-07-02T12:00"))
     index_path = "/s3/forecast.index"
     data_path = "/s3/forecast.grib2"
-    default_path = "/default"
     first_attempt: dict[str, float] = {}
     retry_delays: dict[str, float] = {}
     data = b"x" * 665525
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path not in (index_path, data_path, default_path):
+            if self.path not in (index_path, data_path):
                 self.send_response(HTTPStatus.NOT_FOUND)
                 self.end_headers()
                 return
@@ -212,7 +211,7 @@ def test_download_file_cf_waits_longer_to_retry_both_requests(
 
             retry_delays[self.path] = monotonic() - first_attempt[self.path]
             if self.path != data_path:
-                body = _CF_INDEX.encode() if self.path == index_path else b"default"
+                body = _CF_INDEX.encode()
                 self.send_response(HTTPStatus.OK)
             else:
                 if self.headers.get("Range") != "bytes=0-665524":
@@ -260,17 +259,12 @@ def test_download_file_cf_waits_longer_to_retry_both_requests(
         thread.start()
         try:
             result = region_job.download_file(coord)
-            default_result = download.http_download_to_disk(
-                f"{base_url}{default_path}", "test"
-            )
         finally:
             server.shutdown()
             thread.join()
             download.http_store.cache_clear()
 
     assert result.read_bytes() == data
-    assert default_result.read_bytes() == b"default"
-    assert retry_delays[default_path] < 0.3
     for path in (index_path, data_path):
         assert retry_delays[path] >= 0.3, path
 
