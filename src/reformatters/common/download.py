@@ -266,7 +266,6 @@ _RETRY_CONFIG: RetryConfig = {
         "init_backoff": timedelta(seconds=1),
         "max_backoff": timedelta(seconds=16),
     },
-    # A backstop, shouldn't hit this with the above backoff settings
     "retry_timeout": timedelta(minutes=5),
 }
 
@@ -280,7 +279,8 @@ def http_store(base_url: str) -> obstore.store.HTTPStore:
     return obstore.store.HTTPStore.from_url(
         base_url,
         client_options={**_CLIENT_OPTIONS, "user_agent": USER_AGENT},
-        retry_config=_RETRY_CONFIG,
+        # Let the timeout set the retry budget.
+        retry_config={**_RETRY_CONFIG, "max_retries": 300},
     )
 
 

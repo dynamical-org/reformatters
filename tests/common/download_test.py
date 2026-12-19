@@ -1,5 +1,10 @@
 from collections.abc import Iterator, Sequence
+from datetime import timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
 from pathlib import Path
+from threading import Thread
 from unittest.mock import MagicMock, Mock, patch
 
 import httpx
@@ -285,6 +290,59 @@ def test_http_download_to_disk_calls_download(tmp_path: Path) -> None:
     assert captured[0]["path"] == "/data/file.grib2"
     assert captured[0]["disk_cache"] is False
     assert result == get_local_path("my-dataset", "/data/file.grib2")
+
+
+def test_http_download_to_disk_recovers_after_twenty_service_unavailable_responses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempts = count(1)
+    content = b"forecast data"
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if next(attempts) <= 20:
+                self.send_response(HTTPStatus.SERVICE_UNAVAILABLE)
+                self.end_headers()
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    monkeypatch.setattr(download_module, "DOWNLOAD_DIR", tmp_path)
+    monkeypatch.setattr(
+        download_module,
+        "_CLIENT_OPTIONS",
+        {**download_module._CLIENT_OPTIONS, "allow_http": True},
+    )
+    monkeypatch.setattr(
+        download_module,
+        "_RETRY_CONFIG",
+        {
+            **download_module._RETRY_CONFIG,
+            "backoff": {
+                **download_module._RETRY_CONFIG["backoff"],
+                "init_backoff": timedelta(milliseconds=20),
+                "max_backoff": timedelta(milliseconds=20),
+            },
+        },
+    )
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            result = http_download_to_disk(
+                f"http://127.0.0.1:{server.server_port}/forecast.grib2", "my-dataset"
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+            http_store.cache_clear()
+
+    assert result.read_bytes() == content
 
 
 def test_s3_download_to_disk_calls_download(tmp_path: Path) -> None:
