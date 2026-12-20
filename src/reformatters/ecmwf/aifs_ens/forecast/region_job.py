@@ -1,4 +1,5 @@
 import itertools
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -8,6 +9,9 @@ import numpy as np
 import pandas as pd
 import rasterio
 import xarray as xr
+import zarr
+from obstore.exceptions import GenericError
+from pydantic import PrivateAttr
 from zarr.abc.store import Store
 
 from reformatters.common.deaccumulation import deaccumulate_to_rates_inplace
@@ -16,7 +20,7 @@ from reformatters.common.download import (
     byte_ranges_digest,
     http_download_to_disk,
 )
-from reformatters.common.iterating import group_by
+from reformatters.common.iterating import chunk_slices, group_by
 from reformatters.common.logging import get_logger
 from reformatters.common.materialized_region_job import MaterializedRegionJob
 from reformatters.common.region_job import (
@@ -112,6 +116,17 @@ class EcmwfAifsEnsForecastRegionJob(
     max_vars_per_download_group = 2
     max_vars_per_job = 4
 
+    _primary_store: Store = PrivateAttr()
+    _s3_server_error_coords: list[EcmwfAifsEnsForecastSourceFileCoord] = PrivateAttr(
+        default_factory=list
+    )
+
+    def process(
+        self, primary_store: Store, replica_stores: list[Store]
+    ) -> Mapping[str, Sequence[EcmwfAifsEnsForecastSourceFileCoord]]:
+        self._primary_store = primary_store
+        return super().process(primary_store, replica_stores)
+
     @classmethod
     def source_file_var_groups(
         cls,
@@ -148,9 +163,27 @@ class EcmwfAifsEnsForecastRegionJob(
             sources: tuple[EcmwfOpenDataSource, ...] = ("s3", "gcs")
         else:
             sources = ("gcs", "s3")
-        return ecmwf_download_with_fallback(
-            sources, lambda source: self._download_from_source(coord, source)
-        )
+
+        s3_server_error = False
+
+        def download_one(source: EcmwfOpenDataSource) -> Path:
+            nonlocal s3_server_error
+            try:
+                return self._download_from_source(coord, source)
+            except GenericError as e:
+                if source == "s3" and re.match(
+                    r"5\d\d\b",
+                    str(e).partition("Server returned non-2xx status code: ")[2],
+                ):
+                    s3_server_error = True
+                raise
+
+        try:
+            return ecmwf_download_with_fallback(sources, download_one)
+        except Exception:
+            if s3_server_error:
+                self._s3_server_error_coords.append(coord)
+            raise
 
     def _download_from_source(
         self,
@@ -243,6 +276,37 @@ class EcmwfAifsEnsForecastRegionJob(
                 log.exception(f"Error deaccumulating {data_var.name}")
 
         super().apply_data_transformations(data_array, data_var)
+
+        if not data_var.internal_attrs.deaccumulate_to_rate:
+            self._keep_stored_values_after_s3_server_errors(data_array, data_var)
+
+    def _keep_stored_values_after_s3_server_errors(
+        self, data_array: xr.DataArray, data_var: EcmwfDataVar
+    ) -> None:
+        coords = [
+            coord
+            for coord in self._s3_server_error_coords
+            if data_var.name in {v.name for v in coord.data_var_group}
+        ]
+        if len(coords) == 0:
+            return
+
+        log.info(
+            f"Reading {len(coords)} {data_var.name} fields from the store after S3 server errors"
+        )
+        # Opening with xarray lists the store, which deadlocks with an in-progress upload
+        # of another variable to the same Icechunk session.
+        stored = zarr.open_array(self._primary_store, path=data_var.path, mode="r")
+        # Chunks span every lead time and member, so read one latitude band at a time
+        # to bound memory however many fields are needed.
+        latitude_axis = data_array.dims.index("latitude")
+        for latitudes in chunk_slices(
+            stored.shape[latitude_axis], stored.chunks[latitude_axis]
+        ):
+            output_band = data_array.isel(latitude=latitudes)
+            stored_band = output_band.copy(data=stored[self.region, :, :, latitudes])
+            for coord in coords:
+                output_band.loc[coord.out_loc()] = stored_band.loc[coord.out_loc()]
 
     @classmethod
     def operational_update_jobs(
