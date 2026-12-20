@@ -10,8 +10,10 @@ from typing import Any, Literal, NoReturn, cast
 import sentry_sdk
 import sentry_sdk.crons
 from sentry_sdk.data_collection import _SENSITIVE_DENYLIST
+from sentry_sdk.transport import HttpTransport
 from sentry_sdk.types import Event, Hint, Log, MonitorConfig
 from sentry_sdk.utils import SENSITIVE_DATA_SUBSTITUTE, json_dumps
+from urllib3.util.retry import Retry
 
 from reformatters.common.config import Config
 from reformatters.common.iterating import digest
@@ -34,6 +36,20 @@ SENSITIVE_KEY_TERMS = (
     "x_forwarded_for",
     "x_real_ip",
 )
+
+
+class RetryingSentryTransport(HttpTransport):
+    def _get_pool_options(self) -> dict[str, Any]:
+        options = super()._get_pool_options()
+        options["retries"] = Retry(
+            total=3,
+            backoff_factor=0.5,
+            status_forcelist=(502, 503, 504),
+            allowed_methods=None,
+            raise_on_status=False,
+            respect_retry_after_header=False,
+        )
+        return options
 
 
 def before_send(event: Event, hint: Hint) -> Event:
