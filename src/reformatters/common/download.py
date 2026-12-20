@@ -20,6 +20,7 @@ from obstore.exceptions import GenericError, PermissionDeniedError, Unauthentica
 
 from reformatters.common import kubernetes
 from reformatters.common.logging import get_logger
+from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import exponential_backoff_time
 
 if TYPE_CHECKING:
@@ -45,6 +46,26 @@ _MAX_RETRIES = 16
 _RETRY_TIMEOUT_SECONDS = 300.0
 
 
+class HttpRetrySettings(FrozenBaseModel):
+    max_retries: int = 16
+    init_backoff: timedelta = timedelta(seconds=1)
+    max_backoff: timedelta = timedelta(seconds=16)
+    base: int | float = 2
+    # After this much elapsed time, a failed attempt does not schedule another retry.
+    retry_timeout: timedelta = timedelta(minutes=5)
+
+    def to_obstore(self) -> RetryConfig:
+        return {
+            "max_retries": self.max_retries,
+            "backoff": {
+                "base": self.base,
+                "init_backoff": self.init_backoff,
+                "max_backoff": self.max_backoff,
+            },
+            "retry_timeout": self.retry_timeout,
+        }
+
+
 def byte_ranges_digest(starts: Sequence[int], ends: Sequence[int]) -> str:
     ranges = ",".join(f"{start}-{end}" for start, end in zip(starts, ends, strict=True))
     return hashlib.sha256(ranges.encode()).hexdigest()
@@ -56,10 +77,12 @@ def http_download_to_disk(
     byte_ranges: tuple[Sequence[int], Sequence[int]] | None = None,
     local_path_suffix: str = "",
     disk_cache: bool = False,
+    *,
+    retry_settings: HttpRetrySettings | None = None,
 ) -> Path:
     parsed_url = urlparse(url)
     base_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
-    store = http_store(base_url)
+    store = http_store(base_url, retry_settings=retry_settings)
     local_path = get_local_path(dataset_id, parsed_url.path, local_path_suffix)
     download_to_disk(
         store,
@@ -259,20 +282,13 @@ _CLIENT_OPTIONS: ClientConfig = {
     "connect_timeout": "4 seconds",
     "timeout": "120 seconds",
 }
-_RETRY_CONFIG: RetryConfig = {
-    "max_retries": 16,
-    "backoff": {
-        "base": 2,
-        "init_backoff": timedelta(seconds=1),
-        "max_backoff": timedelta(seconds=16),
-    },
-    # A backstop, shouldn't hit this with the above backoff settings
-    "retry_timeout": timedelta(minutes=5),
-}
+_RETRY_CONFIG = HttpRetrySettings().to_obstore()
 
 
 @functools.cache
-def http_store(base_url: str) -> obstore.store.HTTPStore:
+def http_store(
+    base_url: str, *, retry_settings: HttpRetrySettings | None = None
+) -> obstore.store.HTTPStore:
     """
     A obstore.store.HTTPStore tuned to maximize chance of success at the expense
     of latency, while not waiting indefinitely for unresponsive servers.
@@ -280,7 +296,9 @@ def http_store(base_url: str) -> obstore.store.HTTPStore:
     return obstore.store.HTTPStore.from_url(
         base_url,
         client_options={**_CLIENT_OPTIONS, "user_agent": USER_AGENT},
-        retry_config=_RETRY_CONFIG,
+        retry_config=(
+            _RETRY_CONFIG if retry_settings is None else retry_settings.to_obstore()
+        ),
     )
 
 
