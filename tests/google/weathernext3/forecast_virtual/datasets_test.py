@@ -42,12 +42,18 @@ def job_for(
     dataset: GoogleWeathernext3ForecastVirtualDataset,
 ) -> GoogleWeathernext3ForecastVirtualRegionJob:
     config = dataset.template_config
+    template = config.get_template(pd.Timestamp("2026-01-02"))
+    live_start = int(
+        template.to_dataset()
+        .get_index("init_time")
+        .searchsorted(pd.Timestamp("2026-01-01"))
+    )
     return dataset.region_job_class(
         tmp_store=Path("unused"),
-        template_ds=config.get_template(pd.Timestamp("2026-01-02")),
+        template_ds=template,
         data_vars=config.data_vars[:1],
         append_dim="init_time",
-        region=slice(0, 1),
+        region=slice(live_start, live_start + 1),
         reformat_job_name="test",
     )
 
@@ -300,6 +306,7 @@ def test_backfill_includes_every_lead(
         append_dim="init_time",
         all_data_vars=config.data_vars,
         reformat_job_name="backfill",
+        filter_start=pd.Timestamp("2026-01-01"),
         filter_variable_names=[config.data_vars[0].name],
     )
     assert jobs
@@ -417,12 +424,12 @@ def test_template_regenerates_identically(
 def test_validators_decode_every_statistic_on_small_store() -> None:
     job = job_for(DATASETS[0])
     template = job.template_ds.isel(
-        init_time=slice(0, 1), lead_time=slice(0, 1), y=slice(0, 2), x=slice(0, 2)
+        init_time=job.region, lead_time=slice(0, 1), y=slice(0, 2), x=slice(0, 2)
     )
     name = job.data_vars[0].path
     for var in job.data_vars:
         template[var.path].encoding["chunks"] = (1, 1, 1, 2, 2)
-    job = job.model_copy(update={"template_ds": template})
+    job = job.model_copy(update={"template_ds": template, "region": slice(0, 1)})
     repo = icechunk.Repository.create(icechunk.in_memory_storage())
     session = repo.writable_session("main")
     template_utils.write_metadata(

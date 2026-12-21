@@ -21,7 +21,12 @@ from reformatters.google.weathernext_virtual.region_job import (
     utc_now,
 )
 
-from .source import source_horizon, source_store_key, source_store_url
+from .source import (
+    annual_init_index,
+    source_horizon,
+    source_store_key,
+    source_store_url,
+)
 from .template_config import STATISTICS, GoogleWeathernext3DataVar
 
 # Source inits start landing about 6h20m after init time.
@@ -42,7 +47,22 @@ class GoogleWeathernext3ForecastVirtualSourceFileCoord(WeatherNextSourceFileCoor
 
     def chunk_location(self, var: GoogleWeathernext3DataVar, statistic: str) -> str:
         assert statistic in STATISTICS
-        return f"{PROXY_LOCATION_PREFIX}{source_store_key(self.init_time)}/{var.internal_attrs.source_name}_{statistic}/c/{self.lead_index}/0/0"
+        prefix = self._variable_prefix(var)
+        init_index = annual_init_index(self.init_time)
+        chunk_path = f"{self.lead_index}/0/0"
+        if init_index is not None:
+            chunk_path = f"{init_index}/{chunk_path}"
+        return f"{PROXY_LOCATION_PREFIX}{prefix}{statistic}/c/{chunk_path}"
+
+    def listing_prefixes(self, var: GoogleWeathernext3DataVar) -> Sequence[str]:
+        prefix = self._variable_prefix(var)
+        init_index = annual_init_index(self.init_time)
+        if init_index is None:
+            return (prefix,)
+        return [f"{prefix}{statistic}/c/{init_index}/" for statistic in STATISTICS]
+
+    def _variable_prefix(self, var: GoogleWeathernext3DataVar) -> str:
+        return f"{source_store_key(self.init_time)}/{var.internal_attrs.source_name}_"
 
     def out_loc(self) -> Mapping[Dim, CoordinateValue]:
         return {"init_time": self.init_time, "lead_time": self.lead_time}
@@ -143,10 +163,9 @@ class GoogleWeathernext3ForecastVirtualRegionJob(
         self, coord: GoogleWeathernext3ForecastVirtualSourceFileCoord
     ) -> Sequence[ObjectListingQuery]:
         return [
-            ObjectListingQuery(
-                prefix=f"{source_store_key(coord.init_time)}/{var.internal_attrs.source_name}_"
-            )
+            ObjectListingQuery(prefix=prefix)
             for var in coord.data_vars
+            for prefix in coord.listing_prefixes(var)
         ]
 
     def file_refs(

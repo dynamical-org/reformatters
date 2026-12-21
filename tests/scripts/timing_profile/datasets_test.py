@@ -133,6 +133,22 @@ def test_weathernext3_units_require_every_statistic_for_each_variable_and_lead(
 
 
 @pytest.mark.parametrize(
+    "dataset",
+    [ds for ds in DYNAMICAL_DATASETS if "weathernext3" in ds.dataset_id],
+    ids=lambda ds: ds.dataset_id,
+)
+@pytest.mark.parametrize("start", ["2023-12-31T18", "2024-02-29T00", "2025-12-31T18"])
+def test_weathernext3_historical_windows_have_no_operational_units(
+    dataset: GoogleWeathernext3ForecastVirtualDataset, start: str, tmp_path: Path
+) -> None:
+    first = pd.Timestamp(start)
+    source = TimestampSource(tmp_path, 1)
+    units = list(expected_units(dataset, first, first + pd.Timedelta("6h"), source))
+    source.close()
+    assert units == []
+
+
+@pytest.mark.parametrize(
     "dataset_id",
     [
         "noaa-gfs-analysis",
