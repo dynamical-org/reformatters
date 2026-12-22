@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ import pytest
 import xarray as xr
 from zarr.storage import MemoryStore
 
+from reformatters.common import validation
 from reformatters.common.storage import (
     DatasetFormat,
     IcechunkVirtualConfig,
@@ -245,18 +247,26 @@ _GRID_005_PIXELS = {
 
 
 @pytest.mark.parametrize(
-    "dataset_class",
+    ("dataset_class", "deadline", "grace", "fractions"),
     [
-        NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset,
-        NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset,
+        (
+            NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset,
+            1560,
+            280,
+            (1 / 4, 6 / 7, 6 / 7, 9 / 10, 9 / 10, 1.0),
+        ),
+        (NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset, 1435, 155, (1 / 6, 1.0)),
     ],
 )
-def test_cron_fires_every_twenty_minutes_and_keeps_time_for_validation(
+def test_cron_reserves_each_grids_validation_budget_without_shortening_polling(
     tmp_path: Path,
     dataset_class: type[
         NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset
         | NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset
     ],
+    deadline: int,
+    grace: int,
+    fractions: tuple[float, ...],
 ) -> None:
     dataset = dataset_class(
         primary_storage_config=StorageConfig(
@@ -273,11 +283,22 @@ def test_cron_fires_every_twenty_minutes_and_keeps_time_for_validation(
 
     spec = update.as_kubernetes_object()["spec"]
     assert spec["suspend"] is False
+    assert spec["schedule"] == "1-59/20 * * * *"
+    assert spec["concurrencyPolicy"] == "Allow"
+    assert dataset.virtual_poll_deadline_grace == timedelta(seconds=grace)
+    assert dataset.validators() == (
+        validation.CheckCurrentData(max_delay=timedelta(minutes=9)),
+        validation.CheckVirtualManifestCompleteness(
+            min_present_fraction=fractions, source_has_permanent_gaps=True
+        ),
+        validation.CheckVirtualDecodeHealth(positions=len(fractions), max_workers=2),
+        validation.CheckVirtualCellCompleteness(),
+    )
     job = spec["jobTemplate"]["spec"]
     assert (
         job["activeDeadlineSeconds"]
         == job["template"]["spec"]["activeDeadlineSeconds"]
-        == 1435
+        == deadline
     )
 
 

@@ -25,21 +25,12 @@ from .template_config import (
 )
 
 _POD_STARTUP = timedelta(seconds=20)
-_VALIDATION_BUDGET = timedelta(minutes=2, seconds=5)
 
 
 class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
     DynamicalDataset[MrmsVirtualDataVar, MrmsVirtualSourceFileCoord]
 ):
-    virtual_poll_deadline_grace: ClassVar[timedelta] = _VALIDATION_BUDGET + timedelta(
-        seconds=30
-    )
-    update_deadline: ClassVar[timedelta] = (
-        UPDATE_INTERVAL
-        + _POD_STARTUP
-        + timedelta(minutes=1)
-        + virtual_poll_deadline_grace
-    )
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=125 + 30)
     min_present_fraction: ClassVar[tuple[float, ...]]
 
     template_config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig
@@ -61,13 +52,19 @@ class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
     def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
         grid = str(self.template_config.grid_spacing).replace(".", "-")
         interval_minutes = UPDATE_INTERVAL // timedelta(minutes=1)
+        update_deadline = (
+            UPDATE_INTERVAL
+            + _POD_STARTUP
+            + timedelta(minutes=1)
+            + self.virtual_poll_deadline_grace
+        )
         return [
             ReformatCronJob(
                 name=f"noaa-mrms-conus-2-minute-{grid}-degree-virtual-update",
                 schedule=f"1-59/{interval_minutes} * * * *",
                 concurrency_policy="Allow",
-                active_deadline=self.update_deadline,
-                pod_active_deadline=self.update_deadline,
+                active_deadline=update_deadline,
+                pod_active_deadline=update_deadline,
                 image=image_tag,
                 dataset_id=self.dataset_id,
                 cpu="1.7",
@@ -96,6 +93,7 @@ class NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
     NoaaMrmsConusAnalysis2MinuteVirtualDataset
 ):
     template_config: Grid01TemplateConfig = Grid01TemplateConfig()
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(seconds=250 + 30)
     # Source arrival replay assumes up to 30 s of ingest lag and 250 s of validation.
     min_present_fraction: ClassVar[tuple[float, ...]] = (
         1 / 4,
