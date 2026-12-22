@@ -407,6 +407,7 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
         (day / f"MRMS_{product}_20201015-000003.grib2.gz").write_bytes(
             (_FIXTURES / f"{product}.grib2.gz").read_bytes()
         )
+        (day / f"MRMS_{product}_20201015-000200.grib2.gz").touch()
     dataset.backfill_local(append_dim_end=_START + pd.Timedelta(minutes=4))
     store = dataset.store_factory.primary_store()
     with xr.open_zarr(store, chunks=None, consolidated=False) as ds:
