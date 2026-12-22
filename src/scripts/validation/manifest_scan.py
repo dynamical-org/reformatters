@@ -39,6 +39,7 @@ from reformatters.common.logging import get_logger
 from reformatters.common.region_job import SourceFileCoord
 from reformatters.common.retry import retry
 from reformatters.common.virtual_region_job import VirtualRegionJob, _exists_many
+from reformatters.common.zarr import virtual_reference_shape
 from scripts.validation.scan_common import (
     build_virtual_jobs,
     read_checkpoint,
@@ -235,7 +236,7 @@ def _var_keys(
     dims = tuple(str(d) for d in template_var.dims)
     level_dim, _ = split_var_path(var.path)
     assert level_dim is None or level_dim in dims
-    chunks = tuple(template_var.encoding["chunks"])
+    chunks = virtual_reference_shape(template_var.encoding)
     chunk_counts = tuple(
         -(-int(template_var.sizes[dim]) // chunk_size)
         for dim, chunk_size in zip(dims, chunks, strict=True)

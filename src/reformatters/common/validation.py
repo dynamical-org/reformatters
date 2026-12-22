@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
+from math import prod
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -36,6 +37,7 @@ from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import retry
 from reformatters.common.types import Dim, Timestamp
+from reformatters.common.zarr import virtual_reference_shape
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
@@ -1232,7 +1234,7 @@ class CheckVirtualCellCompleteness(Validator):
         self, template: xr.DataTree, append_dim: str, var_paths: Sequence[str]
     ) -> None:
         """Raise ValueError when an allowed_missing entry names a variable, dim or label
-        the template does not have, or narrows a dim whose chunks span several labels."""
+        the template does not have, or narrows a dim whose references span several labels."""
         for entry in self.allowed_missing:
             if entry.var not in var_paths:
                 raise ValueError(
@@ -1240,8 +1242,15 @@ class CheckVirtualCellCompleteness(Validator):
                 )
             template_var = template[entry.var]
             assert isinstance(template_var, xr.DataArray)
+            kind = (
+                "shard" if template_var.encoding.get("shards") is not None else "chunk"
+            )
             chunks = dict(
-                zip(template_var.dims, template_var.encoding["chunks"], strict=True)
+                zip(
+                    template_var.dims,
+                    virtual_reference_shape(template_var.encoding),
+                    strict=True,
+                )
             )
             for dim, labels in entry.where.items():
                 if dim not in template_var.dims or dim == append_dim:
@@ -1252,7 +1261,7 @@ class CheckVirtualCellCompleteness(Validator):
                 if chunks[dim] != 1:
                     raise ValueError(
                         f"{self.name}: allowed_missing for {entry.var} narrows {dim}, "
-                        "whose chunks hold several labels; a missing chunk can only "
+                        f"whose {kind}s hold several labels; a missing {kind} can only "
                         "be excused whole"
                     )
                 positions = template_var.get_index(dim).get_indexer(pd.Index(labels))
@@ -1288,7 +1297,7 @@ class _ChunkLayouts:
             template_var = self._template[var_path]
             assert isinstance(template_var, xr.DataArray)
             dims = tuple(str(d) for d in template_var.dims)
-            chunks = tuple(int(c) for c in template_var.encoding["chunks"])
+            chunks = virtual_reference_shape(template_var.encoding)
             indexes = {dim: template_var.get_index(dim) for dim in dims}
             self._cache[var_path] = (dims, chunks, indexes)
         return self._cache[var_path]
@@ -1442,6 +1451,8 @@ class CheckVirtualDecodeHealth(Validator):
     so a group var is decode-checked at a bounded set of levels rather than every one.
     A variable fails if any sampled chunk errors or all of its sampled chunks decode
     entirely NaN. Fails — never silently passes — when no references are present.
+    On sharded arrays, `sampled_inner_tiles` bounds the number of tile origins read per
+    sampled file and variable, including the first and last tiles in the selection.
 
     `allow_all_nan_vars` explicitly names variables that may legitimately carry their
     missing state across every sampled chunk. They still fail on decode errors or missing
@@ -1451,6 +1462,7 @@ class CheckVirtualDecodeHealth(Validator):
     positions: int | Literal["all"] = 1
     sampled_leads: int = 5
     sampled_levels: int = 3
+    sampled_inner_tiles: int | None = pydantic.Field(default=None, ge=2)
     max_positions: int | None = None
     max_workers: int = 32
     allow_all_nan_vars: Sequence[str] = ()
@@ -1602,21 +1614,31 @@ class CheckVirtualDecodeHealth(Validator):
                 if self.reference_presence is not None
                 else None
             )
-            da = ds[var.path]
+            array_data = ds[var.path]
             selection = {
                 dim: list(value) if isinstance(value, tuple) else value
                 for dim, value in var_loc.items()
-                if dim in da.dims
+                if dim in array_data.dims
             }
-            da = self._sample_levels(da.sel(selection), var.path, presence)
+            da = self._sample_levels(array_data.sel(selection), var.path, presence)
             if presence is not None and not any(presence.values()):
                 skipped.add(var.path)
                 continue
+            points = None
+            if (
+                self.sampled_inner_tiles is not None
+                and array_data.encoding.get("shards") is not None
+            ):
+                points = self._inner_tile_points(
+                    array_data, da, self.sampled_inner_tiles
+                )
             try:
                 # Retried so a transient object store failure is not reported as
                 # a decode failure; a genuine decode error still fails fast.
                 values = retry(
-                    lambda da=da: da.copy(deep=True).load().values,
+                    (lambda da=da: da.copy(deep=True).load().values)
+                    if points is None
+                    else partial(self._read_tile_points, array_data, points),
                     max_attempts=3,
                 )
             except Exception as e:  # noqa: BLE001 - any decode failure is a validation failure
@@ -1635,12 +1657,54 @@ class CheckVirtualDecodeHealth(Validator):
                 nan_fraction >= 1.0
                 and var.path in self.allow_all_nan_vars
                 and not self._sampled_refs_present(
-                    da, loc, var, region_job, store, group
+                    da, loc, var, region_job, store, group, points
                 )
             ):
                 error = "sampled chunk reference is missing"
             results.append((var.path, nan_fraction, error))
         return results, skipped
+
+    @staticmethod
+    def _inner_tile_points(
+        array: xr.DataArray, selection: xr.DataArray, limit: int
+    ) -> tuple[np.ndarray, ...]:
+        """Sample at most `limit` tile origins across the selected shards."""
+        tiles = []
+        for dim, shard, chunk in zip(
+            array.dims,
+            virtual_reference_shape(array.encoding),
+            array.encoding["chunks"],
+            strict=True,
+        ):
+            labels = pd.Index(np.atleast_1d(selection[dim].values))
+            positions = array.get_index(dim).get_indexer(labels)
+            starts = np.unique(positions // shard) * shard
+            origins = (
+                starts[:, None] + np.arange(0, min(shard, array.sizes[dim]), chunk)
+            ).ravel()
+            tiles.append(origins[origins < array.sizes[dim]])
+
+        counts = tuple(map(len, tiles))
+        total = prod(counts)
+        sample = np.linspace(0, total - 1, min(limit, total), dtype=np.intp)
+        return tuple(
+            axis[indices]
+            for axis, indices in zip(
+                tiles, np.unravel_index(sample, counts), strict=True
+            )
+        )
+
+    @staticmethod
+    def _read_tile_points(
+        array: xr.DataArray, points: tuple[np.ndarray, ...]
+    ) -> np.ndarray:
+        # Separate point reads keep Zarr from coalescing the byte ranges between tiles.
+        return np.asarray(
+            [
+                array.isel(dict(zip(array.dims, point, strict=True))).values.item()
+                for point in zip(*points, strict=True)
+            ]
+        )
 
     @staticmethod
     def _sampled_refs_present(
@@ -1650,7 +1714,34 @@ class CheckVirtualDecodeHealth(Validator):
         region_job: VirtualRegionJob[Any, Any],
         store: IcechunkStore,
         group: zarr.Group,
+        points: tuple[np.ndarray, ...] | None = None,
     ) -> bool:
+        array = group[var.path]
+        assert isinstance(array, zarr.Array)
+        metadata = array.metadata
+        assert isinstance(metadata, ArrayV3Metadata)
+        if array.shards is not None:
+            template_var = region_job.template_ds[var.path]
+            assert isinstance(template_var, xr.DataArray)
+            shape = virtual_reference_shape(template_var.encoding)
+            positions = points or tuple(
+                template_var.get_index(dim).get_indexer(
+                    pd.Index(np.atleast_1d(da[dim].values))
+                )
+                for dim in template_var.dims
+            )
+            axes = [axis // size for axis, size in zip(positions, shape, strict=True)]
+            shard_indices = (
+                itertools.product(*(np.unique(axis) for axis in axes))
+                if points is None
+                else set(zip(*axes, strict=True))
+            )
+            keys = [
+                f"{array.path}/{metadata.chunk_key_encoding.encode_chunk_key(tuple(map(int, index)))}"
+                for index in shard_indices
+            ]
+            return all(zarr.core.sync.sync(store.exists(key)) for key in keys)
+
         locations: list[dict[Dim, CoordinateValue]] = [dict(out_loc)]
         spatial_dims = {"y", "x", "latitude", "longitude"}
         for dim_name in da.dims:
@@ -1663,10 +1754,6 @@ class CheckVirtualDecodeHealth(Validator):
                 for label in da.get_index(dim_name)
             ]
 
-        array = group[var.path]
-        assert isinstance(array, zarr.Array)
-        metadata = array.metadata
-        assert isinstance(metadata, ArrayV3Metadata)
         keys = []
         for location in locations:
             index = region_job.chunk_key(location, var)
