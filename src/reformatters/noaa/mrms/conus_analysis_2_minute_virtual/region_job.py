@@ -162,8 +162,9 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
     ) -> list[tuple[MrmsVirtualSourceFileCoord, int]]:
         """List pending product-day windows concurrently and select the earliest stamp per step.
 
-        Updates list a product on every tick once its next step's publish floor minus
-        the margin is reached, or immediately if the product has yet to be seen.
+        To reduce list request count, updates list a product on every tick once its next
+        step's publish floor minus the margin is reached, or immediately if the product
+        has yet to be seen.
         Products with pending steps older than the newest step seen are listed every tick.
         Backfills list every pending product.
         """
