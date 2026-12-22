@@ -7,7 +7,7 @@ from functools import cache, cached_property, partial
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
-from typing import Any, ClassVar, Final, Generic, Literal, NamedTuple, Self, cast
+from typing import Any, ClassVar, Final, Generic, Literal, NamedTuple, Never, Self, cast
 
 import icechunk
 import numpy as np
@@ -38,6 +38,9 @@ from reformatters.common.types import AppendDim, DatetimeLike, Dim, Timedelta, T
 log = get_logger(__name__)
 
 
+type StoreWrittenCoordinateValue = pd.Timestamp
+
+
 class VirtualRef(NamedTuple):
     """A single virtual chunk reference: one GRIB message -> one zarr chunk.
     `out_loc` is the output cell the message fills (e.g. {init_time, lead_time}).
@@ -51,7 +54,7 @@ class VirtualRef(NamedTuple):
     offset: int
     length: int
     etag_checksum: str | None = None
-    coord_values: Mapping[str, CoordinateValue] | None = None
+    coord_values: Mapping[str, StoreWrittenCoordinateValue] | None = None
 
 
 class VirtualRegionJob(
@@ -738,7 +741,7 @@ class VirtualRegionJob(
         self, store: IcechunkStore, refs: Sequence[VirtualRef]
     ) -> None:
         values_by_path: dict[
-            str, list[tuple[Mapping[Dim, CoordinateValue], CoordinateValue]]
+            str, list[tuple[Mapping[Dim, CoordinateValue], StoreWrittenCoordinateValue]]
         ] = {}
         for ref in refs:
             for path, value in (ref.coord_values or {}).items():
@@ -762,7 +765,7 @@ class VirtualRegionJob(
                 for dim in coord.dims
             )
             assert all((indices >= 0).all() for indices in positions)
-            cells: dict[tuple[int, ...], CoordinateValue] = {}
+            cells: dict[tuple[int, ...], StoreWrittenCoordinateValue] = {}
             for row, (_, value) in enumerate(items):
                 cell = tuple(int(indices[row]) for indices in positions)
                 first = cells.setdefault(cell, value)
@@ -771,16 +774,20 @@ class VirtualRegionJob(
                 )
 
             array = zarr.open_array(store, path=path, mode="r+")
-            values = pd.Index(list(cells.values())).to_numpy()
-            assert values.dtype.kind == "M"
-            units = cast("str", array.attrs["units"])
-            values, encoded_units, _ = encode_cf_datetime(
-                values,
-                units,
-                cast("str | None", array.attrs.get("calendar")),
-                dtype=array.dtype,
-            )
-            assert encoded_units.split()[0] == units.split()[0]
+            match next(iter(cells.values())):
+                case pd.Timestamp():
+                    values = pd.Index(list(cells.values())).to_numpy()
+                    assert values.dtype.kind == "M"
+                    units = cast("str", array.attrs["units"])
+                    values, encoded_units, _ = encode_cf_datetime(
+                        values,
+                        units,
+                        cast("str | None", array.attrs.get("calendar")),
+                        dtype=array.dtype,
+                    )
+                    assert encoded_units.split()[0] == units.split()[0]
+                case _ as unsupported:
+                    _unsupported_store_written_coordinate_value(unsupported)
             array.vindex[
                 tuple(np.asarray(axis) for axis in zip(*cells, strict=True))
             ] = values
@@ -1006,6 +1013,13 @@ def _ref_cell(
     ref: VirtualRef,
 ) -> tuple[str, tuple[tuple[Dim, CoordinateValue], ...]]:
     return ref.data_var.path, tuple(sorted(ref.out_loc.items(), key=itemgetter(0)))
+
+
+def _unsupported_store_written_coordinate_value(value: Never) -> Never:
+    raise AssertionError(
+        f"Values of type {type(value).__name__} are not yet supported for "
+        "store-written coordinates"
+    )
 
 
 def log_virtual_event(event: str, **fields: object) -> None:
