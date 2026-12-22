@@ -280,6 +280,7 @@ def test_virtual_shard_opt_in_still_rejects_rolling_retention(
         dataset
         for dataset in DYNAMICAL_DATASETS
         if issubclass(dataset.region_job_class, VirtualRegionJob)
+        and not dataset.region_job_class.allow_shard_references
     ],
     ids=lambda dataset: dataset.dataset_id,
 )

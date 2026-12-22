@@ -15,6 +15,9 @@ from reformatters.common.config_models import DataVar
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.types import Dim
 from reformatters.common.virtual_region_job import VirtualRegionJob
+from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_time_series_virtual.template_config import (
+    GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualTemplateConfig,
+)
 from reformatters.noaa.rrfs.template_config import NoaaRrfsForecastTemplateConfig
 from tests.dataset_helpers import IMPLEMENTED_DATASETS
 
@@ -128,6 +131,7 @@ GEOGRAPHIC_XY_DATASET_IDS = {
     "google-weathernext3-forecast-15-day-0-05-degree-virtual",
     "google-weathernext3-forecast-48-hour-0-1-degree-virtual",
     "google-weathernext3-forecast-48-hour-0-05-degree-virtual",
+    GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualTemplateConfig.dataset_id_value,
 }
 
 
