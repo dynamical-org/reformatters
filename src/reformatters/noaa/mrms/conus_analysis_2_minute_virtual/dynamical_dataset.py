@@ -54,7 +54,7 @@ class NoaaMrmsConusAnalysis2MinuteVirtualDataset(
                     store=icechunk.s3_store(region=SOURCE_REGION, anonymous=True),
                 ),
             ),
-            manifest_split=manifest_append_dim_split(split_size=32768, dim="time"),
+            manifest_split=manifest_append_dim_split(split_size=8192, dim="time"),
         )
     )
 
