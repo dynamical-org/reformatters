@@ -306,6 +306,36 @@ def test_consecutive_update_windows_cover_new_steps_and_thirty_minute_late_files
         )
 
 
+@pytest.mark.parametrize(
+    ("config", "names"),
+    [
+        (Grid01TemplateConfig(), tuple(_GRID_01_PIXELS)),
+        (Grid005TemplateConfig(), tuple(_GRID_005_PIXELS)),
+    ],
+    ids=("0.01-degree", "0.005-degree"),
+)
+def test_each_variable_links_only_its_own_cf_observation_time(
+    config: NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig,
+    names: tuple[str, ...],
+) -> None:
+    with xr.open_zarr(
+        config.template_path(), chunks=None, consolidated=False
+    ) as template:
+        assert template.time.attrs["axis"] == "T"
+        for name in names:
+            precise = f"{name}_precise_time"
+            coordinates = template[name].encoding["coordinates"].split()
+            assert {
+                coord for coord in coordinates if coord.endswith("_precise_time")
+            } == {precise}
+            assert template[precise].attrs["standard_name"] == "time"
+            assert "axis" not in template[precise].attrs
+            assert (
+                template[precise].encoding["units"] == template.time.encoding["units"]
+            )
+            assert template[precise].dims == ("time",)
+
+
 @pytest.mark.parametrize("minutes", [30, 60])
 def test_trailing_hail_size_is_published_as_a_maximum(minutes: int) -> None:
     with xr.open_zarr(
@@ -333,7 +363,7 @@ def test_trailing_hail_size_is_published_as_a_maximum(minutes: int) -> None:
     ],
     ids=("0.01-degree", "0.005-degree"),
 )
-def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_negative_values(
+def test_backfill_and_update_publish_selected_observation_times_with_decoded_products(
     dataset_class: type[
         NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset
         | NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset
@@ -390,6 +420,9 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
                 err_msg=name,
             )
             assert np.isnan(ds[name].isel(time=1).values).all()
+            precise_time = ds[f"{name}_precise_time"]
+            assert precise_time.isel(time=0) == _START + pd.Timedelta(seconds=3)
+            assert precise_time.isel(time=1).isnull()
 
     for index, (product, _, _) in enumerate(pixels.values()):
         day = source / f"CONUS/{product}/20201015"
@@ -424,9 +457,12 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
 
     stop = _START + pd.Timedelta(minutes=12)
     with xr.open_zarr(
-        dataset.store_factory.primary_store(), chunks=None, consolidated=False
+        dataset.store_factory.primary_store(),
+        chunks=None,
+        consolidated=False,
+        decode_times=xr.coders.CFDatetimeCoder(time_unit="s"),
     ) as ds:
-        for name, (_, _, expected) in pixels.items():
+        for index, (name, (_, _, expected)) in enumerate(pixels.items()):
             np.testing.assert_allclose(
                 ds[name].sel(time=stop).values.flatten(),
                 expected,
@@ -438,6 +474,23 @@ def test_backfill_and_update_decode_png_products_and_preserve_valid_zero_and_neg
                 ds[name].isel(time=1).values.flatten(), expected, rtol=2e-7, atol=0
             )
             assert ds[name].isel(time=2).isnull().all()
+            precise_time = ds[f"{name}_precise_time"]
+            assert precise_time.dtype == np.dtype("datetime64[s]")
+            np.testing.assert_array_equal(
+                precise_time.values,
+                np.array(
+                    [
+                        "2020-10-15T00:00:03",
+                        f"2020-10-15T00:01:{59 - index:02}",
+                        "NaT",
+                        "2020-10-15T00:05:59",
+                        "2020-10-15T00:07:59",
+                        "2020-10-15T00:09:59",
+                        "2020-10-15T00:11:59",
+                    ],
+                    dtype="datetime64[s]",
+                ),
+            )
     if config_class is Grid01TemplateConfig:
         with xr.open_zarr(
             dataset.store_factory.primary_store(),

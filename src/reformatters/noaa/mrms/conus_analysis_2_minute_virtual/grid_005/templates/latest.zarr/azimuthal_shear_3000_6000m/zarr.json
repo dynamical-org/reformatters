@@ -50,7 +50,7 @@
     "units": "s-1",
     "comment": "Zero also means no radar coverage.",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "azimuthal_shear_3000_6000m_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

@@ -49,7 +49,7 @@
     "short_name": "SeamlessHSRHeight",
     "units": "m",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "seamless_hybrid_scan_reflectivity_height_precise_time spatial_ref",
     "_FillValue": "AAAA4P9vp8A="
   },
   "dimension_names": [

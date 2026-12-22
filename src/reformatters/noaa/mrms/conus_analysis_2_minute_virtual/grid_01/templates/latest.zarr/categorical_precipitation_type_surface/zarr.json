@@ -56,7 +56,7 @@
       96
     ],
     "flag_meanings": "no_coverage no_precipitation warm_stratiform_rain snow convective_rain rain_mixed_with_hail cold_stratiform_rain tropical_stratiform_rain_mix tropical_convective_rain_mix",
-    "coordinates": "spatial_ref",
+    "coordinates": "categorical_precipitation_type_surface_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

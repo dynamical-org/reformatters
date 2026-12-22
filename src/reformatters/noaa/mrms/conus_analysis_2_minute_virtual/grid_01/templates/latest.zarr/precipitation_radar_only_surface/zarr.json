@@ -51,7 +51,7 @@
     "units": "kg m-2 s-1",
     "comment": "Average radar-only precipitation rate over the previous hour (no gauge correction). Derived from RadarOnly_QPE_01H. Units equivalent to mm/s.",
     "step_type": "avg",
-    "coordinates": "spatial_ref",
+    "coordinates": "precipitation_radar_only_surface_precise_time spatial_ref",
     "_FillValue": "AAAAwIFOS78="
   },
   "dimension_names": [
