@@ -44,7 +44,7 @@
     "units": "years",
     "comment": "NaN outside the area the FLASH system covers.",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "flash_qpe_ari_01h_surface_precise_time spatial_ref",
     "_FillValue": "AAAAAAA4j8A="
   },
   "dimension_names": [

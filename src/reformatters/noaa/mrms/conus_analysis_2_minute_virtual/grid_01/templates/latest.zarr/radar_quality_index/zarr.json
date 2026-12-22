@@ -44,7 +44,7 @@
     "units": "1",
     "comment": "Valid range 0 to 1. Mask values < 0.",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "radar_quality_index_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

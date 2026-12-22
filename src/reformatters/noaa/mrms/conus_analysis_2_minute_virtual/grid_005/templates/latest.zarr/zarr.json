@@ -68,13 +68,65 @@
           "units": "s-1",
           "comment": "Zero also means no radar coverage.",
           "step_type": "instant",
-          "coordinates": "spatial_ref",
+          "coordinates": "azimuthal_shear_0_2000m_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "azimuthal_shear_0_2000m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for azimuthal shear at 0-2 km above ground (azimuthal_shear_0_2000m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -132,13 +184,65 @@
           "units": "s-1",
           "comment": "Zero also means no radar coverage.",
           "step_type": "instant",
-          "coordinates": "spatial_ref",
+          "coordinates": "azimuthal_shear_3000_6000m_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "azimuthal_shear_3000_6000m_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for azimuthal shear at 3-6 km above ground (azimuthal_shear_3000_6000m)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -308,13 +412,65 @@
           "units": "s-1",
           "comment": "Maximum azimuthal shear over the trailing 30 minutes. Zero also means no radar coverage.",
           "step_type": "max",
-          "coordinates": "spatial_ref",
+          "coordinates": "rotation_track_0_2000m_30min_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "rotation_track_0_2000m_30min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum 30-minute azimuthal shear at 0-2 km above ground (rotation_track_0_2000m_30min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -372,13 +528,65 @@
           "units": "s-1",
           "comment": "Maximum azimuthal shear over the trailing 60 minutes. Zero also means no radar coverage.",
           "step_type": "max",
-          "coordinates": "spatial_ref",
+          "coordinates": "rotation_track_0_2000m_60min_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "rotation_track_0_2000m_60min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum 60-minute azimuthal shear at 0-2 km above ground (rotation_track_0_2000m_60min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -436,13 +644,65 @@
           "units": "s-1",
           "comment": "Maximum azimuthal shear over the trailing 30 minutes. Zero also means no radar coverage.",
           "step_type": "max",
-          "coordinates": "spatial_ref",
+          "coordinates": "rotation_track_3000_6000m_30min_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "rotation_track_3000_6000m_30min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum 30-minute azimuthal shear at 3-6 km above ground (rotation_track_3000_6000m_30min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",
@@ -500,13 +760,65 @@
           "units": "s-1",
           "comment": "Maximum azimuthal shear over the trailing 60 minutes. Zero also means no radar coverage.",
           "step_type": "max",
-          "coordinates": "spatial_ref",
+          "coordinates": "rotation_track_3000_6000m_60min_precise_time spatial_ref",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
           "time",
           "latitude",
           "longitude"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "rotation_track_3000_6000m_60min_precise_time": {
+        "shape": [
+          1
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              3600
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Observation time for maximum 60-minute azimuthal shear at 3-6 km above ground (rotation_track_3000_6000m_60min)",
+          "standard_name": "time",
+          "units": "seconds since 1970-01-01",
+          "calendar": "proleptic_gregorian",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "time"
         ],
         "zarr_format": 3,
         "node_type": "array",

@@ -44,7 +44,7 @@
     "units": "percent",
     "comment": "Values above 100 indicate the 1-hour Quantitative Precipitation Estimate (QPE) exceeds Flash Flood Guidance (FFG). NaN outside the area the FLASH system covers.",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "flash_qpe_ffg_01h_surface_precise_time spatial_ref",
     "_FillValue": "AAAAAAA4j8A="
   },
   "dimension_names": [

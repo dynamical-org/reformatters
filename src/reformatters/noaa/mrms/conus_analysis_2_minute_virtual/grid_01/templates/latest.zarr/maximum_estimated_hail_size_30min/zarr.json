@@ -50,7 +50,7 @@
     "units": "m",
     "comment": "Maximum over the trailing 30 minutes. -0.001 m means none detected or data removed by quality control and -0.003 m means no radar coverage. Mask values < 0.",
     "step_type": "max",
-    "coordinates": "spatial_ref",
+    "coordinates": "maximum_estimated_hail_size_30min_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

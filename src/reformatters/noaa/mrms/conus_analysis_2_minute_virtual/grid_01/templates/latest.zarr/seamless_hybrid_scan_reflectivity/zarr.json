@@ -45,7 +45,7 @@
     "units": "dBZ",
     "comment": "-99 dBZ means none detected or data removed by quality control and -999 dBZ means no radar coverage. Mask values < -90 dBZ.",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "seamless_hybrid_scan_reflectivity_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

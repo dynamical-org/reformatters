@@ -3,6 +3,7 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 from gribberish.zarr import GribberishCodec
 from pydantic import computed_field
 from zarr.codecs import GzipCodec, ScaleOffset
@@ -11,6 +12,7 @@ from reformatters.common.config_models import (
     ROOT,
     BaseInternalAttrs,
     Coordinate,
+    CoordinateAttrs,
     DatasetAttributes,
     DataVar,
     DataVarAttrs,
@@ -18,8 +20,9 @@ from reformatters.common.config_models import (
     StatisticsApproximate,
 )
 from reformatters.common.pydantic import replace
-from reformatters.common.template_config import TemplateConfig
-from reformatters.common.types import AppendDim, Dims, Timedelta, Timestamp
+from reformatters.common.template_config import SPATIAL_REF_COORDS, TemplateConfig
+from reformatters.common.types import AppendDim, Dims, Group, Timedelta, Timestamp
+from reformatters.common.zarr import BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE
 from reformatters.noaa.mrms.conus_analysis_hourly.template_config import (
     NoaaMrmsConusAnalysisHourlyTemplateConfig,
 )
@@ -112,7 +115,49 @@ class NoaaMrmsConusAnalysis2MinuteVirtualTemplateConfig(
                 )
             )
         coords.append(_HOURLY_COORDS["spatial_ref"])
+        coords.extend(
+            Coordinate(
+                name=f"{var.name}_precise_time",
+                encoding=Encoding(
+                    dtype="float64",
+                    fill_value=np.nan,
+                    compressors=[BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE],
+                    calendar=time.encoding.calendar,
+                    units=time.encoding.units,
+                    chunks=3600,
+                    shards=None,
+                ),
+                attrs=CoordinateAttrs(
+                    long_name=f"Observation time for {var.attrs.long_name.lower()} ({var.name})",
+                    standard_name="time",
+                    units=time.attrs.units,
+                    statistics_approximate=None,
+                ),
+            )
+            for var in self.data_vars
+        )
         return coords
+
+    def derive_coordinates(
+        self, ds: xr.Dataset
+    ) -> dict[str, xr.DataArray | tuple[tuple[str, ...], np.ndarray[Any, Any]]]:
+        return {
+            "spatial_ref": SPATIAL_REF_COORDS,
+            **{
+                f"{var.name}_precise_time": (
+                    ("time",),
+                    np.full(ds.sizes["time"], np.datetime64("NaT", "s")),
+                )
+                for var in self.data_vars
+            },
+        }
+
+    def _build_node_dataset(self, group: Group, coords: dict[str, Any]) -> xr.Dataset:
+        ds = super()._build_node_dataset(group, coords)
+        for var in self.data_vars:
+            precise_time = f"{var.name}_precise_time"
+            ds[var.name].encoding["coordinates"] = f"{precise_time} spatial_ref"
+        return ds
 
     def product_var(
         self,

@@ -50,7 +50,7 @@
     "units": "s-1",
     "comment": "Maximum azimuthal shear over the trailing 60 minutes. Zero also means no radar coverage.",
     "step_type": "max",
-    "coordinates": "spatial_ref",
+    "coordinates": "rotation_track_3000_6000m_60min_precise_time spatial_ref",
     "_FillValue": "AAAAAAAA+H8="
   },
   "dimension_names": [

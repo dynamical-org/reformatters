@@ -50,7 +50,7 @@
     "standard_name": "precipitation_flux",
     "units": "kg m-2 s-1",
     "step_type": "instant",
-    "coordinates": "spatial_ref",
+    "coordinates": "precipitation_rate_surface_precise_time spatial_ref",
     "_FillValue": "AAAAwIFOS78="
   },
   "dimension_names": [
