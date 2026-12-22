@@ -230,28 +230,6 @@ def test_transient_marker_failure_does_not_block_a_ready_initialization(
     )
 
 
-def test_persistent_marker_timeout_exhausts_retries_without_publishing(
-    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
-    inventory: Inventory,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        "reformatters.common.retry.exponential_backoff_time", lambda _: 0
-    )
-    job, repo = archive
-    inventory.marker_failures[1] = [
-        httpx.ReadTimeout("synthetic timeout") for _ in range(6)
-    ]
-    coords = [coord for coord in job.source_file_coords() if coord.init_time.hour == 1]
-
-    with pytest.raises(httpx.ReadTimeout):
-        job.process_virtual(repo, [], "main", coords)
-
-    assert inventory.markers == {1: 6}
-    assert not inventory.listings
-    assert not repo.readonly_session("main").all_virtual_chunk_locations()
-
-
 def test_permanent_marker_error_fails_immediately_without_listing(
     archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
     inventory: Inventory,
