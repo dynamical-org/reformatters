@@ -23,6 +23,7 @@ SOURCE_REGION = "us-east-1"
 UPDATE_INTERVAL = pd.Timedelta(minutes=20)
 _HALF_STEP = TIME_STEP / 2
 _FILE_SUFFIX = ".grib2.gz"
+_MIN_SOURCE_FILE_BYTES = 100
 _LIST_CONCURRENCY = 32
 
 # Minimum S3 LastModified minus nominal 2-minute step, rounded down to 10 s, from anonymous listings of 2026-12-07 to 2026-12-10.
@@ -221,7 +222,7 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                 store, prefix=day_prefix, offset=f"{prefix}{earliest:%H%M%S}"
             ):
                 for meta in batch:
-                    if meta["size"] == 0:
+                    if meta["size"] < _MIN_SOURCE_FILE_BYTES:
                         continue
                     path = meta["path"]
                     if not path.startswith(prefix) or not path.endswith(_FILE_SUFFIX):

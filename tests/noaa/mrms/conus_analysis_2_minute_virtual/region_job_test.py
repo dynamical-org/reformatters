@@ -90,7 +90,7 @@ def test_backfill_raises_on_a_malformed_product_timestamp(
     obstore.put(
         source,
         f"CONUS/{product}/20201015/MRMS_{product}_20201015-000000Z.grib2.gz",
-        b"file",
+        bytes(200),
     )
 
     job = NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
@@ -114,7 +114,7 @@ def test_update_can_ingest_a_file_stamped_one_second_before_the_next_step(
     obstore.put(
         source,
         f"CONUS/{product}/20201015/MRMS_{product}_20201015-000359.grib2.gz",
-        b"file",
+        bytes(200),
     )
     (job,), _ = NoaaMrmsConusAnalysis2MinuteVirtualRegionJob.operational_update_jobs(
         primary_store=MemoryStore(),
@@ -147,7 +147,7 @@ class FakeSource:
             self.concurrent_requests.wait()
         yield from self._list(store, prefix=prefix, offset=offset)
 
-    def put(self, product: str, stamp: str, size: int = 1) -> None:
+    def put(self, product: str, stamp: str, size: int = 200) -> None:
         time = pd.Timestamp(stamp)
         day = f"{time:%Y%m%d}"
         key = f"CONUS/{product}/{day}/MRMS_{product}_{day}-{time:%H%M%S}.grib2.gz"
@@ -192,23 +192,23 @@ def _set_now(monkeypatch: pytest.MonkeyPatch, time: str) -> None:
     )
 
 
-def test_zero_byte_earliest_stamp_does_not_hide_valid_file_or_neighbours(
+def test_empty_gzip_earliest_stamp_does_not_hide_valid_file_or_neighbours(
     tmp_path: Path, source: FakeSource
 ) -> None:
     job = _update_job(tmp_path, PRECIP_FLAG).model_copy(
         update={"processing_mode": "backfill"}
     )
-    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=5)
-    source.put(PRECIP_FLAG, "2020-10-15T00:03:00", size=0)
-    source.put(PRECIP_FLAG, "2020-10-15T00:04:03", size=7)
-    source.put(PRECIP_FLAG, "2020-10-15T00:06", size=9)
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=100)
+    source.put(PRECIP_FLAG, "2020-10-15T00:03:00", size=78)
+    source.put(PRECIP_FLAG, "2020-10-15T00:04:03", size=107)
+    source.put(PRECIP_FLAG, "2020-10-15T00:06", size=109)
 
     available = job.discover_available(list(job.source_file_coords()))
     refs = {coord.time: job.file_refs(coord, size)[0] for coord, size in available}
     assert {time: ref.length for time, ref in refs.items()} == {
-        pd.Timestamp("2020-10-15T00:02"): 5,
-        pd.Timestamp("2020-10-15T00:04"): 7,
-        pd.Timestamp("2020-10-15T00:06"): 9,
+        pd.Timestamp("2020-10-15T00:02"): 100,
+        pd.Timestamp("2020-10-15T00:04"): 107,
+        pd.Timestamp("2020-10-15T00:06"): 109,
     }
     ref = refs[pd.Timestamp("2020-10-15T00:04")]
     assert ref.coord_values is not None
@@ -217,18 +217,19 @@ def test_zero_byte_earliest_stamp_does_not_hide_valid_file_or_neighbours(
     )
 
 
-def test_zero_byte_update_stays_pending_until_replaced(
+def test_empty_gzip_update_stays_pending_until_replaced(
     tmp_path: Path, source: FakeSource, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job = _update_job(tmp_path, PRECIP_FLAG)
     pending = list(job.source_file_coords())
-    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=0)
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=78)
+    source.put(PRECIP_FLAG, "2020-10-15T00:04", size=0)
     _set_now(monkeypatch, "2020-10-15T00:02:01")
     assert job.discover_available(pending) == []
 
-    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=4)
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=104)
     ((coord, size),) = job.discover_available(pending)
-    assert (coord.time, size) == (pd.Timestamp("2020-10-15T00:02"), 4)
+    assert (coord.time, size) == (pd.Timestamp("2020-10-15T00:02"), 104)
 
 
 def test_early_arrival_during_skip_is_found_when_product_listing_resumes(
@@ -246,7 +247,7 @@ def test_early_arrival_during_skip_is_found_when_product_listing_resumes(
         pending.remove(coord)
     source.take_prefixes()
 
-    source.put(PRECIP_RATE, "2020-10-15T00:04", size=47)
+    source.put(PRECIP_RATE, "2020-10-15T00:04", size=147)
     _set_now(monkeypatch, "2020-10-15T00:06:09")
     assert job.discover_available(pending) == []
     assert source.take_prefixes() == [f"CONUS/{PRECIP_FLAG}/20201015/"]
@@ -256,7 +257,7 @@ def test_early_arrival_during_skip_is_found_when_product_listing_resumes(
     assert (coord.product, coord.time, size) == (
         PRECIP_RATE,
         pd.Timestamp("2020-10-15T00:04"),
-        47,
+        147,
     )
 
 
@@ -367,11 +368,11 @@ def test_concurrent_product_day_lists_keep_sequential_earliest_files_and_sizes(
 ) -> None:
     job = _update_job(tmp_path, SHEAR_PRODUCT, PRECIP_FLAG, start="2020-10-15T23:58")
     for product, stamp, size in [
-        (SHEAR_PRODUCT, "2020-10-15T23:59", 10),
-        (SHEAR_PRODUCT, "2020-10-16T00:00", 11),
-        (SHEAR_PRODUCT, "2020-10-16T00:01", 12),
-        (PRECIP_FLAG, "2020-10-15T23:58", 13),
-        (PRECIP_FLAG, "2020-10-16T00:00", 14),
+        (SHEAR_PRODUCT, "2020-10-15T23:59", 110),
+        (SHEAR_PRODUCT, "2020-10-16T00:00", 111),
+        (SHEAR_PRODUCT, "2020-10-16T00:01", 112),
+        (PRECIP_FLAG, "2020-10-15T23:58", 113),
+        (PRECIP_FLAG, "2020-10-16T00:00", 114),
     ]:
         source.put(product, stamp, size)
 
@@ -385,19 +386,19 @@ def test_concurrent_product_day_lists_keep_sequential_earliest_files_and_sizes(
     } == {
         (SHEAR_PRODUCT, pd.Timestamp("2020-10-16T00:00")): (
             pd.Timestamp("2020-10-15T23:59"),
-            10,
+            110,
         ),
         (SHEAR_PRODUCT, pd.Timestamp("2020-10-16T00:02")): (
             pd.Timestamp("2020-10-16T00:01"),
-            12,
+            112,
         ),
         (PRECIP_FLAG, pd.Timestamp("2020-10-15T23:58")): (
             pd.Timestamp("2020-10-15T23:58"),
-            13,
+            113,
         ),
         (PRECIP_FLAG, pd.Timestamp("2020-10-16T00:00")): (
             pd.Timestamp("2020-10-16T00:00"),
-            14,
+            114,
         ),
     }
 
