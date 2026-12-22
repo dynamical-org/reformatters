@@ -512,10 +512,21 @@ def test_update_template_with_results(
 @pytest.mark.parametrize(
     ("time", "expected_product"),
     [
-        (pd.Timestamp("2024-01-15T12:00"), "MultiSensor_QPE_01H_Pass2"),
-        (pd.Timestamp("2019-06-15T12:00"), "GaugeCorr_QPE_01H"),
+        pytest.param(
+            pd.Timestamp("2024-01-15T12:00"),
+            "MultiSensor_QPE_01H_Pass2",
+            id="post-v12-s3",
+        ),
+        pytest.param(
+            pd.Timestamp("2019-06-15T12:00"),
+            "GaugeCorr_QPE_01H",
+            id="pre-v12-iowa",
+            marks=pytest.mark.skip(
+                reason="Iowa State archive returns HTTP 403; see "
+                "https://github.com/dynamical-org/reformatters/issues/1493"
+            ),
+        ),
     ],
-    ids=["post-v12-s3", "pre-v12-iowa"],
 )
 def test_download_and_read_precipitation(
     time: pd.Timestamp,
