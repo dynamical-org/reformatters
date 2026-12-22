@@ -83,9 +83,6 @@ from reformatters.google.weathernext3.forecast_15_day_0_1_degree_virtual import 
 from reformatters.google.weathernext3.forecast_48_hour_0_05_degree_virtual import (
     GoogleWeathernext3Forecast48Hour005DegreeVirtualDataset,
 )
-from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_time_series_virtual import (
-    GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
-)
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_virtual import (
     GoogleWeathernext3Forecast48Hour01DegreeVirtualDataset,
 )
@@ -333,9 +330,6 @@ class Weathernext3IcechunkDatasetStorageConfig(StorageConfig):
 # Registry of this cluster's DynamicalDatasets.
 CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     GoogleWeathernext3Forecast48Hour01DegreeVirtualDataset(
-        primary_storage_config=Weathernext3IcechunkDatasetStorageConfig()
-    ),
-    GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset(
         primary_storage_config=Weathernext3IcechunkDatasetStorageConfig()
     ),
     GoogleWeathernext3Forecast15Day01DegreeVirtualDataset(

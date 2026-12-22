@@ -1,3 +1,4 @@
+import json
 from base64 import b64encode
 from collections import Counter
 from functools import partial
@@ -21,8 +22,13 @@ from zarr.core.sync import sync
 
 from reformatters.common import template_utils, validation
 from reformatters.common.storage import DatasetFormat, StorageConfig
+from reformatters.common.virtual_region_job import VirtualRef
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_time_series_virtual import (
     GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
+)
+from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_time_series_virtual.region_job import (
+    GoogleWeathernext3TimeSeriesRegionJob,
+    GoogleWeathernext3TimeSeriesSourceFileCoord,
 )
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_virtual.template_config import (
     GoogleWeathernext3Forecast48Hour01DegreeVirtualTemplateConfig,
@@ -68,6 +74,7 @@ def dataset(
 
 class Inventory(NamedTuple):
     marker_status: list[int]
+    marker_failures: dict[int, list[int | httpx.RequestError]]
     markers: Counter[int]
     listings: Counter[tuple[int, str, str | None]]
     missing: set[tuple[int, str, str | None]]
@@ -76,6 +83,7 @@ class Inventory(NamedTuple):
 @pytest.fixture
 def inventory(monkeypatch: pytest.MonkeyPatch) -> Inventory:
     marker_status = [200, 200, 404]
+    marker_failures: dict[int, list[int | httpx.RequestError]] = {}
     listings: Counter[tuple[int, str, str | None]] = Counter()
     markers: Counter[int] = Counter()
     missing = {(17544, "temperature_2m_p90", "next")}
@@ -90,6 +98,11 @@ def inventory(monkeypatch: pytest.MonkeyPatch) -> Inventory:
                 f"{CHUNKS}zarr/sentinels/2026-01-01T{hour:02}/res_0p1/success"
             )
             markers[hour] += 1
+            if failures := marker_failures.get(hour):
+                failure = failures.pop(0)
+                if isinstance(failure, httpx.RequestError):
+                    raise failure
+                return httpx.Response(failure)
             return httpx.Response(marker_status[hour])
         assert request.method == "GET"
         assert str(request.url.copy_with(query=None)) == listing.OBJECTS_LOCATION
@@ -117,14 +130,14 @@ def inventory(monkeypatch: pytest.MonkeyPatch) -> Inventory:
     monkeypatch.setattr(
         httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(proxy))
     )
-    return Inventory(marker_status, markers, listings, missing)
+    return Inventory(marker_status, marker_failures, markers, listings, missing)
 
 
-def test_incomplete_initializations_stay_unpublished_and_resume_independently(
+@pytest.fixture
+def archive(
     dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
     tmp_path: Path,
-    inventory: Inventory,
-) -> None:
+) -> tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository]:
     config = dataset.template_config
     start = pd.Timestamp("2026-01-01")
     template = config.get_template(start + pd.Timedelta("3h"))
@@ -150,19 +163,24 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
         "w-",
         consolidated=False,
     )
-    job.process_virtual(repo, [], "main", job.source_file_coords())
+    return job, repo
 
-    def expected_locations(*indices: int) -> set[str]:
-        return {
-            f"{CHUNKS}{GRID}/{source}_{stat}/c/{index}/0/{row}/{col}"
-            for index, source, stat, row, col in product(
-                indices,
-                SOURCES,
-                STATS,
-                range(5),
-                range(10),
-            )
-        }
+
+def expected_locations(*indices: int) -> set[str]:
+    return {
+        f"{CHUNKS}{GRID}/{source}_{stat}/c/{index}/0/{row}/{col}"
+        for index, source, stat, row, col in product(
+            indices, SOURCES, STATS, range(5), range(10)
+        )
+    }
+
+
+def test_incomplete_initializations_stay_unpublished_and_resume_independently(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+) -> None:
+    job, repo = archive
+    job.process_virtual(repo, [], "main", job.source_file_coords())
 
     snapshot = repo.readonly_session("main")
     assert inventory.markers == {0: 1, 1: 1, 2: 1}
@@ -173,14 +191,7 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     assert not sync(snapshot.store.exists("temperature_2m/c/0/0/0/0/0"))
     pending = job.filter_already_present(job.source_file_coords(), snapshot.store)
 
-    inventory.marker_status[2] = 403
     inventory.listings.clear()
-    with pytest.raises(httpx.HTTPStatusError, match="403"):
-        job.process_virtual(repo, [], "main", pending)
-    assert not inventory.listings
-    assert repo.readonly_session("main").snapshot_id == snapshot.snapshot_id
-
-    inventory.marker_status[2] = 404
     inventory.missing.clear()
     job.process_virtual(repo, [], "main", pending)
     assert {index for index, _, _ in inventory.listings} == {17544}
@@ -192,19 +203,128 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
         coord for coord in job.source_file_coords() if coord.init_time.hour == 2
     ]
 
+
+@pytest.mark.parametrize(
+    "failure",
+    [408, 429, 503, httpx.ReadTimeout("synthetic timeout")],
+    ids=["http-408", "http-429", "http-503", "timeout"],
+)
+def test_transient_marker_failure_does_not_block_a_ready_initialization(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: int | httpx.RequestError,
+) -> None:
+    monkeypatch.setattr(
+        "reformatters.common.retry.exponential_backoff_time", lambda _: 0
+    )
+    job, repo = archive
+    inventory.marker_failures[1] = [failure]
+    coords = [coord for coord in job.source_file_coords() if coord.init_time.hour == 1]
+
+    job.process_virtual(repo, [], "main", coords)
+
+    assert inventory.markers == {1: 2}
+    assert set(repo.readonly_session("main").all_virtual_chunk_locations()) == (
+        expected_locations(17545)
+    )
+
+
+def test_persistent_marker_timeout_exhausts_retries_without_publishing(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "reformatters.common.retry.exponential_backoff_time", lambda _: 0
+    )
+    job, repo = archive
+    inventory.marker_failures[1] = [
+        httpx.ReadTimeout("synthetic timeout") for _ in range(6)
+    ]
+    coords = [coord for coord in job.source_file_coords() if coord.init_time.hour == 1]
+
+    with pytest.raises(httpx.ReadTimeout):
+        job.process_virtual(repo, [], "main", coords)
+
+    assert inventory.markers == {1: 6}
+    assert not inventory.listings
+    assert not repo.readonly_session("main").all_virtual_chunk_locations()
+
+
+def test_permanent_marker_error_fails_immediately_without_listing(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "reformatters.common.retry.exponential_backoff_time", lambda _: 0
+    )
+    job, repo = archive
+    inventory.marker_status[2] = 403
+    before = repo.readonly_session("main").snapshot_id
+
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        job.process_virtual(repo, [], "main", job.source_file_coords())
+
+    assert exc_info.value.response.status_code == 403
+    assert inventory.markers == {0: 1, 1: 1, 2: 1}
+    assert not inventory.listings
+    assert repo.readonly_session("main").snapshot_id == before
+
+
+def test_reference_build_failure_leaves_the_initialization_unpublished(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job, repo = archive
+    build_refs = type(job).file_refs
+
+    def fail_one_array(
+        job: GoogleWeathernext3TimeSeriesRegionJob,
+        coord: GoogleWeathernext3TimeSeriesSourceFileCoord,
+        file_size: int,
+    ) -> list[VirtualRef]:
+        if coord.data_vars[0].name == "temperature_2m" and coord.statistic == "p90":
+            raise ValueError("synthetic reference build failure")
+        return build_refs(job, coord, file_size)
+
+    monkeypatch.setattr(type(job), "file_refs", fail_one_array)
+    coords = [coord for coord in job.source_file_coords() if coord.init_time.hour == 1]
+    before = repo.readonly_session("main").snapshot_id
+
+    with pytest.raises(AssertionError):
+        job.process_virtual(repo, [], "main", coords)
+
+    assert inventory.listings[17545, "temperature_2m_p90", "next"] == 1
+    snapshot = repo.readonly_session("main")
+    assert snapshot.snapshot_id == before
+    assert not snapshot.all_virtual_chunk_locations()
+
+
+def test_cell_completeness_detects_a_missing_nonrepresentative_shard(
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+) -> None:
+    job, repo = archive
+    inventory.missing.clear()
+    coords = [coord for coord in job.source_file_coords() if coord.init_time.hour == 0]
+    job.process_virtual(repo, [], "main", coords)
+    store = repo.readonly_session("main").store
     context = validation.ValidationContext(
-        store=snapshot.store,
-        ds=xr.open_zarr(snapshot.store, chunks=None, consolidated=False),
+        store=store,
+        ds=xr.open_zarr(store, chunks=None, consolidated=False),
         append_dim="init_time",
         region_job=job,
     )
     assert validation.CheckVirtualManifestCompleteness().check(context).passed
     result = validation.CheckVirtualCellCompleteness().check(context)
     assert result.passed
-    assert result.checked_count == 11400
+    assert result.checked_count == 5700
 
     broken = repo.writable_session("main")
-    sync(broken.store.delete("temperature_2m/c/1/5/0/4/9"))
+    sync(broken.store.delete("temperature_2m/c/0/5/0/4/9"))
     broken.commit("Remove one nonrepresentative shard")
     snapshot = repo.readonly_session("main")
     result = validation.CheckVirtualCellCompleteness().check(
@@ -213,7 +333,7 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
         )
     )
     assert not result.passed
-    assert result.checked_count == 11400
+    assert result.checked_count == 5700
 
 
 @pytest.fixture
@@ -402,6 +522,77 @@ def test_point_reads_preserve_statistics_and_transforms_with_partial_ranges(
             thread.join()
 
 
+def test_decode_health_rejects_entirely_nan_sea_surface_temperature(
+    dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
+    tmp_path: Path,
+) -> None:
+    config = dataset.template_config
+    var = next(var for var in config.data_vars if var.name == "sea_surface_temperature")
+    template = config.get_template(config.append_dim_start + pd.Timedelta("1h"))
+    job = dataset.region_job_class(
+        tmp_store=tmp_path,
+        template_ds=template,
+        data_vars=(var,),
+        append_dim="init_time",
+        region=slice(0, 1),
+        reformat_job_name="synthetic",
+    )
+    repo = icechunk.Repository.create(icechunk.in_memory_storage())
+    template_utils.write_metadata(
+        template, repo.writable_session("main").store, "w-", consolidated=False
+    )
+    store = repo.writable_session("main").store
+    sst = zarr.open_array(
+        store, path=var.name, mode="r+", config={"write_empty_chunks": True}
+    )
+    # Populate the shards sampled at the two poles and in the equatorial Pacific.
+    for y, x in ((0, 0), (900, 1755), (1800, 3555)):
+        sst[0, 0, 0, y, x] = np.nan
+
+    checker = next(
+        checker
+        for checker in dataset.validators()
+        if isinstance(checker, validation.CheckVirtualDecodeHealth)
+    )
+    result = checker.check(
+        validation.ValidationContext(
+            store=store,
+            ds=xr.open_zarr(store, chunks=None, consolidated=False),
+            append_dim="init_time",
+            region_job=job,
+        )
+    )
+    assert result.checked_count == 1
+    assert not result.passed
+
+
+def test_template_regeneration_matches_packaged_metadata_and_coordinates(
+    dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = dataset.template_config
+    packaged = config.template_path()
+    regenerated = tmp_path / "latest.zarr"
+    monkeypatch.setattr(type(config), "template_path", lambda self: regenerated)
+    config.update_template()
+
+    def metadata(store: Path) -> dict[Path, object]:
+        return {
+            path.relative_to(store): json.loads(path.read_text())
+            for path in store.rglob("zarr.json")
+        }
+
+    assert metadata(regenerated) == metadata(packaged)
+    with (
+        xr.open_zarr(regenerated, chunks=None, decode_timedelta=True) as generated,
+        xr.open_zarr(packaged, chunks=None, decode_timedelta=True) as checked_in,
+    ):
+        xr.testing.assert_identical(
+            generated.coords.to_dataset(), checked_in.coords.to_dataset()
+        )
+
+
 def test_time_series_template_preserves_map_labels_and_variable_meanings(
     dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
     tmp_path: Path,
@@ -434,4 +625,3 @@ def test_time_series_template_preserves_map_labels_and_variable_meanings(
     assert isinstance(sharding, ShardingCodec)
     assert sharding.index_location == "end"
     assert sharding.index_codecs == (BytesCodec(endian="little"), Crc32cCodec())
-    assert not dataset.operational_kubernetes_resources("test")

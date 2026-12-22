@@ -58,6 +58,5 @@ class GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset(
                 sampled_leads=1,
                 sampled_inner_tiles=3,
                 max_workers=2,
-                allow_all_nan_vars=("sea_surface_temperature",),
             ),
         )

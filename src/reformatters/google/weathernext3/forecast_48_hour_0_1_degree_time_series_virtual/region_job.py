@@ -10,6 +10,7 @@ import xarray as xr
 
 from reformatters.common.download import USER_AGENT
 from reformatters.common.region_job import CoordinateValue
+from reformatters.common.retry import retry
 from reformatters.common.types import Dim, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_virtual.region_job import (
@@ -145,8 +146,20 @@ class GoogleWeathernext3TimeSeriesRegionJob(
         ready = set()
         with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
             for init in sorted({coord.init_time for coord in pending}):
-                response = client.head(
-                    f"{listing.PROXY_LOCATION_PREFIX}zarr/sentinels/{init:%Y-%m-%dT%H}/{SOURCE_GRID}/success"
+                marker_url = f"{listing.PROXY_LOCATION_PREFIX}zarr/sentinels/{init:%Y-%m-%dT%H}/{SOURCE_GRID}/success"
+
+                def head_marker(url: str = marker_url) -> httpx.Response:
+                    response = client.head(url)
+                    if (
+                        response.status_code in {408, 429}
+                        or response.status_code >= 500
+                    ):
+                        response.raise_for_status()
+                    return response
+
+                response = retry(
+                    head_marker,
+                    retryable_exceptions=(httpx.RequestError, httpx.HTTPStatusError),
                 )
                 if response.status_code == 404:
                     continue
@@ -158,13 +171,11 @@ class GoogleWeathernext3TimeSeriesRegionJob(
         available = super().discover_available(candidates)
         expected = Counter(coord.init_time for coord in candidates)
         found = Counter(coord.init_time for coord, _ in available)
-        complete = []
-        for coord, size in available:
-            if found[coord.init_time] == expected[coord.init_time]:
-                complete.append((coord, size))
-            else:
-                coord.chunk_metadata.clear()
-        return complete
+        return [
+            (coord, size)
+            for coord, size in available
+            if found[coord.init_time] == expected[coord.init_time]
+        ]
 
     def process_virtual_refs(
         self,
@@ -180,6 +191,4 @@ class GoogleWeathernext3TimeSeriesRegionJob(
             assert all(count == pending[init] for init, count in found.items()), (
                 "Cannot commit a partially built WeatherNext initialization"
             )
-            for coord, _ in batch:
-                coord.chunk_metadata.clear()
             yield batch
