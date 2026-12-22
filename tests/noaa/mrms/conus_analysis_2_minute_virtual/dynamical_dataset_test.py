@@ -244,10 +244,21 @@ _GRID_005_PIXELS = {
 }
 
 
+@pytest.mark.parametrize(
+    "dataset_class",
+    [
+        NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset,
+        NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset,
+    ],
+)
 def test_cron_fires_every_twenty_minutes_and_keeps_time_for_validation(
     tmp_path: Path,
+    dataset_class: type[
+        NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset
+        | NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset
+    ],
 ) -> None:
-    dataset = NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset(
+    dataset = dataset_class(
         primary_storage_config=StorageConfig(
             base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
         )
@@ -261,7 +272,7 @@ def test_cron_fires_every_twenty_minutes_and_keeps_time_for_validation(
         fire = update.next_fire_time(fire)
 
     spec = update.as_kubernetes_object()["spec"]
-    assert spec["suspend"]
+    assert spec["suspend"] is False
     job = spec["jobTemplate"]["spec"]
     assert (
         job["activeDeadlineSeconds"]
