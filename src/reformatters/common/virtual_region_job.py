@@ -923,26 +923,15 @@ class VirtualRegionJob(
                 )
 
     def _needed_append_dim_size(self, refs: Sequence[VirtualRef]) -> int:
-        labels = self.template_ds.coords[self.append_dim].to_index()
-        positions = labels.get_indexer(
-            pd.Index([ref.out_loc[self.append_dim] for ref in refs])
+        positions = (
+            self.template_ds.coords[self.append_dim]
+            .to_index()
+            .get_indexer(pd.Index([ref.out_loc[self.append_dim] for ref in refs]))
         )
         assert (positions >= 0).all(), (
             "a ref's append-dim label is not present in the template"
         )
-        if not self.allow_shard_references:
-            return int(positions.max()) + 1
-        extents = {}
-        for path in {ref.data_var.path for ref in refs}:
-            var = self.template_ds[path]
-            assert isinstance(var, xr.DataArray)
-            extents[path] = (
-                virtual_reference_shape(var.encoding)[var.dims.index(self.append_dim)]
-                if var.encoding.get("shards") is not None
-                else 1
-            )
-        ends = positions + np.asarray([extents[ref.data_var.path] for ref in refs])
-        return min(len(labels), int(ends.max()))
+        return int(positions.max()) + 1
 
     def read_ingested_through(self, store: IcechunkStore) -> Timestamp | None:
         """The newest append-dim label `store` covers, or None when it is empty."""

@@ -244,6 +244,8 @@ def run_decode_scan(ctx: RunContext, max_samples: int = MAX_SAMPLED_REGIONS) -> 
         f"{checker.sampled_leads} leads and up to {checker.sampled_levels} "
         "present levels per group variable"
     )
+    if checker.sampled_inner_tiles is not None:
+        ctx.decode_sample_desc += f" (up to {checker.sampled_inner_tiles} inner tiles per sharded variable per source file)"
     ctx.decode_checked_count = decoded_refs
     ctx.decode_failures = failures
     if failures:

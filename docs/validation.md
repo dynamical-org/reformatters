@@ -54,7 +54,7 @@ Two structural differences change how these tools behave; both are detected auto
 
 ### Virtual stores invert the read-cost model
 
-A [virtual dataset](virtual_datasets.md) references source bytes and decodes them on read. For GRIB sources, one chunk is usually one GRIB message — a whole spatial field at a single (init, lead, member, level). For these datasets a spatial snapshot is cheap (one decode), while a point time series across the append dimension is expensive (one decode per position — millions for a full archive). `run-all` adapts:
+A [virtual dataset](virtual_datasets.md) references source bytes and decodes them on read. For GRIB sources, one chunk is usually one GRIB message — a whole spatial field at a single (init, lead, member, level). For these datasets a spatial snapshot is cheap (one decode), while a point time series across the append dimension is catastrophic (one decode per position — millions for a full archive). `run-all` adapts:
 
 - **Availability is manifest-probed, not value-scanned.** On a materialized store `availability` reads `.isnull()` at two points across all time. On a virtual store that would decode every chunk it touches, and presence is anyway a *manifest* question (does the reference exist?), not a value question. So `run-all` (and the standalone `availability` command) runs the manifest scan instead — exhaustive per source file and per variable across the whole archive (see `manifest_scan` below) — and renders the same availability artifacts either way.
 - **`value-timeseries` is sampled.** Instead of reducing mean ± std over lead × member at every position (which decodes the whole column), it strides the append dimension and decodes **one message per sampled position**, pinning a declared (lead, member, level) slice at each initialization. A chunk is a full spatial field, so both run points are read from the same decode. This still surfaces drift and unit step-changes; per-variable loads run a few ahead of the plotting loop. The summary marks the series "sampled" and records the pinned lead/member/level.
@@ -85,7 +85,7 @@ For a materialized store, variables with semantic NaNs use the availability of v
 
 The guarantee split is the thing to keep straight: **completeness is exhaustive at file granularity and at (variable, position) granularity**, **decode health is sampled**. Every level and member of a variable is checked only by the operational `CheckVirtualCellCompleteness`, over the operational window, on datasets that enable it. "Validated" therefore means every expected source file was ingested, every variable has a ref at every probed position, and a representative sample decodes cleanly.
 
-For sharded virtual arrays, the manifest scan probes the outer shard keys. The offline decode scan inherits `sampled_inner_tiles` from the configured `CheckVirtualDecodeHealth` when present. Each sampled tile needs a point read, so Zarr can use partial shard reads.
+For sharded virtual arrays, the manifest scan probes the outer shard keys. The offline decode scan inherits `sampled_inner_tiles` from the configured `CheckVirtualDecodeHealth` when present and reports the limit in its summary. It reads each sampled inner tile separately so Zarr can use partial shard reads.
 
 ### Vertical-level groups
 

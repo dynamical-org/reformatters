@@ -25,6 +25,7 @@ from reformatters.common.config_models import (
 )
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import CronJob
+from reformatters.common.pydantic import replace
 from reformatters.common.region_job import CoordinateValue, SourceFileCoord
 from reformatters.common.storage import (
     DatasetFormat,
@@ -49,7 +50,7 @@ STEP = pd.Timedelta("6h")
 DIMS = ("init_time", "statistic", "latitude", "longitude")
 SHAPE = (3, 1, 7, 9)
 CHUNKS = (1, 1, 1, 2)
-SHARDS = (2, 1, 6, 8)
+SHARDS = (1, 1, 6, 8)
 OFFSET = -12.0
 SCALE = 2.0
 COMPRESSOR = ZstdCodec()
@@ -165,7 +166,6 @@ class ShardJob(VirtualRegionJob[VirtualTestDataVar, ShardCoord]):
         return [
             ShardCoord(init_time=time, longitude=longitude)
             for time in processing_region_ds.get_index("init_time")
-            if (time - START) % (2 * STEP) == pd.Timedelta(0)
             for longitude in (0, 8)
         ]
 
@@ -206,6 +206,35 @@ class ShardDataset(DynamicalDataset[VirtualTestDataVar, ShardCoord]):
 @pytest.fixture
 def config(tmp_path: Path) -> ShardTemplateConfig:
     return ShardTemplateConfig(path=tmp_path / "template.zarr")
+
+
+def test_virtual_shards_cannot_span_multiple_append_positions(
+    tmp_path: Path,
+) -> None:
+    class MultiPositionConfig(ShardTemplateConfig):
+        dims: Dims = {ROOT: ("statistic", "init_time", "latitude", "longitude")}
+
+        @computed_field
+        @property
+        def data_vars(self) -> Sequence[VirtualTestDataVar]:
+            return (replace(VAR, encoding=replace(VAR.encoding, shards=(1, 2, 6, 8))),)
+
+    with pytest.raises(ValidationError, match="append dimension"):
+        ShardDataset(
+            template_config=MultiPositionConfig(path=tmp_path / "template.zarr"),
+            primary_storage_config=StorageConfig(
+                base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+            ),
+            icechunk_virtual_config=IcechunkVirtualConfig(
+                containers=(
+                    icechunk.VirtualChunkContainer(
+                        tmp_path.as_uri() + "/",
+                        icechunk.local_filesystem_store(str(tmp_path)),
+                    ),
+                ),
+                manifest_split=manifest_append_dim_split(split_size=2, dim="init_time"),
+            ),
+        )
 
 
 def test_virtual_shard_opt_in_still_rejects_rolling_retention(
@@ -270,8 +299,6 @@ def test_existing_virtual_template_keys_keep_chunk_semantics(
         reformat_job_name="reference-key-compatibility",
     )
     assert isinstance(job, VirtualRegionJob)
-    pairs = []
-    expected = []
     for var in config.data_vars:
         da = template[var.path]
         chunks = da.encoding["chunks"]
@@ -284,15 +311,13 @@ def test_existing_virtual_template_keys_keep_chunk_semantics(
                 cast("Dim", d): da.get_index(d)[i * c]
                 for d, i, c in zip(da.dims, indices, chunks, strict=True)
             }
-            pairs.append((labels, var))
-            expected.append(indices)
-    assert job._resolve_chunk_keys(pairs) == expected
+            assert job.chunk_key(labels, var) == indices, var.path
 
 
 class RangeSource:
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, raw: np.ndarray[Any, Any]) -> None:
         source = tmp_path / "source.zarr"
-        self.raw = np.arange(np.prod(SHAPE), dtype="float64").reshape(SHAPE)
+        self.raw = raw
         zarr.create_array(
             source,
             shape=SHAPE,
@@ -301,10 +326,11 @@ class RangeSource:
             dtype="float64",
             fill_value=np.nan,
             compressors=[COMPRESSOR],
+            config={"write_empty_chunks": True},
         )[:] = self.raw
         self.objects: dict[str, bytes] = {}
         self.lengths: dict[str, tuple[int, int]] = {}
-        for time_index in (0, 2):
+        for time_index in range(SHAPE[0]):
             for longitude in (0, 8):
                 path = f"/{time_index}-{longitude}"
                 column = longitude // SHARDS[3]
@@ -331,10 +357,18 @@ class RangeSource:
 
 
 @pytest.fixture
+def source_values() -> np.ndarray[Any, Any]:
+    return np.arange(np.prod(SHAPE), dtype="float64").reshape(SHAPE)
+
+
+@pytest.fixture
 def archive(
-    config: ShardTemplateConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    config: ShardTemplateConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source_values: np.ndarray[Any, Any],
 ) -> Iterator[tuple[ShardDataset, icechunk.Repository, RangeSource]]:
-    source = RangeSource(tmp_path)
+    source = RangeSource(tmp_path, source_values)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
@@ -434,8 +468,12 @@ def test_growth_resumes_by_shard_key_and_point_reads_only_inner_tile_ranges(
     archive: tuple[ShardDataset, icechunk.Repository, RangeSource], tmp_path: Path
 ) -> None:
     dataset, repo, source = archive
-    first, edge = _jobs(dataset, tmp_path)
-    assert (first.region, edge.region) == (slice(0, 2), slice(2, 4))
+    first, middle, edge = _jobs(dataset, tmp_path)
+    assert (first.region, middle.region, edge.region) == (
+        slice(0, 1),
+        slice(1, 2),
+        slice(2, 3),
+    )
     later_tile = first.source_file_coords()[1]
     assert later_tile.longitude == 8
     first.process_virtual(repo, [], "main", [later_tile])
@@ -449,11 +487,11 @@ def test_growth_resumes_by_shard_key_and_point_reads_only_inner_tile_ranges(
     )
 
     ds = validation.open_flattened_dataset(store, consolidated=False)
-    assert ds.sizes["init_time"] == 2
+    assert ds.sizes["init_time"] == 1
     assert not source.reads
     assert ds[VAR.path].isel(
-        init_time=1, statistic=0, latitude=4, longitude=8
-    ).item() == (source.raw[1, 0, 4, 8] / SCALE + OFFSET)
+        init_time=0, statistic=0, latitude=4, longitude=8
+    ).item() == (source.raw[0, 0, 4, 8] / SCALE + OFFSET)
     index_end = source.lengths["/0-8"][0]
     assert len(source.reads) == 2
     assert all(
@@ -471,7 +509,7 @@ def test_growth_resumes_by_shard_key_and_point_reads_only_inner_tile_ranges(
         init_time=2, statistic=0, latitude=6, longitude=8
     ).item() == (source.raw[2, 0, 6, 8] / SCALE + OFFSET)
 
-    for dim, label in (("latitude", 2), ("longitude", 2), ("init_time", START + STEP)):
+    for dim, label in (("latitude", 2), ("longitude", 2)):
         with pytest.raises(AssertionError, match="boundary"):
             first.chunk_key(
                 cast(
@@ -482,21 +520,42 @@ def test_growth_resumes_by_shard_key_and_point_reads_only_inner_tile_ranges(
             )
 
 
-def test_completeness_and_offline_scans_check_shard_references_and_sample_inner_tiles(
+@pytest.fixture
+def committed_archive(
     archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    dataset, repo, source = archive
-    first, edge = _jobs(dataset, tmp_path)
-    for job in (first, edge):
+) -> tuple[ShardDataset, icechunk.Repository, RangeSource]:
+    dataset, repo, _ = archive
+    for job in _jobs(dataset, tmp_path):
         job.process_virtual(repo, [], "main", job.source_file_coords())
+    return archive
+
+
+@pytest.fixture
+def first_position(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+    tmp_path: Path,
+) -> validation.ValidationContext:
+    dataset, repo, _ = committed_archive
     store = repo.readonly_session("main").store
     ds = validation.open_flattened_dataset(store, consolidated=False)
-    context = validation.ValidationContext(store, ds, "init_time", region_job=first)
-    complete = validation.CheckVirtualCellCompleteness().check(context)
+    return validation.ValidationContext(
+        store, ds, "init_time", region_job=_jobs(dataset, tmp_path)[0]
+    )
+
+
+def test_completeness_checks_every_shard_once(
+    first_position: validation.ValidationContext,
+) -> None:
+    complete = validation.CheckVirtualCellCompleteness().check(first_position)
     assert complete.passed
     assert complete.checked_count == 4
+
+
+def test_allowed_missing_cells_must_cover_whole_shards_after_cutoff(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+    first_position: validation.ValidationContext,
+) -> None:
     with pytest.raises(ValueError, match="excused whole"):
         validation.CheckVirtualCellCompleteness(
             allowed_missing=[
@@ -507,13 +566,17 @@ def test_completeness_and_offline_scans_check_shard_references_and_sample_inner_
                     where={"latitude": (0,)},
                 ),
             ]
-        ).check(context)
+        ).check(first_position)
 
+    _, repo, _ = committed_archive
     incomplete_store = repo.writable_session("main").store
     for longitude in (0, 1):
         zarr.core.sync.sync(incomplete_store.delete(f"{VAR.path}/c/0/0/1/{longitude}"))
     incomplete_context = validation.ValidationContext(
-        incomplete_store, ds, "init_time", region_job=first
+        incomplete_store,
+        first_position.ds,
+        "init_time",
+        region_job=first_position.virtual_region_job(),
     )
     for since, expected in ((START + STEP, False), (START, True)):
         result = validation.CheckVirtualCellCompleteness(
@@ -529,22 +592,37 @@ def test_completeness_and_offline_scans_check_shard_references_and_sample_inner_
         assert result.checked_count == 4
         assert result.passed is expected
 
+
+def test_manifest_scan_finds_shards_without_decoding_source_bytes(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+) -> None:
+    dataset, repo, source = committed_archive
+    store = repo.readonly_session("main").store
     manifest = manifest_scan.scan_manifest(
         dataset, store, start=START, end=START + 3 * STEP
     )
-    assert manifest.file_availability == {START: (2, 2), START + 2 * STEP: (2, 2)}
-    assert manifest.var_availability[VAR.path] == {START: True, START + 2 * STEP: True}
+    dates = pd.date_range(START, periods=SHAPE[0], freq=STEP)
+    assert manifest.file_availability == dict.fromkeys(dates, (2, 2))
+    assert manifest.var_availability[VAR.path] == dict.fromkeys(dates, True)
     assert not source.reads
 
+
+def test_decode_sampling_detects_corruption_in_later_tiles_with_bounded_reads(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+    first_position: validation.ValidationContext,
+) -> None:
+    _, _, source = committed_archive
     # A point in a later inner tile identifies the payload range to corrupt.
-    ds[VAR.path].isel(init_time=1, statistic=0, latitude=6, longitude=6).item()
+    first_position.ds[VAR.path].isel(
+        init_time=0, statistic=0, latitude=6, longitude=6
+    ).item()
     index_start = source.lengths["/0-0"][0]
     source.corrupt = min(source.reads, key=lambda read: read[1])
     assert source.corrupt[1] >= index_start
-    assert validation.CheckVirtualDecodeHealth().check(context).passed
+    assert validation.CheckVirtualDecodeHealth().check(first_position).passed
     source.reads.clear()
     checker = validation.CheckVirtualDecodeHealth(sampled_inner_tiles=3)
-    assert not checker.check(context).passed
+    assert not checker.check(first_position).passed
     path, lo, hi = source.corrupt
     assert any(
         read_path == path and start <= lo and end >= hi
@@ -554,8 +632,67 @@ def test_completeness_and_offline_scans_check_shard_references_and_sample_inner_
         end - start < min(source.lengths[path]) for path, start, end in source.reads
     )
 
-    source.corrupt = None
-    source.reads.clear()
+
+@pytest.mark.parametrize("source_values", [np.full(SHAPE, np.nan)], ids=["all-nan"])
+@pytest.mark.parametrize("tile_limit", [None, 3], ids=["default", "sampled"])
+def test_allowed_all_nan_requires_nonrepresentative_shard_references(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+    first_position: validation.ValidationContext,
+    tile_limit: int | None,
+) -> None:
+    checker = validation.CheckVirtualDecodeHealth(
+        allow_all_nan_vars=(VAR.path,), sampled_inner_tiles=tile_limit
+    )
+    assert checker.check(first_position).passed
+
+    _, repo, _ = committed_archive
+    store = repo.writable_session("main").store
+    zarr.core.sync.sync(store.delete(f"{VAR.path}/c/0/0/1/0"))
+    ds = validation.open_flattened_dataset(store, consolidated=False)
+    job = first_position.virtual_region_job()
+    assert not job.filter_already_present(job.source_file_coords(), store)
+    result = checker.check(
+        validation.ValidationContext(store, ds, "init_time", region_job=job)
+    )
+    assert not result.passed
+
+
+@pytest.mark.parametrize(
+    "source_values",
+    [
+        np.broadcast_to(
+            np.where(np.arange(SHAPE[-1]) % CHUNKS[-1] == 0, np.nan, 1.0), SHAPE
+        )
+    ],
+    ids=["nan-origins"],
+)
+def test_decode_sampling_reads_valid_data_beyond_nan_tile_origins(
+    first_position: validation.ValidationContext,
+) -> None:
+    assert (
+        validation.CheckVirtualDecodeHealth(sampled_inner_tiles=3)
+        .check(first_position)
+        .passed
+    )
+
+
+def test_operational_decode_summary_reports_configured_tile_limit(
+    first_position: validation.ValidationContext,
+) -> None:
+    result = validation.CheckVirtualDecodeHealth(sampled_inner_tiles=4).check(
+        first_position
+    )
+    assert result.passed
+    assert "up to 4 inner tiles" in result.message
+
+
+def test_offline_decode_scan_reports_and_respects_configured_tile_limit(
+    committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset, repo, source = committed_archive
+    store = repo.readonly_session("main").store
     monkeypatch.setattr(
         decode_scan,
         "resolve_scan_window",
@@ -576,4 +713,4 @@ def test_completeness_and_offline_scans_check_shard_references_and_sample_inner_
             if read[0] == path and read[2] not in (lengths[0], sum(lengths))
         ]
         assert 0 < len(tile_reads) <= 3
-        assert sum(end - start for _, start, end in tile_reads) <= 3 * 25
+    assert "up to 3 inner tiles" in " ".join(decode_scan.decode_summary_lines(ctx))

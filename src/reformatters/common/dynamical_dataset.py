@@ -1275,12 +1275,20 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 )
         if issubclass(self.region_job_class, VirtualRegionJob):
             for var in self.template_config.data_vars:
-                if var.encoding.shards is not None:
+                if (shards := var.encoding.shards) is not None:
                     assert self.region_job_class.allow_shard_references, (
                         f"virtual data var {var.name} must not declare shards"
                     )
                     assert self.rolling_positions is None, (
                         f"sharded virtual data var {var.name} cannot use rolling_positions"
+                    )
+                    dims = self.template_config.data_var_dims(var)
+                    append_axis = dims.index(self.template_config.append_dim)
+                    assert (
+                        shards if isinstance(shards, int) else shards[append_axis]
+                    ) == 1, (
+                        f"sharded virtual data var {var.name} must have shard size 1 "
+                        "along the append dimension"
                     )
                 # None would silently select Zarr's default compressor.
                 assert var.encoding.compressors is not None, (

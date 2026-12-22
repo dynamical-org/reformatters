@@ -340,8 +340,9 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
             data_var_groups = [data_vars]
 
         # Regions along append dimension.
-        # A chunk-sized region over a sharded var would let multiple workers write
-        # the same shard.
+        # All data vars must agree: a mix would partition by whichever var is first,
+        # and a chunk-sized region over a sharded var would let multiple workers
+        # write the same shard.
         sharded = {da.encoding.get("shards") is not None for _, da in template_arrays}
         assert len(sharded) == 1, "all data vars must agree on whether they are sharded"
         kind = "shards" if sharded.pop() else "chunks"

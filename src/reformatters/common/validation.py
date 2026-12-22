@@ -1451,7 +1451,7 @@ class CheckVirtualDecodeHealth(Validator):
     so a group var is decode-checked at a bounded set of levels rather than every one.
     A variable fails if any sampled chunk errors or all of its sampled chunks decode
     entirely NaN. Fails — never silently passes — when no references are present.
-    On sharded arrays, `sampled_inner_tiles` bounds the number of tile origins read per
+    On sharded arrays, `sampled_inner_tiles` bounds the number of full tiles read per
     sampled file and variable, including the first and last tiles in the selection.
 
     `allow_all_nan_vars` explicitly names variables that may legitimately carry their
@@ -1557,16 +1557,21 @@ class CheckVirtualDecodeHealth(Validator):
                 problems.append(f"{var_path}: every sampled chunk decoded entirely NaN")
 
         target_label = ", ".join(str(p) for p in sorted(targets))
+        tile_coverage = (
+            f" (up to {self.sampled_inner_tiles} inner tiles per sharded variable per source file)"
+            if self.sampled_inner_tiles is not None
+            else ""
+        )
         if problems:
             return ValidationResult(
                 passed=False,
                 checked_count=decoded_refs,
-                message=f"Decode health failures at {append_dim}={target_label}:\n"
+                message=f"Decode health failures at {append_dim}={target_label}{tile_coverage}:\n"
                 + "\n".join(f"- {p}" for p in problems),
             )
         message = (
             f"Decoded {len(to_decode)} present source files across "
-            f"{len(min_nan_fraction)} variables at {append_dim}={target_label} "
+            f"{len(min_nan_fraction)} variables at {append_dim}={target_label}{tile_coverage} "
             "— all readable"
         )
         if self.reference_presence is not None and no_reference_vars:
@@ -1638,7 +1643,7 @@ class CheckVirtualDecodeHealth(Validator):
                 values = retry(
                     (lambda da=da: da.copy(deep=True).load().values)
                     if points is None
-                    else partial(self._read_tile_points, array_data, points),
+                    else partial(self._read_inner_tiles, array_data, points),
                     max_attempts=3,
                 )
             except Exception as e:  # noqa: BLE001 - any decode failure is a validation failure
@@ -1695,13 +1700,20 @@ class CheckVirtualDecodeHealth(Validator):
         )
 
     @staticmethod
-    def _read_tile_points(
+    def _read_inner_tiles(
         array: xr.DataArray, points: tuple[np.ndarray, ...]
     ) -> np.ndarray:
-        # Separate point reads keep Zarr from coalescing the byte ranges between tiles.
-        return np.asarray(
+        # Separate tile reads keep Zarr from coalescing the byte ranges between tiles.
+        return np.concatenate(
             [
-                array.isel(dict(zip(array.dims, point, strict=True))).values.item()
+                array.isel(
+                    {
+                        dim: slice(start, min(start + size, array.sizes[dim]))
+                        for dim, start, size in zip(
+                            array.dims, point, array.encoding["chunks"], strict=True
+                        )
+                    }
+                ).values.ravel()
                 for point in zip(*points, strict=True)
             ]
         )
@@ -1720,17 +1732,19 @@ class CheckVirtualDecodeHealth(Validator):
         assert isinstance(array, zarr.Array)
         metadata = array.metadata
         assert isinstance(metadata, ArrayV3Metadata)
-        if array.shards is not None:
-            template_var = region_job.template_ds[var.path]
-            assert isinstance(template_var, xr.DataArray)
-            shape = virtual_reference_shape(template_var.encoding)
-            positions = points or tuple(
-                template_var.get_index(dim).get_indexer(
-                    pd.Index(np.atleast_1d(da[dim].values))
+        if (shards := array.shards) is not None:
+            if points is None:
+                template_var = region_job.template_ds[var.path]
+                assert isinstance(template_var, xr.DataArray)
+                positions = tuple(
+                    template_var.get_index(dim).get_indexer(
+                        pd.Index(np.atleast_1d(da[dim].values))
+                    )
+                    for dim in template_var.dims
                 )
-                for dim in template_var.dims
-            )
-            axes = [axis // size for axis, size in zip(positions, shape, strict=True)]
+            else:
+                positions = points
+            axes = [axis // size for axis, size in zip(positions, shards, strict=True)]
             shard_indices = (
                 itertools.product(*(np.unique(axis) for axis in axes))
                 if points is None
