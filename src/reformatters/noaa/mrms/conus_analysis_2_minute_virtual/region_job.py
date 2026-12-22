@@ -221,6 +221,8 @@ class NoaaMrmsConusAnalysis2MinuteVirtualRegionJob(
                 store, prefix=day_prefix, offset=f"{prefix}{earliest:%H%M%S}"
             ):
                 for meta in batch:
+                    if meta["size"] == 0:
+                        continue
                     path = meta["path"]
                     if not path.startswith(prefix) or not path.endswith(_FILE_SUFFIX):
                         continue

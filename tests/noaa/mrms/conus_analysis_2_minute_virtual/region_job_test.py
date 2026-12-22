@@ -192,6 +192,45 @@ def _set_now(monkeypatch: pytest.MonkeyPatch, time: str) -> None:
     )
 
 
+def test_zero_byte_earliest_stamp_does_not_hide_valid_file_or_neighbours(
+    tmp_path: Path, source: FakeSource
+) -> None:
+    job = _update_job(tmp_path, PRECIP_FLAG).model_copy(
+        update={"processing_mode": "backfill"}
+    )
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=5)
+    source.put(PRECIP_FLAG, "2020-10-15T00:03:00", size=0)
+    source.put(PRECIP_FLAG, "2020-10-15T00:04:03", size=7)
+    source.put(PRECIP_FLAG, "2020-10-15T00:06", size=9)
+
+    available = job.discover_available(list(job.source_file_coords()))
+    refs = {coord.time: job.file_refs(coord, size)[0] for coord, size in available}
+    assert {time: ref.length for time, ref in refs.items()} == {
+        pd.Timestamp("2020-10-15T00:02"): 5,
+        pd.Timestamp("2020-10-15T00:04"): 7,
+        pd.Timestamp("2020-10-15T00:06"): 9,
+    }
+    ref = refs[pd.Timestamp("2020-10-15T00:04")]
+    assert ref.coord_values is not None
+    assert ref.coord_values[f"{ref.data_var.name}_precise_time"] == pd.Timestamp(
+        "2020-10-15T00:04:03"
+    )
+
+
+def test_zero_byte_update_stays_pending_until_replaced(
+    tmp_path: Path, source: FakeSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _update_job(tmp_path, PRECIP_FLAG)
+    pending = list(job.source_file_coords())
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=0)
+    _set_now(monkeypatch, "2020-10-15T00:02:01")
+    assert job.discover_available(pending) == []
+
+    source.put(PRECIP_FLAG, "2020-10-15T00:02", size=4)
+    ((coord, size),) = job.discover_available(pending)
+    assert (coord.time, size) == (pd.Timestamp("2020-10-15T00:02"), 4)
+
+
 def test_early_arrival_during_skip_is_found_when_product_listing_resumes(
     tmp_path: Path, source: FakeSource, monkeypatch: pytest.MonkeyPatch
 ) -> None:
