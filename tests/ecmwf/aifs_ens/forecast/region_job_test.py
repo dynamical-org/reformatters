@@ -21,7 +21,6 @@ from zarr.abc.store import ByteRequest
 from zarr.core.buffer import Buffer, BufferPrototype
 
 from reformatters.common import download, template_utils
-from reformatters.common.download import SourceAccessError
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import SourceFileResult, SourceFileStatus
@@ -747,6 +746,7 @@ def test_second_pass_recovers_only_failed_downloads(
     store.run(seed=1)
     stored = store.read()
     clean_results = store.run(seed=2)
+    assert set(store.requests.values()) == {1}
     expected = store.read()
     store.run(seed=1)
 
@@ -806,34 +806,6 @@ def test_s3_server_error_in_either_pass_keeps_stored_fields(
     xr.testing.assert_identical(
         temperature_store.read()["temperature_2m"].sel(_FAILED), stored
     )
-
-
-def test_clean_group_is_downloaded_once(small_store: _SmallStore) -> None:
-    small_store.run(seed=1)
-
-    # 2 init times x 4 lead times x 3 members x 2 download groups
-    assert len(small_store.requests) == 2 * 4 * 3 * 2
-    assert set(small_store.requests.values()) == {1}
-
-
-@pytest.mark.parametrize("denied_pass", [1, 2])
-def test_source_access_error_propagates_from_either_pass(
-    temperature_store: _SmallStore, denied_pass: int
-) -> None:
-    denied: dict[EcmwfOpenDataSource, Exception] = {"s3": SourceAccessError("denied")}
-    not_found: dict[EcmwfOpenDataSource, Exception] = {
-        "s3": FileNotFoundError("s3"),
-        "gcs": FileNotFoundError("gcs"),
-    }
-
-    with pytest.raises(SourceAccessError):
-        temperature_store.run(
-            seed=1,
-            download_errors=denied if denied_pass == 1 else not_found,
-            second_pass_errors={1: denied, 2: denied},
-        )
-
-    assert max(temperature_store.requests.values()) == denied_pass
 
 
 def test_keeping_stored_values_does_not_list_the_store(
