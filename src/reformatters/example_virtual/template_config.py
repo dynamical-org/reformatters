@@ -65,13 +65,13 @@ class ExampleVirtualTemplateConfig(TemplateConfig[ExampleDataVar]):
     @computed_field
     @property
     def dataset_attributes(self) -> DatasetAttributes:
-        # Virtual datasets carry a `-virtual` id suffix and a ", virtual" name suffix;
-        # a materialized dataset over the same source uses the unsuffixed forms.
+        # A map-optimized dataset carries a `-virtual` id suffix and a ", virtual" name
+        # suffix; a time-optimized dataset, virtual or not, uses the unsuffixed forms.
         # return DatasetAttributes(
         #     dataset_id="producer-model-variant-virtual",
         #     dataset_version="0.1.0",
         #     name="Producer Model Variant, virtual",
-        #     description="Weather data from the Model operated by Producer.",
+        #     description="Weather data from the Model operated by Producer, stored as virtual references to the source files.",
         #     attribution="Producer Model Variant data processed by dynamical.org from Producer Model.",
         #     license="CC-BY-4.0",
         #     spatial_domain="Global",
