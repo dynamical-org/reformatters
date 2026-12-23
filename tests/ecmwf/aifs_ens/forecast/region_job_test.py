@@ -1,4 +1,5 @@
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,8 +21,10 @@ from zarr.abc.store import ByteRequest
 from zarr.core.buffer import Buffer, BufferPrototype
 
 from reformatters.common import download, template_utils
+from reformatters.common.download import SourceAccessError
 from reformatters.common.iterating import item
 from reformatters.common.pydantic import replace
+from reformatters.common.region_job import SourceFileResult, SourceFileStatus
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
 from reformatters.common.types import ArrayFloat32
 from reformatters.ecmwf.aifs_ens.forecast import region_job as region_job_module
@@ -437,10 +440,7 @@ class _SmallStore:
         monkeypatch.setattr(
             region_job_module,
             "grib_message_byte_ranges_from_index",
-            lambda _index_path, data_vars, **_kwargs: (
-                [self.var_names.index(v.name) for v in data_vars],
-                [self.var_names.index(v.name) + 1 for v in data_vars],
-            ),
+            self._byte_ranges,
         )
         monkeypatch.setattr(region_job_module, "http_download_to_disk", self._download)
         monkeypatch.setattr(EcmwfAifsEnsForecastRegionJob, "read_data", self._read)
@@ -448,7 +448,10 @@ class _SmallStore:
         self.var_names = var_names
         self.seed = 0
         self.download_errors: dict[EcmwfOpenDataSource, Exception] = {}
+        self.second_pass_errors: dict[int, dict[EcmwfOpenDataSource, Exception]] = {}
         self.failing_var_names: tuple[str, ...] = self.var_names
+        # Counts data requests by source, file name, ensemble member and first variable.
+        self.requests: Counter[tuple[EcmwfOpenDataSource, str, int, str]] = Counter()
 
         config = EcmwfAifsEnsForecastTemplateConfig()
         self.data_vars = [
@@ -478,6 +481,17 @@ class _SmallStore:
         )
         template_utils.write_metadata(self.template, self.store_factory)
 
+    def _byte_ranges(
+        self,
+        _index_path: Path,
+        data_vars: list[EcmwfDataVar],
+        *,
+        ensemble_member: int | None,
+    ) -> tuple[list[int], list[int]]:
+        member_start = (ensemble_member or 0) * len(self.var_names)
+        starts = [member_start + self.var_names.index(v.name) for v in data_vars]
+        return starts, [start + 1 for start in starts]
+
     def _download(
         self,
         url: str,
@@ -485,21 +499,35 @@ class _SmallStore:
         byte_ranges: tuple[list[int], list[int]] | None = None,
         **_kwargs: object,
     ) -> Path:
-        path = self.tmp_path / f"{Path(url).name}-{uuid.uuid4().hex}"
+        name = Path(url).name
+        path = self.tmp_path / f"{name}-{uuid.uuid4().hex}"
+        if byte_ranges is None:
+            path.touch()
+            return path
+
+        member, var_index = divmod(byte_ranges[0][0], len(self.var_names))
+        source: EcmwfOpenDataSource = "s3" if "ecmwf-forecasts.s3" in url else "gcs"
+        request = (source, name, member, self.var_names[var_index])
+        self.requests[request] += 1
+        errors = self.download_errors
+        if self.requests["s3", *request[1:]] > 1:
+            errors = self.second_pass_errors.get(member, errors)
         if (
-            url.endswith("-6h-enfo-pf.grib2")
-            and byte_ranges is not None
-            and self.var_names[byte_ranges[0][0]] in self.failing_var_names
+            name.endswith("-6h-enfo-pf.grib2")
+            and self.var_names[var_index] in self.failing_var_names
+            and source in errors
         ):
-            source: EcmwfOpenDataSource = "s3" if "ecmwf-forecasts.s3" in url else "gcs"
-            if source in self.download_errors:
-                raise self.download_errors[source]
-        path.touch()
+            raise errors[source]
+        path.write_text(f"{name} {member}")
         return path
 
     def _read(
         self, coord: EcmwfAifsEnsForecastSourceFileCoord, data_var: EcmwfDataVar
     ) -> ArrayFloat32:
+        assert coord.downloaded_path is not None
+        assert coord.downloaded_path.read_text() == (
+            f"{Path(coord.get_url()).name} {coord.ensemble_member}"
+        )
         step = int(coord.lead_time / pd.Timedelta("6h"))
         rng = np.random.default_rng(
             [
@@ -518,9 +546,14 @@ class _SmallStore:
         *,
         seed: int,
         download_errors: dict[EcmwfOpenDataSource, Exception] | None = None,
-    ) -> None:
+        second_pass_errors: dict[int, dict[EcmwfOpenDataSource, Exception]]
+        | None = None,
+    ) -> dict[str, list[SourceFileResult]]:
+        """Second pass errors are keyed by member, and default to the first pass errors."""
         self.seed = seed
         self.download_errors = download_errors or {}
+        self.second_pass_errors = second_pass_errors or {}
+        self.requests.clear()
         jobs = EcmwfAifsEnsForecastRegionJob.get_jobs(
             self.tmp_path / f"{uuid.uuid4().hex}-tmp.zarr",
             self.template,
@@ -528,7 +561,7 @@ class _SmallStore:
             self.data_vars,
             "test",
         )
-        EcmwfAifsEnsForecastRegionJob.process_worker_jobs(
+        return EcmwfAifsEnsForecastRegionJob.process_worker_jobs(
             jobs, self.store_factory, "main", 0, overwrite_chunks=True
         )
 
@@ -704,6 +737,103 @@ def test_rerun_keeps_stored_values_only_for_variables_in_the_failed_download(
         assert np.isfinite(stored[name]).all()
         expected[name].loc[_FAILED] = stored[name].sel(_FAILED)
     xr.testing.assert_identical(small_store.read(), expected)
+
+
+def test_second_pass_recovers_only_failed_downloads(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    var_names = ("temperature_2m", "geopotential_height_500hpa")
+    store = _SmallStore(monkeypatch, tmp_path, var_names=var_names, init_times=1)
+    store.run(seed=1)
+    stored = store.read()
+    clean_results = store.run(seed=2)
+    expected = store.read()
+    store.run(seed=1)
+
+    results = store.run(
+        seed=2,
+        download_errors={
+            "s3": _http_status_error(503),
+            "gcs": FileNotFoundError("gcs"),
+        },
+        second_pass_errors={1: {}},
+    )
+
+    failed_file = "20250702000000-6h-enfo-pf.grib2"
+    assert {request: n for request, n in store.requests.items() if n > 1} == {
+        ("s3", failed_file, 1, "temperature_2m"): 2,
+        ("s3", failed_file, 2, "temperature_2m"): 2,
+        ("gcs", failed_file, 2, "temperature_2m"): 2,
+    }
+
+    unresolved = {"lead_time": pd.Timedelta("6h"), "ensemble_member": 2}
+    for name in var_names:
+        assert (stored[name] != expected[name]).any(("latitude", "longitude")).all()
+        expected[name].loc[unresolved] = stored[name].sel(unresolved)
+        assert results[name] == [
+            result
+            for result in clean_results[name]
+            if not unresolved.items() <= dict(result.out_loc).items()
+        ]
+        assert {r.status for r in results[name]} == {SourceFileStatus.Succeeded}
+    xr.testing.assert_identical(store.read(), expected)
+
+
+@pytest.mark.parametrize("s3_server_error_pass", [1, 2])
+def test_s3_server_error_in_either_pass_keeps_stored_fields(
+    temperature_store: _SmallStore, s3_server_error_pass: int
+) -> None:
+    temperature_store.run(seed=1)
+    stored = temperature_store.read()["temperature_2m"].sel(_FAILED)
+    not_found: dict[EcmwfOpenDataSource, Exception] = {
+        "s3": FileNotFoundError("s3"),
+        "gcs": FileNotFoundError("gcs"),
+    }
+    server_error: dict[EcmwfOpenDataSource, Exception] = {
+        **not_found,
+        "s3": _http_status_error(503),
+    }
+    first, second = (
+        (server_error, not_found)
+        if s3_server_error_pass == 1
+        else (not_found, server_error)
+    )
+
+    temperature_store.run(
+        seed=2, download_errors=first, second_pass_errors={1: second, 2: second}
+    )
+
+    xr.testing.assert_identical(
+        temperature_store.read()["temperature_2m"].sel(_FAILED), stored
+    )
+
+
+def test_clean_group_is_downloaded_once(small_store: _SmallStore) -> None:
+    small_store.run(seed=1)
+
+    # 2 init times x 4 lead times x 3 members x 2 download groups
+    assert len(small_store.requests) == 2 * 4 * 3 * 2
+    assert set(small_store.requests.values()) == {1}
+
+
+@pytest.mark.parametrize("denied_pass", [1, 2])
+def test_source_access_error_propagates_from_either_pass(
+    temperature_store: _SmallStore, denied_pass: int
+) -> None:
+    denied: dict[EcmwfOpenDataSource, Exception] = {"s3": SourceAccessError("denied")}
+    not_found: dict[EcmwfOpenDataSource, Exception] = {
+        "s3": FileNotFoundError("s3"),
+        "gcs": FileNotFoundError("gcs"),
+    }
+
+    with pytest.raises(SourceAccessError):
+        temperature_store.run(
+            seed=1,
+            download_errors=denied if denied_pass == 1 else not_found,
+            second_pass_errors={1: denied, 2: denied},
+        )
+
+    assert max(temperature_store.requests.values()) == denied_pass
 
 
 def test_keeping_stored_values_does_not_list_the_store(

@@ -27,6 +27,7 @@ from reformatters.common.region_job import (
     CoordinateValue,
     InitLeadSourceFileCoord,
     RegionJob,
+    SourceFileStatus,
 )
 from reformatters.common.time_utils import whole_hours
 from reformatters.common.types import (
@@ -156,6 +157,35 @@ class EcmwfAifsEnsForecastRegionJob(
                     data_var_group=data_var_group,
                 )
             )
+        return coords
+
+    def _download_processing_group(
+        self,
+        source_file_coords: Sequence[EcmwfAifsEnsForecastSourceFileCoord],
+        data_var_names: Sequence[str],
+    ) -> list[EcmwfAifsEnsForecastSourceFileCoord]:
+        coords = super()._download_processing_group(source_file_coords, data_var_names)
+        failed_indexes = [
+            i
+            for i, coord in enumerate(coords)
+            if coord.status == SourceFileStatus.DownloadFailed
+        ]
+        if len(failed_indexes) == 0:
+            return coords
+
+        log.info(f"Retrying {len(failed_indexes)} failed {data_var_names} downloads")
+        retried_coords = super()._download_processing_group(
+            [source_file_coords[i] for i in failed_indexes], data_var_names
+        )
+
+        # Both passes give download_file the same coord objects, so identity matches them.
+        s3_server_errors = {id(coord): coord for coord in self._s3_server_error_coords}
+        for i, retried_coord in zip(failed_indexes, retried_coords, strict=True):
+            coords[i] = retried_coord
+            if retried_coord.status != SourceFileStatus.DownloadFailed:
+                s3_server_errors.pop(id(source_file_coords[i]), None)
+        # Another thread may be iterating the current list, so replace it.
+        self._s3_server_error_coords = list(s3_server_errors.values())
         return coords
 
     def download_file(self, coord: EcmwfAifsEnsForecastSourceFileCoord) -> Path:
