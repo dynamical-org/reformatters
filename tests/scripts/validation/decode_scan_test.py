@@ -177,6 +177,7 @@ class _Checker:
 
     sampled_leads = 5
     sampled_levels = 3
+    sampled_inner_chunks: int | None = None
 
     def __init__(self, results: dict[int, validation.ValidationResult]) -> None:
         self._results = results
@@ -356,6 +357,18 @@ def test_checkpoint_key_separates_everything_that_changes_the_sample() -> None:
             )
         )
         != baseline
+    )
+
+
+def test_checkpoint_key_reuses_pre_sharding_results_only_without_inner_chunk_sampling() -> (
+    None
+):
+    # Historical fingerprint for this scan plan with default sampling.
+    previous = "6284a700"
+    assert _key() == previous
+    assert (
+        _key(checker=validation.CheckVirtualDecodeHealth(sampled_inner_chunks=3))
+        != previous
     )
 
 

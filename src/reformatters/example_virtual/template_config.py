@@ -299,13 +299,15 @@ class ExampleVirtualTemplateConfig(TemplateConfig[ExampleDataVar]):
 
         This is THE method that diverges from a materialized dataset. Two virtual rules:
 
-        1. One chunk per source message. Each virtual chunk is exactly one GRIB message,
+        1. For a GRIB source, one chunk per source message. Each chunk is one GRIB message,
            so chunk size is 1 along every per-message dim (init_time, lead_time, and
            ensemble_member if present) and full-width along the message's spatial dims,
            with shards=None. The geometry of these chunks is what the write loop uses to
            place each reference, so it must match the source file layout exactly.
+           For sources that provide whole Zarr shards, see `allow_shard_references`
+           in docs/virtual_datasets.md.
 
-        2. We never re-encode the bytes for storage (no compressors of our own); a
+        2. We never re-encode the bytes for storage (no compressors of our own). For GRIB, a
            per-variable `serializer` (a zarr v3 ArrayBytesCodec, e.g. GribberishCodec)
            decodes the raw GRIB message at read time. Declare `dtype` as whatever that
            codec produces (GribberishCodec decodes to float64) to avoid a cast.

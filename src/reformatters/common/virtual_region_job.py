@@ -34,6 +34,7 @@ from reformatters.common.region_job import (
 )
 from reformatters.common.retry import exponential_backoff_time, retry
 from reformatters.common.types import AppendDim, DatetimeLike, Dim, Timedelta, Timestamp
+from reformatters.common.zarr import virtual_reference_shape
 
 log = get_logger(__name__)
 
@@ -42,8 +43,8 @@ type StoreWrittenCoordinateValue = pd.Timestamp
 
 
 class VirtualRef(NamedTuple):
-    """A single virtual chunk reference: one GRIB message -> one zarr chunk.
-    `out_loc` is the output cell the message fills (e.g. {init_time, lead_time}).
+    """A reference to one stored Zarr object (a chunk or a whole shard).
+    `out_loc` gives its origin labels (e.g. {init_time, lead_time}).
     `coord_values` maps store-written coordinate paths to values at the labels
     in `out_loc` for each coordinate's dimensions.
     """
@@ -70,6 +71,7 @@ class VirtualRegionJob(
     # Locked to None: an int would split one file's vars across independently
     # committing jobs, breaking the per-file commit atomicity readers rely on.
     max_vars_per_job: ClassVar[int | None] = None
+    allow_shard_references: ClassVar[bool] = False
 
     # Contiguous blocks keep each worker's commits within 1-2 manifest windows per array
     # (scattered regions rewrite most windows every flush), see docs/parallel_processing.md.
@@ -207,7 +209,7 @@ class VirtualRegionJob(
     def _multi_chunk_dim_first_labels(
         self,
     ) -> Callable[[str], Mapping[Dim, CoordinateValue]]:
-        """The first label along each multi-chunk dim of a variable, by variable path.
+        """The first label along each dim spanning multiple references, by variable path.
 
         Memoized for the life of the job: a job probes thousands of coords against a
         handful of variables, and repeating this DataTree lookup per coord dominates
@@ -217,7 +219,7 @@ class VirtualRegionJob(
         @cache
         def first_labels(var_path: str) -> Mapping[Dim, CoordinateValue]:
             template_var = self.template_ds[var_path]
-            chunks = tuple(template_var.encoding["chunks"])
+            chunks = virtual_reference_shape(template_var.encoding)
             return {
                 (dim := cast("Dim", str(dim_name))): template_var.get_index(dim)[0]
                 for dim_name, chunk_size in zip(template_var.dims, chunks, strict=True)
@@ -230,8 +232,8 @@ class VirtualRegionJob(
         self, coord: SOURCE_FILE_COORD, var: DataVar[Any]
     ) -> Mapping[Dim, CoordinateValue]:
         """The cell whose manifest presence means `coord`'s file is ingested: its
-        out_loc plus the first label along each multi-chunk dim of `var` that out_loc
-        leaves unpinned. Override when a file covers only part of such a dim.
+        out_loc plus the first label along each unpinned dim that spans multiple
+        references. Override when a file covers only part of such a dim.
         """
         out_loc = cast("Mapping[Dim, CoordinateValue]", coord.out_loc())
         return {**self._multi_chunk_dim_first_labels(var.path), **out_loc}
@@ -815,7 +817,10 @@ class VirtualRegionJob(
             idxs = list(idx_group)
             template_var = self.template_ds[var_path]
             dims = tuple(str(d) for d in template_var.dims)
-            chunks = tuple(template_var.encoding["chunks"])
+            chunks = virtual_reference_shape(template_var.encoding)
+            kind = (
+                "shard" if template_var.encoding.get("shards") is not None else "chunk"
+            )
             assert len(chunks) == len(dims)
 
             group_labels = [
@@ -838,18 +843,16 @@ class VirtualRegionJob(
                         np.where(positions >= 0, positions, 0), chunk_size
                     )
                     assert np.all(remainder[positions >= 0] == 0), (
-                        f"a ref's {dim} label does not fall on a chunk boundary "
-                        f"(chunk size {chunk_size}); a virtual chunk must be exactly "
-                        "one GRIB message."
+                        f"a ref's {dim} label does not fall on a {kind} boundary "
+                        f"({kind} size {chunk_size})"
                     )
                 else:
-                    # A dim absent from out_loc must be single-chunk, else all refs
-                    # collapse to chunk 0 along it.
+                    # Without a label, all refs map to index zero along the dim.
                     size = int(template_var.sizes[dim])
                     assert chunk_size >= size, (
-                        f"dim {dim} is absent from out_loc but spans multiple chunks "
-                        f"(size {size}, chunk {chunk_size}); out_loc must locate every "
-                        "multi-chunk dim."
+                        f"dim {dim} is absent from out_loc but spans multiple {kind}s "
+                        f"(size {size}, {kind} {chunk_size}); out_loc must locate every "
+                        f"multi-{kind} dim."
                     )
                     chunk_idx = np.zeros(n, dtype=np.int64)
                 chunk_indices[:, dim_i] = chunk_idx

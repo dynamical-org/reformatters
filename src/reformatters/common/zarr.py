@@ -1,5 +1,6 @@
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 import xarray as xr
 import zarr
@@ -16,6 +17,11 @@ from reformatters.common.retry import retry
 log = get_logger(__name__)
 
 _LOCAL_ZARR_STORE_BASE_PATH = "data/output"
+
+
+def virtual_reference_shape(encoding: Mapping[str, Any]) -> tuple[int, ...]:
+    shards = encoding.get("shards")
+    return tuple(shards if shards is not None else encoding["chunks"])
 
 
 def _store_repr(store: Store) -> str:

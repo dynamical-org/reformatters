@@ -112,6 +112,11 @@ def _checkpoint_key(
     while its tail was still being filled, and the checker configuration that decides a
     job's outcome (lead, level and position sampling, all-NaN allowances). The job's own
     region and variables are in its file name."""
+    sampling = checker.model_dump(
+        mode="json", exclude={"reference_presence", "max_workers"}
+    )
+    if sampling.get("sampled_inner_chunks") is None:
+        sampling.pop("sampled_inner_chunks", None)
     return digest(
         [
             json.dumps(
@@ -122,9 +127,7 @@ def _checkpoint_key(
                     "end": str(end),
                     "variables": sorted(variables),
                     "max_samples": max_samples,
-                    "checker": checker.model_dump(
-                        mode="json", exclude={"reference_presence", "max_workers"}
-                    ),
+                    "checker": sampling,
                 },
                 sort_keys=True,
             )
@@ -241,6 +244,8 @@ def run_decode_scan(ctx: RunContext, max_samples: int = MAX_SAMPLED_REGIONS) -> 
         f"{checker.sampled_leads} leads and up to {checker.sampled_levels} "
         "present levels per group variable"
     )
+    if checker.sampled_inner_chunks is not None:
+        ctx.decode_sample_desc += f" (up to {checker.sampled_inner_chunks} inner chunks per sharded variable per source file)"
     ctx.decode_checked_count = decoded_refs
     ctx.decode_failures = failures
     if failures:
