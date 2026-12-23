@@ -2,6 +2,8 @@ from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import Mock
 
 import icechunk
 import numpy as np
@@ -30,6 +32,7 @@ from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.grid_01.template_con
     Grid01TemplateConfig,
 )
 from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.region_job import (
+    MrmsVirtualSourceFileCoord,
     NoaaMrmsConusAnalysis2MinuteVirtualRegionJob,
 )
 from reformatters.noaa.mrms.conus_analysis_2_minute_virtual.template_config import (
@@ -247,15 +250,22 @@ _GRID_005_PIXELS = {
 
 
 @pytest.mark.parametrize(
-    ("dataset_class", "deadline", "grace", "fractions"),
+    ("dataset_class", "deadline", "grace", "fractions", "decode_positions"),
     [
         (
             NoaaMrmsConusAnalysis2Minute01DegreeVirtualDataset,
             1560,
             280,
             (1 / 4, 6 / 7, 6 / 7, 9 / 10, 9 / 10, 1.0),
+            6,
         ),
-        (NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset, 1435, 155, (1 / 6, 1.0)),
+        (
+            NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset,
+            1435,
+            155,
+            (1 / 6, 1.0),
+            10,
+        ),
     ],
 )
 def test_cron_reserves_each_grids_validation_budget_without_shortening_polling(
@@ -267,6 +277,7 @@ def test_cron_reserves_each_grids_validation_budget_without_shortening_polling(
     deadline: int,
     grace: int,
     fractions: tuple[float, ...],
+    decode_positions: int,
 ) -> None:
     dataset = dataset_class(
         primary_storage_config=StorageConfig(
@@ -291,7 +302,7 @@ def test_cron_reserves_each_grids_validation_budget_without_shortening_polling(
         validation.CheckVirtualManifestCompleteness(
             min_present_fraction=fractions, source_has_permanent_gaps=True
         ),
-        validation.CheckVirtualDecodeHealth(positions=len(fractions), max_workers=2),
+        validation.CheckVirtualDecodeHealth(positions=decode_positions, max_workers=2),
         validation.CheckVirtualCellCompleteness(),
     )
     job = spec["jobTemplate"]["spec"]
@@ -543,3 +554,46 @@ def test_backfill_and_update_publish_selected_observation_times_with_decoded_pro
             }.items():
                 fill = raw[name].sel(time=stop).isel(latitude=0, longitude=0).item()
                 assert fill == expected_fill
+
+
+def test_005_decode_health_detects_unreadable_ninth_older_position(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dataset = NoaaMrmsConusAnalysis2Minute005DegreeVirtualDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        )
+    )
+    (checker,) = [
+        v
+        for v in dataset.validators()
+        if isinstance(v, validation.CheckVirtualDecodeHealth)
+    ]
+    var = dataset.template_config.data_vars[0]
+    times = pd.date_range("2025-01-01", periods=12, freq="2min")
+    ds = xr.Dataset(
+        {var.path: (("time", "latitude", "longitude"), np.ones((12, 1, 1)))},
+        coords={"time": times, "latitude": [0], "longitude": [0]},
+    )
+    job = Mock()
+    job.append_dim = "time"
+    job.rolling_positions = None
+    job.data_vars = (var,)
+    job.source_file_coords.return_value = [
+        MrmsVirtualSourceFileCoord(time=stamp, data_vars=(var,)) for stamp in times
+    ]
+    job.filter_already_present.return_value = []
+    store = Mock(spec=validation.IcechunkStore)
+    context = validation.ValidationContext(
+        store=cast("Any", store), ds=ds, append_dim="time", region_job=cast("Any", job)
+    )
+    real_load = xr.DataArray.load
+
+    def load(array: xr.DataArray) -> xr.DataArray:
+        if pd.Timestamp(array.coords["time"].values) == times[-10]:
+            raise ValueError("unreadable source")
+        return real_load(array)
+
+    monkeypatch.setattr(xr.DataArray, "load", load)
+    monkeypatch.setattr(validation.zarr, "open_group", lambda *_args, **_kwargs: Mock())
+    assert not checker.check(context).passed
