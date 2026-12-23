@@ -580,6 +580,8 @@ def test_time_series_template_preserves_map_labels_and_variable_meanings(
     end = map_config.append_dim_start + 2 * map_config.append_dim_frequency
     series = config.get_template(end).to_dataset()
     maps = map_config.get_template(end).to_dataset()
+    assert maps.attrs["dataset_id"] == f"{series.attrs['dataset_id']}-virtual"
+    assert "virtual" in series.attrs["description"].lower().split()
     for name in maps.coords:
         xr.testing.assert_identical(series.coords[name], maps.coords[name])
     assert series.y.dtype == series.x.dtype == np.dtype("float64")
