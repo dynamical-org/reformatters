@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ruff: noqa: T201
-"""List, count, expire, and garbage collect icechunk repositories."""
+"""List, count, expire, garbage collect, and delete branches in icechunk repositories."""
 
 import argparse
 import datetime as dt
@@ -165,6 +165,31 @@ def list_snapshots(
                 print(f"  {snap.written_at.isoformat()}  {snap.message}")
 
 
+def delete_branch(
+    repo_uri: str,
+    branch: str,
+    force: bool,
+    *,
+    auth: AuthMode,
+    k8s_secret: str = K8S_SECRET_NAME,
+) -> None:
+    repo = open_repo(repo_uri, auth, k8s_secret)
+    branches = {name: repo.lookup_branch(name) for name in sorted(repo.list_branches())}
+    for name, snapshot_id in branches.items():
+        print(f"  {name}  {snapshot_id}")
+    assert branch != "main", "Cannot delete the main branch"
+    assert branch in branches, f"Branch {branch!r} does not exist"
+    snapshot = repo.lookup_snapshot(branches[branch])
+    print(
+        f"Branch: {branch}  {snapshot.id}  {snapshot.written_at.isoformat()}  {snapshot.message}"
+    )
+    if force:
+        repo.delete_branch(branch)
+        print(f"Deleted branch {branch}")
+    else:
+        print("Dry run (pass --force to actually delete).")
+
+
 def resolve_auth(args: argparse.Namespace) -> AuthMode:
     if args.anonymous:
         return "anonymous"
@@ -175,13 +200,13 @@ def resolve_auth(args: argparse.Namespace) -> AuthMode:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="List, count, expire, and garbage collect icechunk repositories."
+        description="List, count, expire, garbage collect, and delete branches in icechunk repositories."
     )
     parser.add_argument(
         "--repo",
         type=str,
         default=None,
-        help="S3 URI of a single icechunk repo to process (default: all repos from STAC catalog)",
+        help="S3 URI of a single icechunk repo; required for delete-branch (otherwise defaults to all repos from STAC catalog)",
     )
     parser.add_argument(
         "--catalog",
@@ -246,9 +271,21 @@ def main() -> None:
         help="Also print each snapshot's timestamp and commit message",
     )
 
+    delete_parser = subparsers.add_parser("delete-branch", help="Delete a branch")
+    delete_parser.add_argument("branch", help="Branch name to delete")
+    delete_parser.add_argument(
+        "--force", action="store_true", help="Actually delete (default is dry run)"
+    )
+
     args = parser.parse_args()
 
     auth = resolve_auth(args)
+    if args.command == "delete-branch":
+        assert args.repo is not None, "delete-branch requires --repo"
+        delete_branch(
+            args.repo, args.branch, args.force, auth=auth, k8s_secret=args.k8s_secret
+        )
+        return
     repos = get_repos(args.repo, args.catalog)
 
     match args.command:

@@ -3,9 +3,93 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import icechunk
 import pytest
 
 from scripts import icechunk_utils
+
+
+@pytest.fixture
+def branch_repo(monkeypatch: pytest.MonkeyPatch) -> icechunk.Repository:
+    repo = icechunk.Repository.create(icechunk.in_memory_storage())
+    main = repo.lookup_branch("main")
+    repo.create_branch("old", main)
+    repo.create_branch("keep", main)
+    session = repo.writable_session("old")
+    session.commit("old branch snapshot", allow_empty=True)
+    monkeypatch.setattr(icechunk_utils, "open_repo", lambda *args, **kwargs: repo)
+    return repo
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_delete_branch_only_removes_requested_branch_when_forced(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    branch_repo: icechunk.Repository,
+    force: bool,
+) -> None:
+    before = {
+        name: branch_repo.lookup_branch(name) for name in branch_repo.list_branches()
+    }
+    tip = branch_repo.lookup_snapshot(before["old"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["icechunk_utils.py", "--repo", "s3://bucket/repo", "delete-branch", "old"]
+        + (["--force"] if force else []),
+    )
+
+    icechunk_utils.main()
+
+    out = capsys.readouterr().out
+    for name, snapshot in before.items():
+        assert name in out
+        assert snapshot in out
+    assert tip.written_at.isoformat() in out
+    assert tip.message in out
+    remaining = {
+        name: branch_repo.lookup_branch(name) for name in branch_repo.list_branches()
+    }
+    assert remaining == (
+        {k: v for k, v in before.items() if k != "old"} if force else before
+    )
+
+
+@pytest.mark.parametrize("branch", ["main", "missing"])
+def test_delete_branch_refuses_main_and_missing_branches(
+    monkeypatch: pytest.MonkeyPatch, branch_repo: icechunk.Repository, branch: str
+) -> None:
+    before = {
+        name: branch_repo.lookup_branch(name) for name in branch_repo.list_branches()
+    }
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "icechunk_utils.py",
+            "--repo",
+            "s3://bucket/repo",
+            "delete-branch",
+            branch,
+            "--force",
+        ],
+    )
+    with pytest.raises((AssertionError, ValueError)):
+        icechunk_utils.main()
+    assert {
+        name: branch_repo.lookup_branch(name) for name in branch_repo.list_branches()
+    } == before
+
+
+def test_delete_branch_requires_repo_without_discovering_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    catalog = Mock(side_effect=AssertionError("catalog must not be queried"))
+    monkeypatch.setattr(icechunk_utils, "load_icechunk_repos_from_stac", catalog)
+    monkeypatch.setattr(sys, "argv", ["icechunk_utils.py", "delete-branch", "old"])
+    with pytest.raises(AssertionError):
+        icechunk_utils.main()
+    catalog.assert_not_called()
 
 
 @pytest.mark.parametrize(
