@@ -85,7 +85,7 @@ For a materialized store, variables with semantic NaNs use the availability of v
 
 The guarantee split is the thing to keep straight: **completeness is exhaustive at file granularity and at (variable, position) granularity**, **decode health is sampled**. Every level and member of a variable is checked only by the operational `CheckVirtualCellCompleteness`, over the operational window, on datasets that enable it. "Validated" therefore means every expected source file was ingested, every variable has a ref at every probed position, and a representative sample decodes cleanly.
 
-For sharded virtual arrays, the manifest scan probes the outer shard keys. The offline decode scan inherits `sampled_inner_tiles` from the configured `CheckVirtualDecodeHealth` when present and reports the limit in its summary. It reads each sampled inner tile separately so Zarr can use partial shard reads.
+For sharded virtual arrays, the manifest scan probes the outer shard keys. The offline decode scan inherits `sampled_inner_chunks` from the configured `CheckVirtualDecodeHealth` when present and reports the limit in its summary. It reads each sampled inner chunk separately so Zarr can use partial shard reads.
 
 ### Vertical-level groups
 

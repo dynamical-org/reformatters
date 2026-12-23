@@ -115,8 +115,8 @@ def _checkpoint_key(
     sampling = checker.model_dump(
         mode="json", exclude={"reference_presence", "max_workers"}
     )
-    if sampling.get("sampled_inner_tiles") is None:
-        sampling.pop("sampled_inner_tiles", None)
+    if sampling.get("sampled_inner_chunks") is None:
+        sampling.pop("sampled_inner_chunks", None)
     return digest(
         [
             json.dumps(
@@ -244,8 +244,8 @@ def run_decode_scan(ctx: RunContext, max_samples: int = MAX_SAMPLED_REGIONS) -> 
         f"{checker.sampled_leads} leads and up to {checker.sampled_levels} "
         "present levels per group variable"
     )
-    if checker.sampled_inner_tiles is not None:
-        ctx.decode_sample_desc += f" (up to {checker.sampled_inner_tiles} inner tiles per sharded variable per source file)"
+    if checker.sampled_inner_chunks is not None:
+        ctx.decode_sample_desc += f" (up to {checker.sampled_inner_chunks} inner chunks per sharded variable per source file)"
     ctx.decode_checked_count = decoded_refs
     ctx.decode_failures = failures
     if failures:

@@ -1451,8 +1451,8 @@ class CheckVirtualDecodeHealth(Validator):
     so a group var is decode-checked at a bounded set of levels rather than every one.
     A variable fails if any sampled chunk errors or all of its sampled chunks decode
     entirely NaN. Fails — never silently passes — when no references are present.
-    On sharded arrays, `sampled_inner_tiles` bounds the number of full tiles read per
-    sampled file and variable, including the first and last tiles in the selection.
+    On sharded arrays, `sampled_inner_chunks` bounds the number of full inner chunks
+    read per sampled file and variable, including the first and last in the selection.
 
     `allow_all_nan_vars` explicitly names variables that may legitimately carry their
     missing state across every sampled chunk. They still fail on decode errors or missing
@@ -1462,7 +1462,7 @@ class CheckVirtualDecodeHealth(Validator):
     positions: int | Literal["all"] = 1
     sampled_leads: int = 5
     sampled_levels: int = 3
-    sampled_inner_tiles: int | None = pydantic.Field(default=None, ge=2)
+    sampled_inner_chunks: int | None = pydantic.Field(default=None, ge=2)
     max_positions: int | None = None
     max_workers: int = 32
     allow_all_nan_vars: Sequence[str] = ()
@@ -1557,21 +1557,21 @@ class CheckVirtualDecodeHealth(Validator):
                 problems.append(f"{var_path}: every sampled chunk decoded entirely NaN")
 
         target_label = ", ".join(str(p) for p in sorted(targets))
-        tile_coverage = (
-            f" (up to {self.sampled_inner_tiles} inner tiles per sharded variable per source file)"
-            if self.sampled_inner_tiles is not None
+        inner_chunk_coverage = (
+            f" (up to {self.sampled_inner_chunks} inner chunks per sharded variable per source file)"
+            if self.sampled_inner_chunks is not None
             else ""
         )
         if problems:
             return ValidationResult(
                 passed=False,
                 checked_count=decoded_refs,
-                message=f"Decode health failures at {append_dim}={target_label}{tile_coverage}:\n"
+                message=f"Decode health failures at {append_dim}={target_label}{inner_chunk_coverage}:\n"
                 + "\n".join(f"- {p}" for p in problems),
             )
         message = (
             f"Decoded {len(to_decode)} present source files across "
-            f"{len(min_nan_fraction)} variables at {append_dim}={target_label}{tile_coverage} "
+            f"{len(min_nan_fraction)} variables at {append_dim}={target_label}{inner_chunk_coverage} "
             "— all readable"
         )
         if self.reference_presence is not None and no_reference_vars:
@@ -1631,11 +1631,11 @@ class CheckVirtualDecodeHealth(Validator):
                 continue
             points = None
             if (
-                self.sampled_inner_tiles is not None
+                self.sampled_inner_chunks is not None
                 and array_data.encoding.get("shards") is not None
             ):
-                points = self._inner_tile_points(
-                    array_data, da, self.sampled_inner_tiles
+                points = self._inner_chunk_points(
+                    array_data, da, self.sampled_inner_chunks
                 )
             try:
                 # Retried so a transient object store failure is not reported as
@@ -1643,7 +1643,7 @@ class CheckVirtualDecodeHealth(Validator):
                 values = retry(
                     (lambda da=da: da.copy(deep=True).load().values)
                     if points is None
-                    else partial(self._read_inner_tiles, array_data, points),
+                    else partial(self._read_inner_chunks, array_data, points),
                     max_attempts=3,
                 )
             except Exception as e:  # noqa: BLE001 - any decode failure is a validation failure
@@ -1670,11 +1670,11 @@ class CheckVirtualDecodeHealth(Validator):
         return results, skipped
 
     @staticmethod
-    def _inner_tile_points(
+    def _inner_chunk_points(
         array: xr.DataArray, selection: xr.DataArray, limit: int
     ) -> tuple[np.ndarray, ...]:
-        """Sample at most `limit` tile origins across the selected shards."""
-        tiles = []
+        """Sample at most `limit` inner chunk origins across the selected shards."""
+        axis_origins = []
         for dim, shard, chunk in zip(
             array.dims,
             virtual_reference_shape(array.encoding),
@@ -1687,23 +1687,23 @@ class CheckVirtualDecodeHealth(Validator):
             origins = (
                 starts[:, None] + np.arange(0, min(shard, array.sizes[dim]), chunk)
             ).ravel()
-            tiles.append(origins[origins < array.sizes[dim]])
+            axis_origins.append(origins[origins < array.sizes[dim]])
 
-        counts = tuple(map(len, tiles))
+        counts = tuple(map(len, axis_origins))
         total = prod(counts)
         sample = np.linspace(0, total - 1, min(limit, total), dtype=np.intp)
         return tuple(
             axis[indices]
             for axis, indices in zip(
-                tiles, np.unravel_index(sample, counts), strict=True
+                axis_origins, np.unravel_index(sample, counts), strict=True
             )
         )
 
     @staticmethod
-    def _read_inner_tiles(
+    def _read_inner_chunks(
         array: xr.DataArray, points: tuple[np.ndarray, ...]
     ) -> np.ndarray:
-        # Separate tile reads keep Zarr from coalescing the byte ranges between tiles.
+        # Separate reads keep Zarr from coalescing the byte ranges between inner chunks.
         return np.concatenate(
             [
                 array.isel(

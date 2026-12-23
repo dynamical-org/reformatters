@@ -200,7 +200,7 @@ class ShardDataset(DynamicalDataset[VirtualTestDataVar, ShardCoord]):
         return ()
 
     def validators(self) -> Sequence[validation.Validator]:
-        return (validation.CheckVirtualDecodeHealth(sampled_inner_tiles=3),)
+        return (validation.CheckVirtualDecodeHealth(sampled_inner_chunks=3),)
 
 
 @pytest.fixture
@@ -464,7 +464,7 @@ def _jobs(dataset: ShardDataset, tmp_path: Path) -> list[ShardJob]:
     return jobs
 
 
-def test_growth_resumes_by_shard_key_and_point_reads_only_inner_tile_ranges(
+def test_growth_resumes_by_shard_key_and_point_reads_only_inner_chunk_ranges(
     archive: tuple[ShardDataset, icechunk.Repository, RangeSource], tmp_path: Path
 ) -> None:
     dataset, repo, source = archive
@@ -607,12 +607,12 @@ def test_manifest_scan_finds_shards_without_decoding_source_bytes(
     assert not source.reads
 
 
-def test_decode_sampling_detects_corruption_in_later_tiles_with_bounded_reads(
+def test_decode_sampling_detects_corruption_in_later_inner_chunks_with_bounded_reads(
     committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
     first_position: validation.ValidationContext,
 ) -> None:
     _, _, source = committed_archive
-    # A point in a later inner tile identifies the payload range to corrupt.
+    # A point in a later inner chunk identifies the payload range to corrupt.
     first_position.ds[VAR.path].isel(
         init_time=0, statistic=0, latitude=6, longitude=6
     ).item()
@@ -621,7 +621,7 @@ def test_decode_sampling_detects_corruption_in_later_tiles_with_bounded_reads(
     assert source.corrupt[1] >= index_start
     assert validation.CheckVirtualDecodeHealth().check(first_position).passed
     source.reads.clear()
-    checker = validation.CheckVirtualDecodeHealth(sampled_inner_tiles=3)
+    checker = validation.CheckVirtualDecodeHealth(sampled_inner_chunks=3)
     assert not checker.check(first_position).passed
     path, lo, hi = source.corrupt
     assert any(
@@ -634,14 +634,14 @@ def test_decode_sampling_detects_corruption_in_later_tiles_with_bounded_reads(
 
 
 @pytest.mark.parametrize("source_values", [np.full(SHAPE, np.nan)], ids=["all-nan"])
-@pytest.mark.parametrize("tile_limit", [None, 3], ids=["default", "sampled"])
+@pytest.mark.parametrize("inner_chunk_limit", [None, 3], ids=["default", "sampled"])
 def test_allowed_all_nan_requires_nonrepresentative_shard_references(
     committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
     first_position: validation.ValidationContext,
-    tile_limit: int | None,
+    inner_chunk_limit: int | None,
 ) -> None:
     checker = validation.CheckVirtualDecodeHealth(
-        allow_all_nan_vars=(VAR.path,), sampled_inner_tiles=tile_limit
+        allow_all_nan_vars=(VAR.path,), sampled_inner_chunks=inner_chunk_limit
     )
     assert checker.check(first_position).passed
 
@@ -666,27 +666,27 @@ def test_allowed_all_nan_requires_nonrepresentative_shard_references(
     ],
     ids=["nan-origins"],
 )
-def test_decode_sampling_reads_valid_data_beyond_nan_tile_origins(
+def test_decode_sampling_reads_valid_data_beyond_nan_inner_chunk_origins(
     first_position: validation.ValidationContext,
 ) -> None:
     assert (
-        validation.CheckVirtualDecodeHealth(sampled_inner_tiles=3)
+        validation.CheckVirtualDecodeHealth(sampled_inner_chunks=3)
         .check(first_position)
         .passed
     )
 
 
-def test_operational_decode_summary_reports_configured_tile_limit(
+def test_operational_decode_summary_reports_configured_inner_chunk_limit(
     first_position: validation.ValidationContext,
 ) -> None:
-    result = validation.CheckVirtualDecodeHealth(sampled_inner_tiles=4).check(
+    result = validation.CheckVirtualDecodeHealth(sampled_inner_chunks=4).check(
         first_position
     )
     assert result.passed
-    assert "up to 4 inner tiles" in result.message
+    assert "up to 4 inner chunks" in result.message
 
 
-def test_offline_decode_scan_reports_and_respects_configured_tile_limit(
+def test_offline_decode_scan_reports_and_respects_configured_inner_chunk_limit(
     committed_archive: tuple[ShardDataset, icechunk.Repository, RangeSource],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -707,10 +707,10 @@ def test_offline_decode_scan_reports_and_respects_configured_tile_limit(
         end - start < min(source.lengths[path]) for path, start, end in source.reads
     )
     for path, lengths in source.lengths.items():
-        tile_reads = [
+        inner_chunk_reads = [
             read
             for read in source.reads
             if read[0] == path and read[2] not in (lengths[0], sum(lengths))
         ]
-        assert 0 < len(tile_reads) <= 3
-    assert "up to 3 inner tiles" in " ".join(decode_scan.decode_summary_lines(ctx))
+        assert 0 < len(inner_chunk_reads) <= 3
+    assert "up to 3 inner chunks" in " ".join(decode_scan.decode_summary_lines(ctx))
