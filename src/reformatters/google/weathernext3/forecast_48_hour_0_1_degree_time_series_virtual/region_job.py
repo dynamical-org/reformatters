@@ -73,9 +73,6 @@ class GoogleWeathernext3TimeSeriesRegionJob(
     operational_update_window: ClassVar[Timedelta] = (
         GoogleWeathernext3Forecast48Hour01DegreeVirtualRegionJob.operational_update_window
     )
-    tick_interval: ClassVar[Timedelta] = (
-        GoogleWeathernext3Forecast48Hour01DegreeVirtualRegionJob.tick_interval
-    )
 
     @cached_property
     def _tile_origins(self) -> tuple[tuple[int, int, float, float], ...]:

@@ -57,6 +57,5 @@ class GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset(
                 max_positions=2,
                 sampled_leads=1,
                 sampled_inner_chunks=3,
-                max_workers=2,
             ),
         )
