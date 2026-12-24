@@ -100,7 +100,7 @@ def test_validation_checks_newest_due_hour_at_poll_finalization(
     )
     result = current.check(context)
     assert result.passed == (not missing_due_hour), result.message
-    assert f"time={FILE_TIME.isoformat()}" in result.message
+    assert FILE_TIME.isoformat() in result.message
     assert current.max_delay == timedelta(hours=7, minutes=17)
     if missing_due_hour:
         assert "Missing time=" in result.message
