@@ -451,9 +451,8 @@ def test_windowed_file_withheld_until_the_shortest_lead_file_publishes(
     coords = gate_coords(template_ds, [time])
     (lead_0,) = [c for c in coords if c.lead_time == _HOUR_0]
     (lead_6,) = [c for c in coords if c.lead_time == pd.Timedelta("6h")]
-    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars).model_copy(
-        update={"ingested_through": time - pd.Timedelta("3h")}
-    )
+    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars)
+    job._ingested_through = time - pd.Timedelta("3h")
 
     assert discover(job, coords, [lead_6], monkeypatch) == []
     assert discover(job, coords, [lead_6, lead_0], monkeypatch) == [
@@ -470,9 +469,8 @@ def test_only_the_time_holding_its_own_file_is_released(
     published = [
         c for c in coords if c.valid_time() == times[0] or c.lead_time != _HOUR_0
     ]
-    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars).model_copy(
-        update={"ingested_through": times[0] - pd.Timedelta("3h")}
-    )
+    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars)
+    job._ingested_through = times[0] - pd.Timedelta("3h")
 
     assert discover(job, coords, published, monkeypatch) == [
         (_HOUR_0, times[0]),
@@ -487,9 +485,8 @@ def test_a_time_the_store_already_covers_is_never_withheld(
     time = pd.Timestamp("2024-06-01T06:00")
     coords = gate_coords(template_ds, [time])
     (lead_6,) = [c for c in coords if c.lead_time == pd.Timedelta("6h")]
-    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars).model_copy(
-        update={"ingested_through": time}
-    )
+    job = make_job(template_ds, data_vars=TEMPLATE_CONFIG.data_vars)
+    job._ingested_through = time
 
     assert discover(job, coords, [lead_6], monkeypatch) == [(pd.Timedelta("6h"), time)]
 

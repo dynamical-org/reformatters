@@ -290,7 +290,7 @@ def test_an_init_hour_waits_for_the_cycle_that_starts_at_it(
     hours before the 12 UTC cycle's own files."""
     time = pd.Timestamp("2021-05-03T12:00")
     job, coords = gate_setup(template_ds, [time])
-    job = job.model_copy(update={"ingested_through": time - pd.Timedelta("1h")})
+    job._ingested_through = time - pd.Timedelta("1h")
     from_previous_cycle = [c for c in coords if c.init_time < time]
     assert len(from_previous_cycle) == 2
 
@@ -303,7 +303,7 @@ def test_only_the_time_holding_every_file_extends_the_append_dim(
 ) -> None:
     times = [pd.Timestamp("2021-05-03T11:00"), pd.Timestamp("2021-05-03T12:00")]
     job, coords = gate_setup(template_ds, times)
-    job = job.model_copy(update={"ingested_through": times[0] - pd.Timedelta("1h")})
+    job._ingested_through = times[0] - pd.Timedelta("1h")
     published = [
         c for c in coords if c.valid_time() == times[0] or c.init_time < times[1]
     ]
@@ -317,7 +317,7 @@ def test_a_time_the_store_already_covers_is_never_withheld(
     """A file the archive never published must not block the files beside it forever."""
     time = pd.Timestamp("2021-05-03T12:00")
     job, coords = gate_setup(template_ds, [time])
-    job = job.model_copy(update={"ingested_through": time})
+    job._ingested_through = time
     from_previous_cycle = [c for c in coords if c.init_time < time]
 
     assert discover(job, coords, from_previous_cycle, monkeypatch) == [time] * 2

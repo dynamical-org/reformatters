@@ -16,6 +16,7 @@ import xarray as xr
 import zarr
 from icechunk import VirtualChunkSpec
 from icechunk.store import IcechunkStore
+from pydantic import PrivateAttr
 from xarray.coding.times import decode_cf_datetime, encode_cf_datetime
 from zarr.abc.store import Store
 from zarr.core.metadata import ArrayV3Metadata
@@ -93,10 +94,7 @@ class VirtualRegionJob(
     # Stop polling after this time, leaving unpublished files to the next fire.
     poll_deadline: Timestamp = pd.Timestamp.max
 
-    # The newest append-dim label the store covers when the run starts, or None when it
-    # is empty. Set by process_worker_jobs; lets discover_available tell a coord that
-    # fills in an existing position from one that extends the array.
-    ingested_through: Timestamp | None = None
+    _ingested_through: Timestamp | None = PrivateAttr(default=None)
 
     # When polling, pace each discovery sweep to at most one per tick.
     tick_interval: ClassVar[Timedelta] = pd.Timedelta("1s")
@@ -108,6 +106,14 @@ class VirtualRegionJob(
 
     # The recent span of the append dim each operational update fire re-sweeps.
     operational_update_window: ClassVar[Timedelta]
+
+    @property
+    def ingested_through(self) -> Timestamp | None:
+        """The newest append-dim label the store covers, including this run's commits, or
+        None when it is empty. Lets discover_available tell a coord that fills in an
+        existing position from one that extends the array.
+        """
+        return self._ingested_through
 
     # ----- Overridable methods -----
     # A dataset implements file_refs and generate_source_file_coords (from
@@ -481,11 +487,9 @@ class VirtualRegionJob(
             # A worker's jobs share template_ds/processing_mode/tick_interval, so any
             # one drives the write loop over the union of their coords; its region is
             # poisoned because the loop spans every job's region (see _NoRegion).
-            driver = jobs[0].model_copy(
-                update={
-                    "region": _NO_REGION,
-                    "ingested_through": jobs[0].read_ingested_through(readonly_store),
-                }
+            driver = jobs[0].model_copy(update={"region": _NO_REGION})
+            driver._ingested_through = jobs[0].read_ingested_through(  # noqa: SLF001
+                readonly_store
             )
             return driver.process_virtual(
                 primary_repo,
@@ -545,6 +549,14 @@ class VirtualRegionJob(
                         retryable_exceptions=(icechunk.ConflictError,),
                     )
                 processed.update(id(coord) for coord, _ in file_refs_batch)
+                committed_labels = [
+                    cast("Timestamp", ref.out_loc[self.append_dim])
+                    for _, file_refs in file_refs_batch
+                    for ref in file_refs
+                ]
+                self._ingested_through = max(
+                    self._ingested_through or pd.Timestamp.min, *committed_labels
+                )
         finally:
             if (close := getattr(ref_iterator, "close", None)) is not None:
                 close()
