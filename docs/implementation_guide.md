@@ -28,7 +28,7 @@ There are three core base classes to subclass.
 - **Materialized** — download the source files, rechunk, and rewrite the bytes into a new Zarr/Icechunk store. Subclass `MaterializedRegionJob`.
 - **Virtual** — an Icechunk store whose chunks are *references* into the provider's source files, decoded at read time, with chunks following the source files' native layout. Subclass `VirtualRegionJob`; see [docs/virtual_datasets.md](virtual_datasets.md).
 
-Most source weather files are laid out for spatial access, so most virtual datasets are spatial-optimized; materialized (rechunked) datasets provide the complementary time-optimized chunking over the same source data.
+Most source weather files are laid out for spatial access, so most virtual datasets are spatial-optimized. Materialized (rechunked) datasets provide complementary time-optimized chunking over the same source data. A virtual dataset can also be time-optimized when the source files are laid out for time-series access.
 
 ## Integration steps
 
@@ -83,7 +83,7 @@ Work through `src/reformatters/$DATASET_PATH/template_config.py`, setting the at
 
 Variables use all dimensions of their group by default. Override `data_var_dims(var)` when some variables omit an axis, such as ensemble statistics alongside named probability products. Each variable's dimensions must be an ordered subset of its group's dimensions, include the append dimension and any vertical group dimension, and match its chunk/shard encoding lengths. For string coordinate labels, use an object-dtype NumPy array and `Encoding(dtype="object", fill_value="")`; this serializes as the registered Zarr string type with the `vlen-utf8` codec. Verify label round trips and virtual chunk indexing in a dataset test.
 
-Set `dataset_id` and `name` in `dataset_attributes` following the id/name convention: a materialized dataset uses `dataset_id="<provider>-<model>-<variant>"` and `name="Provider Model variant"`; a virtual dataset carries a `-virtual` id suffix and a `, virtual` name suffix — `dataset_id="<provider>-<model>-<variant>-virtual"` and `name="Provider Model variant, virtual"`.
+Set `dataset_id` and `name` in `dataset_attributes` according to the new product's layout. A time-optimized dataset uses `dataset_id="<provider>-<model>-<variant>"` and `name="Provider Model variant"`. A map-optimized dataset carries a `-virtual` id suffix and a `, virtual` name suffix (`dataset_id="<provider>-<model>-<variant>-virtual"` and `name="Provider Model variant, virtual"`). State in the description when the dataset uses virtual references, including for time-optimized products.
 
 Read the [chunk/shard layout tool](./chunk_shard_layout_tool.md) docs and use the tool to find chunk and shard sizes for your data variables.
 
