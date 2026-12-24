@@ -294,9 +294,6 @@ def validate_dataset(
 class CheckCurrentData(Validator):
     """Fail when the append dim does not reach the newest position that is due.
 
-    Only the extent of the append dim is checked: a pass does not mean the due
-    position's data is present. The completeness checks report missing data.
-
     A position is due `max_delay` after its own timestamp: expected source
     availability plus ingestion time and slack. Materialized datasets also account
     for their update schedule and processing time. The append_dim_frequency grid is
@@ -340,7 +337,7 @@ class CheckCurrentData(Validator):
             passed=True,
             message=f"{append_dim} axis reaches {due.isoformat()}, the newest position "
             f"due {self.max_delay} after its timestamp "
-            f"(latest is {latest.isoformat()}); data presence is not checked here",
+            f"(latest is {latest.isoformat()})",
         )
 
 
