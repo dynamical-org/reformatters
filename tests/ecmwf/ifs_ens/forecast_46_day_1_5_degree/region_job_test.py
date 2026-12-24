@@ -1,8 +1,10 @@
 """Read and transform real ECMWF 46-day messages of the 2026-08-10T00Z initialization."""
 
+import logging
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,11 +14,15 @@ from rasterio.env import Env
 from zarr.storage import MemoryStore
 
 from reformatters.common.iterating import item
+from reformatters.common.region_job import SourceFileStatus
 from reformatters.common.types import Group
 from reformatters.ecmwf.archive_gribs.forecast_46_day_archiver import ECDS_VARIABLES
 from reformatters.ecmwf.archive_gribs.request_shards import (
     DAILY_LEAD_TIMES,
     initialization_selections,
+)
+from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree import (
+    region_job as region_job_module,
 )
 from reformatters.ecmwf.ifs_ens.forecast_46_day_1_5_degree.common_template_config import (
     EcmwfIfsEns46DayCommonTemplateConfig,
@@ -177,6 +183,46 @@ def source_file_coord(
         downloaded_path=downloaded_path,
         sub_step_lead_times=_sub_step_lead_times(lead_time, reduction),
     )
+
+
+@pytest.mark.parametrize(
+    ("init_age", "status_code", "expected_level"),
+    [
+        pytest.param("58h5min", 404, logging.INFO, id="newest-index-absent"),
+        pytest.param("75h", 404, logging.ERROR, id="older-index-absent"),
+        pytest.param("58h5min", 500, logging.ERROR, id="newest-index-server-error"),
+    ],
+)
+def test_only_the_newest_absent_index_logs_quietly(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
+    init_age: str,
+    status_code: int,
+    expected_level: int,
+) -> None:
+    data_var = daily_var("average_temperature_2m")
+    coord = source_file_coord(data_var, 24, tmp_path / "unused")
+    request = httpx.Request("GET", coord.get_index_url())
+    error = httpx.HTTPStatusError(
+        "index request failed",
+        request=request,
+        response=httpx.Response(status_code, request=request),
+    )
+    fetch = Mock(side_effect=error)
+    monkeypatch.setattr(region_job_module, "http_download_to_disk", fetch)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", Mock(return_value=INIT_TIME + pd.Timedelta(init_age))
+    )
+    job = region_job(data_var, tmp_path)
+    caplog.clear()
+
+    with caplog.at_level(logging.INFO):
+        (result,) = job._download_processing_group([coord], [data_var.name])
+
+    assert result.status == SourceFileStatus.DownloadFailed
+    assert fetch.call_args.args[0] == coord.get_index_url()
+    assert caplog.records[-1].levelno == expected_level
 
 
 def read_one(

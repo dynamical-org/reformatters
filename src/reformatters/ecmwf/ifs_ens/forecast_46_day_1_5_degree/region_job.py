@@ -135,6 +135,9 @@ class EcmwfIfsEns46DayRegionJob(
     # one variable per job keeps every job's shared memory buffer to that one array.
     max_vars_per_job = 1
 
+    # The newest initialization an update expects is younger than this; all others are older.
+    expected_unavailable_window = LICENCE_DELAY + INIT_FREQUENCY
+
     @classmethod
     def source_file_var_groups(
         cls,
