@@ -54,6 +54,12 @@ name: 'Manual: Create Job from CronJob'
         - noaa-gfs-analysis-virtual-update
         - noaa-gfs-forecast-update
         - noaa-gfs-forecast-virtual-update
+        - noaa-goes-east-abi-fd-2017-2023-virtual-update
+        - noaa-goes-east-abi-fd-2026-jul-nov-virtual-update
+        - noaa-goes-east-abi-fd-virtual-update
+        - noaa-goes-west-abi-fd-2018-2023-virtual-update
+        - noaa-goes-west-abi-fd-2026-jul-nov-virtual-update
+        - noaa-goes-west-abi-fd-virtual-update
         - noaa-hrrr-analysis-update
         - noaa-hrrr-analysis-virtual-update
         - noaa-hrrr-forecast-18-hour-virtual-update

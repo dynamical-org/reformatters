@@ -577,10 +577,13 @@ def make_empty_variable(
 
 
 def _should_write_cf_fill_value(var_config: DataVar[BaseInternalAttrs]) -> bool:
-    return np.issubdtype(np.dtype(var_config.encoding.dtype), np.floating) and (
-        np.isnan(var_config.encoding.fill_value)
-        or var_config.internal_attrs.source_fill_value is not None
-        or var_config.encoding.serializer is not None
+    # A virtual variable's fill value is the source's missing marker, whatever its dtype.
+    return var_config.encoding.serializer is not None or (
+        np.issubdtype(np.dtype(var_config.encoding.dtype), np.floating)
+        and (
+            np.isnan(var_config.encoding.fill_value)
+            or var_config.internal_attrs.source_fill_value is not None
+        )
     )
 
 

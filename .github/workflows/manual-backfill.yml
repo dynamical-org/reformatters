@@ -51,6 +51,12 @@ name: 'Manual: Backfill'
         - noaa-gfs-analysis-virtual
         - noaa-gfs-forecast
         - noaa-gfs-forecast-virtual
+        - noaa-goes-east-abi-full-disk-2017-2023-virtual
+        - noaa-goes-east-abi-full-disk-2026-jul-nov-virtual
+        - noaa-goes-east-abi-full-disk-virtual
+        - noaa-goes-west-abi-full-disk-2018-2023-virtual
+        - noaa-goes-west-abi-full-disk-2026-jul-nov-virtual
+        - noaa-goes-west-abi-full-disk-virtual
         - noaa-hrrr-analysis
         - noaa-hrrr-analysis-virtual
         - noaa-hrrr-forecast-18-hour-virtual

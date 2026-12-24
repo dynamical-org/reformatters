@@ -201,6 +201,36 @@ def test_assign_var_metadata_includes_serializer_when_set() -> None:
     assert result.encoding["serializer"] == codec.to_dict()
 
 
+@pytest.mark.parametrize(
+    ("serializer", "expected_fill_value"), [({"name": "bytes"}, 255), (None, None)]
+)
+def test_assign_var_metadata_cf_fill_value_of_an_integer_var(
+    serializer: dict[str, str] | None, expected_fill_value: int | None
+) -> None:
+    class FlagVar(DataVar[BaseInternalAttrs]):
+        encoding: Encoding = Encoding(
+            dtype="uint8",
+            fill_value=255,
+            chunks=(1,),
+            shards=None,
+            serializer=serializer,
+        )
+        attrs: DataVarAttrs = DataVarAttrs(
+            units="1",
+            long_name="Quality flag",
+            short_name="qf",
+            step_type="instant",
+        )
+        internal_attrs: BaseInternalAttrs = BaseInternalAttrs(
+            keep_mantissa_bits="no-rounding"
+        )
+
+    da = xr.DataArray(np.array([0, 255], dtype=np.uint8), name="quality_flag")
+    result = assign_var_metadata(da, FlagVar(name="quality_flag"))
+
+    assert result.encoding.get("_FillValue") == expected_fill_value
+
+
 def test_assign_var_metadata_omits_serializer_when_none() -> None:
     # Materialized vars don't declare a serializer; model_dump(exclude_none=True)
     # drops it so zarr falls back to its default BytesCodec.
