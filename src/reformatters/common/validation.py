@@ -292,7 +292,7 @@ def validate_dataset(
 
 
 class CheckCurrentData(Validator):
-    """Fail when an append-dim position that is due has not been ingested.
+    """Fail when the append dim does not reach the newest position that is due.
 
     A position is due `max_delay` after its own timestamp: expected source
     availability plus ingestion time and slack. Materialized datasets also account
@@ -335,8 +335,8 @@ class CheckCurrentData(Validator):
             )
         return ValidationResult(
             passed=True,
-            message=f"{append_dim}={due.isoformat()}, the newest position due "
-            f"{self.max_delay} after its timestamp, is present "
+            message=f"{append_dim} axis reaches {due.isoformat()}, the newest position "
+            f"due {self.max_delay} after its timestamp "
             f"(latest is {latest.isoformat()})",
         )
 
