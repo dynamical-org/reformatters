@@ -6,7 +6,12 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+from reformatters.common import template_utils
+from reformatters.common.storage import DatasetFormat, StorageConfig
 from reformatters.noaa import noaa_virtual_region_job as shared_region_job_module
+from reformatters.noaa.hrrr.analysis_virtual.dynamical_dataset import (
+    NoaaHrrrAnalysisVirtualDataset,
+)
 from reformatters.noaa.hrrr.analysis_virtual.region_job import (
     NoaaHrrrAnalysisVirtualRegionJob,
     NoaaHrrrAnalysisVirtualSourceFileCoord,
@@ -348,7 +353,8 @@ def test_hour_1_file_withheld_until_the_hour_0_file_publishes(
     (hour_1,) = [c for c in coords if c.lead_time == pd.Timedelta("1h")]
     job = make_job(
         template_ds, data_vars=list(hour_0.data_vars) + list(hour_1.data_vars)
-    ).model_copy(update={"ingested_through": time - pd.Timedelta("1h")})
+    )
+    job._ingested_through = time - pd.Timedelta("1h")
 
     # f01 publishes an hour before the f00 that authorizes the same valid time.
     assert discover(job, coords, [hour_1], monkeypatch) == []
@@ -369,9 +375,8 @@ def test_only_the_hour_with_its_hour_0_file_is_released(
         for c in coords
         if c.valid_time() == times[0] or c.lead_time == pd.Timedelta("1h")
     ]
-    job = make_job(template_ds, data_vars=list(coords[0].data_vars)).model_copy(
-        update={"ingested_through": times[0] - pd.Timedelta("1h")}
-    )
+    job = make_job(template_ds, data_vars=list(coords[0].data_vars))
+    job._ingested_through = times[0] - pd.Timedelta("1h")
 
     assert sorted(discover(job, coords, published, monkeypatch)) == [
         (pd.Timedelta("0h"), times[0]),
@@ -386,9 +391,8 @@ def test_a_time_the_store_already_covers_is_never_withheld(
     time = pd.Timestamp("2014-10-01T02:00")
     coords = hour_0_and_hour_1_coords(template_ds, [time])
     (hour_1,) = [c for c in coords if c.lead_time == pd.Timedelta("1h")]
-    job = make_job(template_ds, data_vars=list(hour_1.data_vars)).model_copy(
-        update={"ingested_through": time}
-    )
+    job = make_job(template_ds, data_vars=list(hour_1.data_vars))
+    job._ingested_through = time
 
     assert discover(job, coords, [hour_1], monkeypatch) == [(pd.Timedelta("1h"), time)]
 
@@ -403,3 +407,111 @@ def test_an_empty_store_waits_for_an_hour_0_file(
     assert job.ingested_through is None
 
     assert discover(job, coords, [hour_1], monkeypatch) == []
+
+
+HOUR_0 = pd.Timedelta("0h")
+HOUR_1 = pd.Timedelta("1h")
+
+
+class PollsExhaustedError(Exception):
+    """The scripted source has no more sweeps to answer."""
+
+
+def run_update(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    polls: Sequence[Sequence[tuple[pd.Timedelta, pd.Timestamp]]],
+) -> set[tuple[pd.Timedelta, pd.Timestamp]]:
+    """Run one update job over 17, 18 and 19 UTC against a store that ends at 16 UTC.
+
+    Each `polls` entry lists the (lead, valid time) files that publish before that sweep.
+    Returns the files the store holds after the last.
+    """
+    data_vars = [
+        get_var("temperature_2m"),  # sfc, has hour-0 values
+        get_var("total_precipitation_surface"),  # sfc, accum (no hour 0)
+    ]
+
+    def template(end: str) -> xr.DataTree:
+        root = TEMPLATE_CONFIG.get_template(pd.Timestamp(end)).to_dataset()
+        unused = [
+            str(n) for n in root.data_vars if n not in {v.name for v in data_vars}
+        ]
+        return xr.DataTree(root.drop_vars(unused))
+
+    store_factory = NoaaHrrrAnalysisVirtualDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        ),
+    ).store_factory
+    template_utils.write_metadata(template("2014-10-01T17:00"), store_factory)
+
+    stub_grib_source_file_reads(
+        monkeypatch,
+        shared_region_job_module,
+        tmp_path,
+        lambda url: (
+            "1:0:d=2014100100:TMP:2 m above ground:anl:\n"
+            if "f00" in url
+            else "1:0:d=2014100100:APCP:surface:0-1 hour acc fcst:\n"
+        ),
+        data_file_size=100,
+    )
+    published: set[tuple[pd.Timedelta, pd.Timestamp]] = set()
+    remaining_polls = list(polls)
+
+    def list_source(
+        self: NoaaHrrrAnalysisVirtualRegionJob,
+        pending: list[NoaaHrrrAnalysisVirtualSourceFileCoord],
+    ) -> list[tuple[NoaaHrrrAnalysisVirtualSourceFileCoord, int]]:
+        if not remaining_polls:
+            raise PollsExhaustedError
+        published.update(remaining_polls.pop(0))
+        return [(c, 100) for c in pending if (c.lead_time, c.valid_time()) in published]
+
+    monkeypatch.setattr(NoaaHrrrVirtualRegionJob, "discover_available", list_source)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    job = make_job(
+        template("2014-10-01T20:00"), data_vars, region=slice(17, 20)
+    ).model_copy(update={"processing_mode": "update"})
+    with pytest.raises(PollsExhaustedError):
+        NoaaHrrrAnalysisVirtualRegionJob.process_worker_jobs(
+            [job], store_factory, "main", worker_index=0, overwrite_chunks=False
+        )
+
+    repo = store_factory.icechunk_repos(sort="primary-first")[0][1]
+    readonly = repo.readonly_session("main").store
+    coords = job.source_file_coords()
+    missing = job.filter_already_present(coords, readonly)
+    ingested = {(c.lead_time, c.valid_time()) for c in coords if c not in missing}
+    assert job.read_ingested_through(readonly) == max(time for _, time in ingested)
+    return ingested
+
+
+@pytest.mark.slow
+def test_late_hour_1_file_joins_an_hour_the_same_job_already_extended_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The f00 files that authorize the hour are no longer pending when it publishes."""
+    at_17, at_18 = pd.Timestamp("2014-10-01T17:00"), pd.Timestamp("2014-10-01T18:00")
+
+    ingested = run_update(
+        tmp_path,
+        monkeypatch,
+        polls=[[(HOUR_0, at_18)], [(HOUR_0, at_17)], [(HOUR_1, at_18)]],
+    )
+
+    assert ingested == {(HOUR_0, at_18), (HOUR_0, at_17), (HOUR_1, at_18)}
+
+
+@pytest.mark.slow
+def test_hour_1_file_alone_never_extends_past_the_hours_the_job_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at_18, at_19 = pd.Timestamp("2014-10-01T18:00"), pd.Timestamp("2014-10-01T19:00")
+
+    ingested = run_update(
+        tmp_path, monkeypatch, polls=[[(HOUR_0, at_18)], [(HOUR_1, at_19)]]
+    )
+
+    assert ingested == {(HOUR_0, at_18)}

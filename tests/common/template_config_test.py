@@ -117,6 +117,16 @@ def test_append_dim_coordinates_left_inclusive_right_exclusive(
     pd.testing.assert_index_equal(got, expected)
 
 
+def test_append_dim_labels_must_be_datetimes(example_config: ExampleConfig) -> None:
+    class NumberedAppendDimConfig(ExampleConfig):
+        def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # ty: ignore[incompatible-method-override]
+            return pd.RangeIndex(len(super().append_dim_coordinates(end)))
+
+    example_config._assert_valid_structure()
+    with pytest.raises(AssertionError, match="must have datetime labels"):
+        NumberedAppendDimConfig()._assert_valid_structure()
+
+
 @pytest.mark.parametrize(
     ("start_year", "expected_years"),
     [

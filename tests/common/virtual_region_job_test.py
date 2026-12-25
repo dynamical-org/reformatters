@@ -2105,6 +2105,103 @@ def test_driver_receives_the_stores_ingested_through(tmp_path: Path) -> None:
     assert seen == [None, init_times[1]]
 
 
+class _PollsExhaustedError(Exception):
+    """The scripted source has no more sweeps to answer."""
+
+
+def _late_file_job(
+    monkeypatch: pytest.MonkeyPatch,
+    polls: list[list[tuple[int, int]]],
+    *,
+    unbuildable: Sequence[tuple[int, int]] = (),
+) -> tuple[VirtualTestRegionJob, list[Timestamp | None]]:
+    """An update over four inits whose source offers the (init, lead) files of one
+    `polls` entry per sweep, and the `ingested_through` each sweep sees."""
+    template_ds = _create_template_ds(4)
+    init_times = template_ds.to_dataset().get_index("init_time")
+    seen: list[Timestamp | None] = []
+    remaining_polls = list(polls)
+
+    class LateFileJob(VirtualTestRegionJob):
+        process_virtual_refs = VirtualRegionJob.process_virtual_refs
+
+        def discover_available(
+            self, pending: list[VirtualTestSourceFileCoord]
+        ) -> list[tuple[VirtualTestSourceFileCoord, int]]:
+            seen.append(self.ingested_through)
+            if not remaining_polls:
+                raise _PollsExhaustedError
+            labels = [
+                (init_times[i], LEAD_TIMES[lead]) for i, lead in remaining_polls.pop(0)
+            ]
+            return [
+                (coord, BLOCK_NBYTES)
+                for coord in pending
+                if (coord.init_time, coord.lead_time) in labels
+            ]
+
+        def file_refs(
+            self,
+            coord: VirtualTestSourceFileCoord,
+            file_size: int,  # noqa: ARG002
+        ) -> list[VirtualRef]:
+            if (coord.init_time, coord.lead_time) in [
+                (init_times[i], LEAD_TIMES[lead]) for i, lead in unbuildable
+            ]:
+                return []
+            ((_, refs),) = next(
+                VirtualTestRegionJob.process_virtual_refs(self, [coord])
+            )
+            return list(refs)
+
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    job = LateFileJob(
+        tmp_store=Path("unused-tmp.zarr"),
+        template_ds=template_ds,
+        data_vars=[VirtualTestDataVar(name="temperature_2m")],
+        append_dim="init_time",
+        region=slice(0, 4),
+        reformat_job_name="test",
+        processing_mode="update",
+    )
+    return job, seen
+
+
+def test_ingested_through_follows_the_jobs_own_commits(
+    virtual_memory_repo: icechunk.Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A gate that admits files up to ingested_through strands a late file for a position
+    # this job added unless it advances, and admits a file that extends the array if it
+    # advances past what was committed.
+    job, seen = _late_file_job(
+        monkeypatch,
+        polls=[[(1, 0), (2, 0)], [(0, 0)], [(1, 1)]],
+        unbuildable=[(2, 0)],
+    )
+
+    with pytest.raises(_PollsExhaustedError):
+        _process_virtual(job, virtual_memory_repo)
+
+    newest_committed = APPEND_DIM_START + APPEND_DIM_FREQ
+    assert seen == [None, newest_committed, newest_committed, newest_committed]
+    store = virtual_memory_repo.readonly_session("main").store
+    assert job.read_ingested_through(store) == newest_committed
+
+
+def test_ingested_through_stays_put_when_the_commit_fails(
+    virtual_memory_repo: icechunk.Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job, _ = _late_file_job(monkeypatch, polls=[[(0, 0)]])
+    monkeypatch.setattr(
+        VirtualTestRegionJob, "_emit_refs", Mock(side_effect=ValueError("commit"))
+    )
+
+    with pytest.raises(ValueError, match="commit"):
+        _process_virtual(job, virtual_memory_repo)
+
+    assert job.ingested_through is None
+
+
 # --- driver fork integration (operational + backfill routing) ---
 
 

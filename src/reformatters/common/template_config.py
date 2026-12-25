@@ -298,6 +298,12 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
                         f"expected {n_dims} (the dims of {var.path!r})"
                     )
 
+        append_dim_index = self.append_dim_coordinates(self.append_dim_start)
+        assert isinstance(append_dim_index, pd.DatetimeIndex), (
+            f"append dim {self.append_dim!r} must have datetime labels, "
+            f"got {type(append_dim_index).__name__}"
+        )
+
         append_dim_chunks = {self._append_dim_chunk_size(var) for var in self.data_vars}
         assert len(append_dim_chunks) <= 1, (
             f"all data vars must share one append-dim chunk size, got {append_dim_chunks}"
