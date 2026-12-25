@@ -549,13 +549,12 @@ class VirtualRegionJob(
                         retryable_exceptions=(icechunk.ConflictError,),
                     )
                 processed.update(id(coord) for coord, _ in file_refs_batch)
-                committed_labels = [
-                    cast("Timestamp", ref.out_loc[self.append_dim])
-                    for _, file_refs in file_refs_batch
-                    for ref in file_refs
-                ]
+                committed_size = self._needed_append_dim_size(
+                    [ref for _, file_refs in file_refs_batch for ref in file_refs]
+                )
+                committed_through = self._append_dim_index()[committed_size - 1]
                 self._ingested_through = max(
-                    self._ingested_through or pd.Timestamp.min, *committed_labels
+                    self._ingested_through or committed_through, committed_through
                 )
         finally:
             if (close := getattr(ref_iterator, "close", None)) is not None:
@@ -934,11 +933,14 @@ class VirtualRegionJob(
                     consolidated=False,
                 )
 
+    def _append_dim_index(self) -> pd.DatetimeIndex:
+        index = self.template_ds.to_dataset().get_index(self.append_dim)
+        assert isinstance(index, pd.DatetimeIndex)
+        return index
+
     def _needed_append_dim_size(self, refs: Sequence[VirtualRef]) -> int:
-        positions = (
-            self.template_ds.coords[self.append_dim]
-            .to_index()
-            .get_indexer(pd.Index([ref.out_loc[self.append_dim] for ref in refs]))
+        positions = self._append_dim_index().get_indexer(
+            pd.Index([ref.out_loc[self.append_dim] for ref in refs])
         )
         assert (positions >= 0).all(), (
             "a ref's append-dim label is not present in the template"
@@ -951,10 +953,7 @@ class VirtualRegionJob(
         size = mapper._committed_append_dim_size(store)  # noqa: SLF001
         if size == 0:
             return None
-        return cast(
-            "Timestamp",
-            mapper.template_ds.to_dataset().get_index(self.append_dim)[size - 1],
-        )
+        return mapper._append_dim_index()[size - 1]  # noqa: SLF001
 
     def _committed_append_dim_size(self, store: IcechunkStore) -> int:
         """The store's append dim size, asserting every group agrees."""
