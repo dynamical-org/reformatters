@@ -1232,7 +1232,7 @@ def _make_empty_object_range_error() -> GenericError:
 
 
 class TestDownloadErrorLogging:
-    """Test that download errors for recent files use quiet logging for expected errors."""
+    """Test quiet logging for recent missing files."""
 
     def _make_job(self, time: pd.Timestamp) -> ExampleRegionJob:
         ds = (
@@ -1281,10 +1281,12 @@ class TestDownloadErrorLogging:
         now = pd.Timestamp.now()
         job = self._make_job(now)
         coords = [
-            ExampleSourceFileCoords(time=now - timedelta(hours=i)) for i in range(3)
+            ExampleSourceFileCoords(time=now - timedelta(hours=i)) for i in range(4)
         ]
 
         def missing(self: ExampleRegionJob, coord: ExampleSourceFileCoords) -> Path:
+            if coord.time == now:
+                raise RuntimeError("server error")
             raise FileNotFoundError(f"index-{coord.time.hour}")
 
         monkeypatch.setattr(ExampleRegionJob, "download_file", missing)
@@ -1295,7 +1297,8 @@ class TestDownloadErrorLogging:
         summaries = [r for r in caplog.records if "index-" in r.message]
         assert len(summaries) == 1
         assert summaries[0].levelno == logging.INFO
-        assert "3" in summaries[0].message.split()
+        assert "roughly 3 " in summaries[0].message
+        assert "DownloadFailed=4" in summaries[0].message
 
     def test_httpx_404_recent_logs_info(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

@@ -7,7 +7,6 @@ from copy import deepcopy
 from datetime import timedelta
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
-from threading import Lock
 from typing import Any, ClassVar, Generic, cast
 
 import numpy as np
@@ -326,7 +325,6 @@ class MaterializedRegionJob(
 
         missing_count = 0
         example = ""
-        lock = Lock()
 
         def _call_download_file(coord: SOURCE_FILE_COORD) -> SOURCE_FILE_COORD:
             nonlocal missing_count, example
@@ -341,18 +339,17 @@ class MaterializedRegionJob(
                 # Recent unavailable files log quietly; older file failures reach error reporting.
                 append_dim_coord = coord.append_dim_coord
                 expected_after = pd.Timestamp.now() - self.expected_unavailable_window
-                is_expected_unavailable = (
+                within_window = (
                     isinstance(append_dim_coord, np.datetime64 | pd.Timestamp)
                     and append_dim_coord > expected_after
                 )
-                if is_not_found(e) and is_expected_unavailable:
+                if is_not_found(e) and within_window:
                     detail = " ".join(str(e).split("\n")[:2]).strip()
                     message = " | ".join([detail, *getattr(e, "__notes__", [])])
                     log.debug(message)
-                    with lock:
-                        missing_count += 1
-                        if missing_count == 1:
-                            example = message
+                    missing_count += 1
+                    if not example:
+                        example = message
                 else:
                     log.exception(f"Download failed {coord.get_url()}")
 
@@ -366,11 +363,16 @@ class MaterializedRegionJob(
                 download_executor.map(_call_download_file, source_file_coords)
             )
         if missing_count:
+            failed_count = sum(
+                coord.status == SourceFileStatus.DownloadFailed for coord in results
+            )
             log.info(
-                "Expected unavailable files for %s: %d (example: %s)",
-                data_var_names,
+                "Unavailable files within expected unavailability window: "
+                "roughly %d (example: %s) for %s, DownloadFailed=%d",
                 missing_count,
                 example,
+                data_var_names,
+                failed_count,
             )
         return results
 
