@@ -1232,7 +1232,7 @@ def _make_empty_object_range_error() -> GenericError:
 
 
 class TestDownloadErrorLogging:
-    """Test that download errors for recent files use quiet logging for expected errors."""
+    """Test quiet logging for recent missing files."""
 
     def _make_job(self, time: pd.Timestamp) -> ExampleRegionJob:
         ds = (
@@ -1265,7 +1265,7 @@ class TestDownloadErrorLogging:
             time=pd.Timestamp(job.template_ds.time.values[0])
         )
         with caplog.at_level(
-            logging.DEBUG, logger="reformatters.common.materialized_region_job"
+            logging.INFO, logger="reformatters.common.materialized_region_job"
         ):
             job._download_processing_group([coord], ["var0"])
         return [
@@ -1274,6 +1274,31 @@ class TestDownloadErrorLogging:
             if r.name == "reformatters.common.materialized_region_job"
             and r.message != "Downloading ['var0'] in 1 files..."
         ]
+
+    def test_recent_misses_reach_sentry_once_per_download_group(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        now = pd.Timestamp.now()
+        job = self._make_job(now)
+        coords = [
+            ExampleSourceFileCoords(time=now - timedelta(hours=i)) for i in range(4)
+        ]
+
+        def missing(self: ExampleRegionJob, coord: ExampleSourceFileCoords) -> Path:
+            if coord.time == now:
+                raise RuntimeError("server error")
+            raise FileNotFoundError(f"index-{coord.time.hour}")
+
+        monkeypatch.setattr(ExampleRegionJob, "download_file", missing)
+        with caplog.at_level(logging.INFO):
+            results = job._download_processing_group(coords, ["var0"])
+
+        assert all(c.status == SourceFileStatus.DownloadFailed for c in results)
+        summaries = [r for r in caplog.records if "index-" in r.message]
+        assert len(summaries) == 1
+        assert summaries[0].levelno == logging.INFO
+        assert "roughly 3 " in summaries[0].message
+        assert "DownloadFailed=4" in summaries[0].message
 
     def test_httpx_404_recent_logs_info(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

@@ -142,7 +142,7 @@ Kubernetes resource values, materialized (fan-out across indexed jobs):
 
 For virtual updates, use `workers_total = 1` and `parallelism = 1` (one worker per Job); `cpu="1.7"` and `memory="7G"` are good starting points. See [Operational updates](virtual_datasets.md#operational-updates), and [Manifest splitting](virtual_datasets.md#manifest-splitting) for sizing the manifest split the storage config needs.
 
-For a materialized source whose publication lag exceeds 48 hours, set `expected_unavailable_window` on its region job so not-yet-published days log at info.
+For a materialized source whose publication lag exceeds 48 hours, set `expected_unavailable_window` on its region job so each download group summarizes missing files within the window at INFO and logs individual misses at DEBUG.
 
 Choose the cron schedule, pod and Job deadlines, and `CheckCurrentData.max_delay` using the [operational timing rules](operational_update_timing.md) and `uv run python -m scripts.timing_profile --help`. Measure anonymous source arrivals and update/validation check-ins, review the S/T recommendation against max-normal, tail and sample-size diagnostics, and set constants in the dataset code. Check every cycle class against the final single cron: currency must not require a position before the fire intended to publish it. A deadline must leave room for validation after processing or polling. Changes to established timing constants require source evidence; when source timing is unmeasured, keep the existing hand-set constants. A new dataset whose timing cannot be measured starts from a hand choice.
 

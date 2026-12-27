@@ -189,11 +189,12 @@ def source_file_coord(
     ("init_age", "status_code", "expected_level"),
     [
         pytest.param("58h5min", 404, logging.INFO, id="newest-index-absent"),
-        pytest.param("75h", 404, logging.ERROR, id="older-index-absent"),
+        pytest.param("20D23h", 404, logging.INFO, id="delayed-index-absent"),
+        pytest.param("21D", 404, logging.ERROR, id="older-index-absent"),
         pytest.param("58h5min", 500, logging.ERROR, id="newest-index-server-error"),
     ],
 )
-def test_only_the_newest_absent_index_logs_quietly(
+def test_only_absent_indexes_within_the_window_log_quietly(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     tmp_path: Path,

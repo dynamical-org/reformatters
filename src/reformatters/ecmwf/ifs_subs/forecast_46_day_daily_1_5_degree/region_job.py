@@ -10,6 +10,7 @@ import functools
 import itertools
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -135,8 +136,8 @@ class EcmwfIfsSubs46DayRegionJob(
     # one variable per job keeps every job's shared memory buffer to that one array.
     max_vars_per_job = 1
 
-    # The newest initialization an update expects is younger than this; all others are older.
-    expected_unavailable_window = LICENCE_DELAY + INIT_FREQUENCY
+    # Allow for missing December 2026 archive indexes. Restore LICENCE_DELAY + INIT_FREQUENCY once caught up.
+    expected_unavailable_window = timedelta(days=21)
 
     @classmethod
     def source_file_var_groups(

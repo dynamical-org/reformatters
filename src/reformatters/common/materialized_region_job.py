@@ -323,7 +323,11 @@ class MaterializedRegionJob(
             List of SourceFileCoord objects with updated download status and path.
         """
 
+        missing_count = 0
+        example = ""
+
         def _call_download_file(coord: SOURCE_FILE_COORD) -> SOURCE_FILE_COORD:
+            nonlocal missing_count, example
             try:
                 path = self.download_file(coord)
                 return replace(coord, downloaded_path=path)
@@ -335,13 +339,17 @@ class MaterializedRegionJob(
                 # Recent unavailable files log quietly; older file failures reach error reporting.
                 append_dim_coord = coord.append_dim_coord
                 expected_after = pd.Timestamp.now() - self.expected_unavailable_window
-                is_expected_unavailable = (
+                within_window = (
                     isinstance(append_dim_coord, np.datetime64 | pd.Timestamp)
                     and append_dim_coord > expected_after
                 )
-                if is_not_found(e) and is_expected_unavailable:
+                if is_not_found(e) and within_window:
                     detail = " ".join(str(e).split("\n")[:2]).strip()
-                    log.info(" | ".join([detail, *getattr(e, "__notes__", [])]))
+                    message = " | ".join([detail, *getattr(e, "__notes__", [])])
+                    log.debug(message)
+                    missing_count += 1
+                    if not example:
+                        example = message
                 else:
                     log.exception(f"Download failed {coord.get_url()}")
 
@@ -351,7 +359,22 @@ class MaterializedRegionJob(
         with ThreadPoolExecutor(
             max_workers=self.download_parallelism
         ) as download_executor:
-            return list(download_executor.map(_call_download_file, source_file_coords))
+            results = list(
+                download_executor.map(_call_download_file, source_file_coords)
+            )
+        if missing_count:
+            failed_count = sum(
+                coord.status == SourceFileStatus.DownloadFailed for coord in results
+            )
+            log.info(
+                "Unavailable files within expected unavailability window: "
+                "roughly %d (example: %s) for %s, DownloadFailed=%d",
+                missing_count,
+                example,
+                data_var_names,
+                failed_count,
+            )
+        return results
 
     def _read_into_data_array(
         self,
