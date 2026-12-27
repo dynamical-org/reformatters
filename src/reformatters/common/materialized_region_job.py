@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import timedelta
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
+from threading import Lock
 from typing import Any, ClassVar, Generic, cast
 
 import numpy as np
@@ -323,7 +324,12 @@ class MaterializedRegionJob(
             List of SourceFileCoord objects with updated download status and path.
         """
 
+        missing_count = 0
+        example = ""
+        lock = Lock()
+
         def _call_download_file(coord: SOURCE_FILE_COORD) -> SOURCE_FILE_COORD:
+            nonlocal missing_count, example
             try:
                 path = self.download_file(coord)
                 return replace(coord, downloaded_path=path)
@@ -341,7 +347,12 @@ class MaterializedRegionJob(
                 )
                 if is_not_found(e) and is_expected_unavailable:
                     detail = " ".join(str(e).split("\n")[:2]).strip()
-                    log.info(" | ".join([detail, *getattr(e, "__notes__", [])]))
+                    message = " | ".join([detail, *getattr(e, "__notes__", [])])
+                    log.debug(message)
+                    with lock:
+                        missing_count += 1
+                        if missing_count == 1:
+                            example = message
                 else:
                     log.exception(f"Download failed {coord.get_url()}")
 
@@ -351,7 +362,17 @@ class MaterializedRegionJob(
         with ThreadPoolExecutor(
             max_workers=self.download_parallelism
         ) as download_executor:
-            return list(download_executor.map(_call_download_file, source_file_coords))
+            results = list(
+                download_executor.map(_call_download_file, source_file_coords)
+            )
+        if missing_count:
+            log.info(
+                "Expected unavailable files for %s: %d (example: %s)",
+                data_var_names,
+                missing_count,
+                example,
+            )
+        return results
 
     def _read_into_data_array(
         self,
