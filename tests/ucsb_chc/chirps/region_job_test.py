@@ -290,15 +290,18 @@ def _serve_responses(
     return get
 
 
-def test_listing_recovers_from_transient_404(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("status", [404, 429, 500, 502, 503, 504])
+def test_listing_recovers_from_transient_error(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
     coord = UcsbChcChirpsAnalysisSourceFileCoord(
         product="final", time=pd.Timestamp("2025-01-01")
     )
     _serve_responses(
         monkeypatch,
-        (404, ""),
+        (status, ""),
         (200, '<a href="../">Parent</a><a href="2025/">2025</a>'),
-        (404, ""),
+        (status, ""),
         (200, f'<a href="../">Parent</a><a href="{coord.get_url()}">file</a>'),
     )
     assert _job().generate_source_file_coords(
