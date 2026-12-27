@@ -146,7 +146,9 @@ def test_generate_source_file_coords(
     ]
     requested: list[str] = []
 
-    def get(url: str, *, rate_limiter: RateLimiter) -> httpx.Response:
+    def get(
+        url: str, *, rate_limiter: RateLimiter, retry_status_codes: set[int]
+    ) -> httpx.Response:
         assert rate_limiter is region_job.chirps_rate_limiter
         requested.append(url)
         if not url.rstrip("/").rsplit("/", 1)[-1].isdigit():
@@ -252,7 +254,9 @@ def test_missing_historical_listing_fails(
 def test_listing_failure_propagates(
     monkeypatch: pytest.MonkeyPatch, status: int | None, year_listing: bool
 ) -> None:
-    def get(url: str, *, rate_limiter: RateLimiter) -> httpx.Response:
+    def get(
+        url: str, *, rate_limiter: RateLimiter, retry_status_codes: set[int]
+    ) -> httpx.Response:
         if year_listing and not url.endswith("2025/"):
             return httpx.Response(
                 200, text='<a href="../">Parent</a><a href="2025/">2025</a>'
@@ -268,6 +272,63 @@ def test_listing_failure_propagates(
         _job().generate_source_file_coords(
             xr.Dataset(coords={"time": pd.date_range("2025-01-01", periods=2)}), []
         )
+
+
+def _serve_responses(
+    monkeypatch: pytest.MonkeyPatch, *responses: tuple[int, str]
+) -> MagicMock:
+    """Serve each status and body in turn, then repeat the last one."""
+    remaining = list(responses)
+
+    def respond(url: str, headers: dict[str, str] | None = None) -> httpx.Response:
+        status, text = remaining.pop(0) if len(remaining) > 1 else remaining[0]
+        return httpx.Response(status, text=text, request=httpx.Request("GET", url))
+
+    get = MagicMock(side_effect=respond)
+    monkeypatch.setattr(download, "_httpx_client", lambda: MagicMock(get=get))
+    monkeypatch.setattr(download.time, "sleep", lambda _: None)
+    return get
+
+
+def test_listing_recovers_from_transient_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    coord = UcsbChcChirpsAnalysisSourceFileCoord(
+        product="final", time=pd.Timestamp("2025-01-01")
+    )
+    _serve_responses(
+        monkeypatch,
+        (404, ""),
+        (200, '<a href="../">Parent</a><a href="2025/">2025</a>'),
+        (404, ""),
+        (200, f'<a href="../">Parent</a><a href="{coord.get_url()}">file</a>'),
+    )
+    assert _job().generate_source_file_coords(
+        xr.Dataset(coords={"time": [coord.time]}), []
+    ) == [coord]
+
+
+def test_listing_persistent_404_raises_after_bounded_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    get = _serve_responses(monkeypatch, (404, ""))
+    with pytest.raises(httpx.HTTPStatusError):
+        _job().generate_source_file_coords(
+            xr.Dataset(coords={"time": [pd.Timestamp("2025-01-01")]}), []
+        )
+    assert get.call_count == download._MAX_RETRIES + 1
+
+
+def test_download_file_404_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
+    get = _serve_responses(monkeypatch, (404, ""))
+    with pytest.raises(httpx.HTTPStatusError):
+        _job().download_file(
+            UcsbChcChirpsAnalysisSourceFileCoord(
+                product="final", time=pd.Timestamp("2025-01-01")
+            )
+        )
+    assert get.call_count == 1
 
 
 def test_malformed_listing_fails(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -165,7 +165,9 @@ def _patch_source(
         path.touch()
         return path
 
-    def fake_listing(url: str, *, rate_limiter: RateLimiter) -> httpx.Response:
+    def fake_listing(
+        url: str, *, rate_limiter: RateLimiter, retry_status_codes: set[int]
+    ) -> httpx.Response:
         if not url.rstrip("/").rsplit("/", 1)[-1].isdigit():
             return httpx.Response(
                 200,

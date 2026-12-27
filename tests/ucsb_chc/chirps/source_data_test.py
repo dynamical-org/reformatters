@@ -39,7 +39,9 @@ from tests.ucsb_chc.chirps.region_job_test import _job
 
 @pytest.fixture(autouse=True)
 def serve_fixtures(monkeypatch: pytest.MonkeyPatch) -> None:
-    def get(url: str, *, rate_limiter: RateLimiter) -> httpx.Response:
+    def get(
+        url: str, *, rate_limiter: RateLimiter, retry_status_codes: set[int]
+    ) -> httpx.Response:
         return httpx.Response(
             200,
             content=fixture_path(url).read_bytes(),

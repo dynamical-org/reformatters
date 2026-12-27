@@ -43,6 +43,9 @@ log = get_logger(__name__)
 
 _BASE_URL = "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily"
 
+# The server can briefly return 404 for a directory that exists.
+_LISTING_RETRY_STATUS_CODES = {404, 429, 500, 502, 503, 504}
+
 
 class _ProductPath(NamedTuple):
     directory: str
@@ -69,7 +72,11 @@ class _DirectoryLinks(HTMLParser):
 
 
 def _list_directory_urls(directory_url: str) -> frozenset[str]:
-    response = httpx_get(directory_url, rate_limiter=chirps_rate_limiter)
+    response = httpx_get(
+        directory_url,
+        rate_limiter=chirps_rate_limiter,
+        retry_status_codes=_LISTING_RETRY_STATUS_CODES,
+    )
     parser = _DirectoryLinks(directory_url)
     parser.feed(response.text)
     assert urljoin(directory_url, "../") in parser.urls, (
