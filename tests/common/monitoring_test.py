@@ -817,3 +817,43 @@ def test_install_sigterm_logger(
     assert "SIGTERM" in caplog.text
     assert mock_flush.call_count == 1
     assert exit_info.value.code == 128 + signal.SIGTERM
+
+
+def test_routine_info_stays_local_while_warnings_and_download_summaries_reach_sentry(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    transport = _RecordingTransport()
+    options: dict[str, Any] = _sentry_init_options(monkeypatch) | {
+        "dsn": "https://public@sentry.invalid/1",
+        "transport": transport,
+        "default_integrations": False,
+    }
+    client = sentry_sdk.Client(**options)
+    routine = [
+        "reformatters.common.virtual_region_job",
+        "reformatters.common.zarr",
+        "reformatters.common.shared_memory_utils",
+    ]
+    downloads = "reformatters.common.materialized_region_job"
+    caplog.set_level(logging.INFO, logger="reformatters.common")
+    try:
+        with sentry_sdk.isolation_scope(), sentry_sdk.new_scope() as scope:
+            scope.set_client(client)
+            for name in routine:
+                logger = logging.getLogger(name)
+                logger.info("progress")
+                logger.warning("warning")
+            logging.getLogger(downloads).info("download summary")
+            client.flush()
+    finally:
+        client.close()
+
+    assert [r.name for r in caplog.records if r.levelno == logging.INFO] == [
+        *routine,
+        downloads,
+    ]
+    assert [
+        (log["attributes"]["logger.name"]["value"], log["level"])
+        for payload in transport.payloads("log")
+        for log in payload["items"]
+    ] == [(name, "warn") for name in routine] + [(downloads, "info")]
