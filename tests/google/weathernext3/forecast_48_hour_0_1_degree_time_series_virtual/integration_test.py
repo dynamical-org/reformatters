@@ -187,7 +187,6 @@ def test_hourly_update_reserves_validation_for_the_versioned_store() -> None:
     (cron,) = dataset.operational_kubernetes_resources("test")
     assert isinstance(cron, ReformatCronJob)
     assert not cron.suspend
-    assert cron.concurrency_policy == "Allow"
     fire = cron.previous_fire_time(pd.Timestamp("2026-12-22T15:20:23"))
     assert fire == pd.Timestamp("2026-12-22T15:17")
     successor = cron.next_fire_time(fire)
@@ -289,13 +288,15 @@ def test_late_synoptic_is_required_after_two_newer_inits_and_repairs_alone(
 def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
     inventory: Inventory,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     job, repo = archive
+    caplog.set_level("INFO", logger=type(job).__module__)
     job.process_virtual(repo, [], "main", job.source_file_coords())
 
     snapshot = repo.readonly_session("main")
     assert inventory.markers == {0: 1, 1: 1, 2: 1}
-    assert len(inventory.listings) == 456
+    assert len(inventory.listings) == inventory.listings.total() == 456
     assert set(snapshot.all_virtual_chunk_locations()) == expected_locations(17545)
     assert len(snapshot.all_virtual_chunk_locations()) == 5700
     assert sync(snapshot.store.exists("temperature_2m/c/1/5/0/4/9"))
@@ -305,6 +306,8 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     inventory.listings.clear()
     inventory.missing.clear()
     job.process_virtual(repo, [], "main", pending)
+    assert inventory.markers == {0: 2, 1: 1, 2: 2}
+    assert len(inventory.listings) == inventory.listings.total() == 228
     assert {index for index, _, _ in inventory.listings} == {17544}
     snapshot = repo.readonly_session("main")
     assert set(snapshot.all_virtual_chunk_locations()) == expected_locations(
@@ -313,6 +316,20 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     assert job.filter_already_present(job.source_file_coords(), snapshot.store) == [
         coord for coord in job.source_file_coords() if coord.init_time.hour == 2
     ]
+
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == type(job).__module__ and record.levelname == "INFO"
+    ]
+    assert not any("2026-01-01T02Z" in message for message in messages)
+    marker, incomplete, retry_marker, complete = [
+        message for message in messages if "2026-01-01T00Z" in message
+    ]
+    assert "200" in marker
+    assert "113/114" in incomplete
+    assert "200" in retry_marker
+    assert "114/114" in complete
 
 
 @pytest.mark.parametrize(

@@ -265,14 +265,13 @@ def test_gefs_35_day_readiness_tiers_include_members_and_indexes(
         "u-arizona-swann-analysis",
         "nasa-smap-level3-36km-v9",
         "nasa-imerg-analysis-early",
+        "google-weathernext3-forecast-48-hour-0-1-degree",
     ],
 )
-def test_rewritten_and_protected_sources_are_gaps(dataset_id: str) -> None:
+def test_sources_without_reliable_public_arrival_times_are_gaps(
+    dataset_id: str,
+) -> None:
     assert source_gap(dataset_id) is not None
-
-
-def test_time_series_shards_do_not_stand_in_for_success_markers() -> None:
-    assert source_gap("google-weathernext3-forecast-48-hour-0-1-degree") is not None
 
 
 def test_weathernext_unit_contains_every_configured_member_and_level(

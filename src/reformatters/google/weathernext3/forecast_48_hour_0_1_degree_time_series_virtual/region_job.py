@@ -11,6 +11,7 @@ import xarray as xr
 from zarr.abc.store import Store
 
 from reformatters.common.download import USER_AGENT
+from reformatters.common.logging import get_logger
 from reformatters.common.region_job import CoordinateValue, RegionJob
 from reformatters.common.retry import retry
 from reformatters.common.types import AppendDim, DatetimeLike, Dim, Timedelta, Timestamp
@@ -34,6 +35,8 @@ from reformatters.google.weathernext_virtual.region_job import (
 )
 
 from .template_config import SHARD_SHAPE
+
+log = get_logger(__name__)
 
 SOURCE_GRID = "res_0p1"
 SOURCE_EPOCH = pd.Timestamp("2024-01-01", tz="UTC")
@@ -198,12 +201,17 @@ class GoogleWeathernext3TimeSeriesRegionJob(
                     continue
                 response.raise_for_status()
                 assert response.status_code == 200
+                log.info(f"Success marker HTTP 200 for init={init:%Y-%m-%dT%HZ}")
                 ready.add(init)
 
         candidates = [coord for coord in pending if coord.init_time in ready]
         available = super().discover_available(candidates)
         expected = Counter(coord.init_time for coord in candidates)
         found = Counter(coord.init_time for coord, _ in available)
+        for init, count in expected.items():
+            log.info(
+                f"Inventory for init={init:%Y-%m-%dT%HZ} found {found[init]}/{count} arrays"
+            )
         return [
             (coord, size)
             for coord, size in available
