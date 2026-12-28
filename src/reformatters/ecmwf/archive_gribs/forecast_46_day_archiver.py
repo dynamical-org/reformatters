@@ -9,6 +9,7 @@ datasets — what a reformatter reading this bucket can expect to find.
 import os
 from collections.abc import Sequence
 from datetime import timedelta
+from time import monotonic
 from typing import Annotated, Any, ClassVar, Final, Literal
 
 import pandas as pd
@@ -162,14 +163,14 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
         reformat_job_name: Annotated[str, typer.Argument(envvar="JOB_NAME")],
         # Typer does not handle PurePosixPath, so the rclone destination stays a str.
         dst_root_path: str = ARCHIVE_RCLONE_ROOT,
-        init_times_back: int = 3,
+        init_times_back: int = 21,
         checkers: int = 32,
         concurrent_requests: int = DEFAULT_CONCURRENT_REQUESTS,
     ) -> None:
         """Retrieve `ECDS_VARIABLES` for recent initializations into the archive.
 
-        Initializations are archived newest first, so an interrupted run leaves the most
-        recent data archived.
+        Archive oldest first so interrupted runs prioritize dates closest to expiry.
+        Skip unpublished dates and defer new starts after four hours.
 
         Args:
             dst_root_path: The destination root in the form rclone expects,
@@ -187,11 +188,18 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
         ):
             _set_ecds_api_key_from_secret()
             selections = initialization_selections(ECDS_VARIABLES)
+            # Leave two hours of the six-hour pod deadline for the last retrieval.
+            start_deadline = monotonic() + timedelta(hours=4).total_seconds()
+            init_times = sorted(self.init_times_to_archive(init_times_back))
             newest_ready = False
-            init_times = self.init_times_to_archive(init_times_back)
             for init_time in init_times:
-                log.info("Archiving %s", init_time)
-                is_newest = init_time == max(init_times)
+                if monotonic() >= start_deadline:
+                    log.warning(
+                        "Deferring archive from %s through %s",
+                        init_time,
+                        init_times[-1],
+                    )
+                    return
                 ready = archive_initialization(
                     init_time,
                     selections,
@@ -201,16 +209,21 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
                     env_vars=_source_coop_rclone_env_vars(),
                     publication_deadline=(
                         (init_time + PUBLICATION_DEADLINE).tz_localize("UTC")
-                        if is_newest
+                        if init_time == init_times[-1]
                         else None
                     ),
                 )
-                if is_newest:
+                if not ready and init_time == init_times[0]:
+                    log.error(
+                        "%s leaves the archive window incomplete and needs manual recovery",
+                        init_time,
+                    )
+                if init_time == init_times[-1]:
                     newest_ready = ready
 
             if newest_ready and Config.is_prod and dst_root_path == ARCHIVE_RCLONE_ROOT:
                 for trigger in self.materialized_update_triggers:
-                    trigger.dispatch(max(init_times))
+                    trigger.dispatch(init_times[-1])
 
     def init_times_to_archive(
         self, init_times_back: int, now: pd.Timestamp | None = None

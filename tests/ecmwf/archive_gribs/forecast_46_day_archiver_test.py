@@ -165,8 +165,8 @@ def test_archiver_is_not_a_dataset_and_defines_no_reformat_crons() -> None:
     ("prod", "destination", "readiness", "expected_triggers"),
     [
         (True, ARCHIVE_RCLONE_ROOT, [True, True], 4),
-        (True, ARCHIVE_RCLONE_ROOT, [True, False], 4),
-        (True, ARCHIVE_RCLONE_ROOT, [False, True], 0),
+        (True, ARCHIVE_RCLONE_ROOT, [True, False], 0),
+        (True, ARCHIVE_RCLONE_ROOT, [False, True], 4),
         (True, ARCHIVE_RCLONE_ROOT, [], 0),
         (False, ARCHIVE_RCLONE_ROOT, [True], 0),
         (True, ":s3:another-bucket/", [True], 0),
@@ -183,11 +183,9 @@ def test_archive_triggers_after_completion(
 ) -> None:
     monkeypatch.setattr(Config, "env", Env.prod if prod else Env.test)
     monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
-    init_times = list(pd.date_range("2026-08-10", periods=len(readiness)))[::-1]
-    if not newest_first:
+    init_times = list(pd.date_range("2026-08-10", periods=len(readiness)))
+    if newest_first:
         init_times.reverse()
-        readiness = readiness.copy()
-        readiness.reverse()
     with (
         patch.object(
             EcmwfIfsEns46DayGribArchiver, "_monitor", return_value=nullcontext()
@@ -308,3 +306,85 @@ def test_only_the_newest_initialization_waits_for_publication(
         pd.Timestamp("2026-08-17"): None,
         pd.Timestamp("2026-08-16"): None,
     }
+
+
+@pytest.mark.parametrize(
+    "published_days", [[22, 23, 24, 25, 26], [22, 23, 24], [], [22, 24, 25, 26]]
+)
+def test_late_publications_are_archived_even_across_a_gap(
+    monkeypatch: pytest.MonkeyPatch, published_days: list[int]
+) -> None:
+    monkeypatch.setattr(Config, "env", Env.prod)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", lambda tz: pd.Timestamp("2026-12-28T03:00Z")
+    )
+    gap = list(pd.date_range("2026-12-22", "2026-12-26"))
+    archived: list[pd.Timestamp] = []
+    probes: list[pd.Timestamp] = []
+
+    def retrieve(init_time: pd.Timestamp, *args: object, **kwargs: object) -> bool:
+        if init_time < gap[0]:
+            return True
+        probes.append(init_time)
+        if init_time.day not in published_days:
+            return False
+        archived.append(init_time)
+        return True
+
+    with (
+        patch.object(
+            EcmwfIfsEns46DayGribArchiver, "_monitor", return_value=nullcontext()
+        ),
+        patch.object(archiver_module.kubernetes, "load_secret", return_value=None),
+        patch.object(archiver_module, "archive_initialization", side_effect=retrieve),
+        patch.object(archiver_module.kubernetes, "create_job_from_cronjob") as submit,
+    ):
+        EcmwfIfsEns46DayGribArchiver().archive_grib_files("archive-job")
+
+    assert [date.day for date in archived] == published_days
+    assert probes == gap
+    assert submit.call_count == (4 if 26 in published_days else 0)
+
+
+def test_expiring_unpublished_date_is_reported(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        pd.Timestamp, "now", lambda tz: pd.Timestamp("2027-01-13T03:00Z")
+    )
+    with (
+        patch.object(
+            EcmwfIfsEns46DayGribArchiver, "_monitor", return_value=nullcontext()
+        ),
+        patch.object(archiver_module.kubernetes, "load_secret", return_value=None),
+        patch.object(archiver_module, "archive_initialization", return_value=False),
+    ):
+        EcmwfIfsEns46DayGribArchiver().archive_grib_files("archive-job")
+
+    assert any(
+        record.levelname == "ERROR" and "2026-12-22" in record.message
+        for record in caplog.records
+    )
+
+
+def test_long_catch_up_defers_next_date_without_triggering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Config, "env", Env.prod)
+    with (
+        patch.object(
+            EcmwfIfsEns46DayGribArchiver, "_monitor", return_value=nullcontext()
+        ),
+        patch.object(archiver_module.kubernetes, "load_secret", return_value=None),
+        patch.object(archiver_module, "monotonic", side_effect=[0, 0, 4 * 3600]),
+        patch.object(
+            archiver_module, "archive_initialization", return_value=True
+        ) as archive,
+        patch.object(archiver_module.kubernetes, "create_job_from_cronjob") as submit,
+    ):
+        EcmwfIfsEns46DayGribArchiver().archive_grib_files(
+            "archive-job", init_times_back=2
+        )
+
+    archive.assert_called_once()
+    submit.assert_not_called()
