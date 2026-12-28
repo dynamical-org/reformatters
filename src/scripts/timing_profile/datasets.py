@@ -81,6 +81,8 @@ def source_gap(dataset_id: str) -> str | None:
         return "source mtimes rewritten in batches; not first-publication evidence"
     if "weathernext2-forecast-historical" in dataset_id:
         return "historical product has no operational arrival units"
+    if dataset_id == "google-weathernext3-forecast-48-hour-0-1-degree":
+        return "proxy timing listings omit the empty per-init success markers required for time series"
     return None
 
 

@@ -1,20 +1,25 @@
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import cached_property
 from itertools import product
+from pathlib import Path
 from typing import ClassVar
 
 import httpx
 import pandas as pd
 import xarray as xr
+from zarr.abc.store import Store
 
 from reformatters.common.download import USER_AGENT
-from reformatters.common.region_job import CoordinateValue
+from reformatters.common.region_job import CoordinateValue, RegionJob
 from reformatters.common.retry import retry
-from reformatters.common.types import Dim, Timedelta, Timestamp
+from reformatters.common.types import AppendDim, DatetimeLike, Dim, Timedelta, Timestamp
 from reformatters.common.virtual_region_job import VirtualRef
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_virtual.region_job import (
     GoogleWeathernext3Forecast48Hour01DegreeVirtualRegionJob,
+)
+from reformatters.google.weathernext3.forecast_virtual.region_job import (
+    OPERATIONAL_SOURCE_LANDING_DELAY,
 )
 from reformatters.google.weathernext3.forecast_virtual.template_config import (
     STATISTICS,
@@ -25,6 +30,7 @@ from reformatters.google.weathernext_virtual.region_job import (
     NativeSourceChunk,
     WeatherNextSourceFileCoord,
     WeatherNextVirtualRegionJob,
+    utc_now,
 )
 
 from .template_config import SHARD_SHAPE
@@ -73,6 +79,36 @@ class GoogleWeathernext3TimeSeriesRegionJob(
     operational_update_window: ClassVar[Timedelta] = (
         GoogleWeathernext3Forecast48Hour01DegreeVirtualRegionJob.operational_update_window
     )
+
+    @classmethod
+    def operational_update_jobs(
+        cls,
+        primary_store: Store,
+        tmp_store: Path,
+        get_template_fn: Callable[[DatetimeLike], xr.DataTree],
+        append_dim: AppendDim,
+        all_data_vars: Sequence[GoogleWeathernext3DataVar],
+        reformat_job_name: str,
+        job_fire_time: Timestamp | None = None,
+    ) -> tuple[
+        Sequence[
+            RegionJob[
+                GoogleWeathernext3DataVar, GoogleWeathernext3TimeSeriesSourceFileCoord
+            ]
+        ],
+        xr.DataTree,
+    ]:
+        fire = job_fire_time or utc_now()
+        newest_init = (fire - OPERATIONAL_SOURCE_LANDING_DELAY).floor("h")
+        return super().operational_update_jobs(
+            primary_store,
+            tmp_store,
+            get_template_fn,
+            append_dim,
+            all_data_vars,
+            reformat_job_name,
+            job_fire_time=newest_init + pd.Timedelta("1h"),
+        )
 
     @cached_property
     def _tile_origins(self) -> tuple[tuple[int, int, float, float], ...]:

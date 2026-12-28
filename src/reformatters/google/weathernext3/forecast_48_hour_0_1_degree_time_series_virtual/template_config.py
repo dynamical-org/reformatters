@@ -21,6 +21,7 @@ class GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualTemplateConfig(
     GoogleWeathernext3Forecast48Hour01DegreeVirtualTemplateConfig
 ):
     dataset_id_value: ClassVar[str] = "google-weathernext3-forecast-48-hour-0-1-degree"
+    dataset_version_value: ClassVar[str] = "0.1.1"
     dataset_name_value: ClassVar[str] = (
         "Google WeatherNext 3 forecast, 48 hour, 0.1 degree"
     )
