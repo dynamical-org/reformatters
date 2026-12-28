@@ -252,7 +252,7 @@ def test_trigger_targets_keep_their_cron_backstops() -> None:
         assert cron.service_account_name == SERVICE_ACCOUNT
 
 
-def test_archive_failure_does_not_submit_updates(
+def test_newest_archive_failure_does_not_submit_updates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(Config, "env", Env.prod)
@@ -269,7 +269,9 @@ def test_archive_failure_does_not_submit_updates(
         patch.object(archiver_module.kubernetes, "create_job_from_cronjob") as submit,
     ):
         with pytest.raises(RuntimeError, match="archive failed"):
-            EcmwfIfsEns46DayGribArchiver().archive_grib_files("archive-job-123")
+            EcmwfIfsEns46DayGribArchiver().archive_grib_files(
+                "archive-job-123", init_times_back=2
+            )
         submit.assert_not_called()
 
 
@@ -388,3 +390,43 @@ def test_long_catch_up_defers_next_date_without_triggering(
 
     archive.assert_called_once()
     submit.assert_not_called()
+
+
+def test_partial_older_date_fails_job_after_triggering_newer_updates(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(Config, "env", Env.prod)
+    monkeypatch.setattr(
+        pd.Timestamp, "now", lambda tz: pd.Timestamp("2026-12-26T03:00Z")
+    )
+    with (
+        patch.object(
+            EcmwfIfsEns46DayGribArchiver, "_monitor", return_value=nullcontext()
+        ),
+        patch.object(archiver_module.kubernetes, "load_secret", return_value=None),
+        patch.object(
+            archiver_module,
+            "archive_initialization",
+            side_effect=[AssertionError("partial"), True, True],
+        ) as archive,
+        patch.object(archiver_module.kubernetes, "create_job_from_cronjob") as submit,
+        pytest.raises(AssertionError, match="partial"),
+    ):
+        EcmwfIfsEns46DayGribArchiver().archive_grib_files(
+            "archive-job", init_times_back=3
+        )
+
+    assert [call.args[0] for call in archive.call_args_list] == list(
+        pd.date_range("2026-12-22", "2026-12-24")
+    )
+    assert submit.call_count == 4
+    assert all(
+        call.args[1].endswith("-t202612240000z") for call in submit.call_args_list
+    )
+    errors = [
+        record
+        for record in caplog.records
+        if record.levelname == "ERROR" and "2026-12-22" in record.message
+    ]
+    assert any(record.exc_info for record in errors)
+    assert any(not record.exc_info for record in errors)

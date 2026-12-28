@@ -170,7 +170,8 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
         """Retrieve `ECDS_VARIABLES` for recent initializations into the archive.
 
         Archive oldest first so interrupted runs prioritize dates closest to expiry.
-        Skip unpublished dates and defer new starts after four hours.
+        Skip unpublished dates and defer new starts after four hours. Report any
+        archive failures after processing the remaining dates and triggering updates.
 
         Args:
             dst_root_path: The destination root in the form rclone expects,
@@ -191,6 +192,7 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
             # Leave two hours of the six-hour pod deadline for the last retrieval.
             start_deadline = monotonic() + timedelta(hours=4).total_seconds()
             init_times = sorted(self.init_times_to_archive(init_times_back))
+            first_error: Exception | None = None
             newest_ready = False
             for init_time in init_times:
                 if monotonic() >= start_deadline:
@@ -199,20 +201,26 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
                         init_time,
                         init_times[-1],
                     )
-                    return
-                ready = archive_initialization(
-                    init_time,
-                    selections,
-                    dst_root_path,
-                    checkers=checkers,
-                    concurrent_requests=concurrent_requests,
-                    env_vars=_source_coop_rclone_env_vars(),
-                    publication_deadline=(
-                        (init_time + PUBLICATION_DEADLINE).tz_localize("UTC")
-                        if init_time == init_times[-1]
-                        else None
-                    ),
-                )
+                    break
+                try:
+                    ready = archive_initialization(
+                        init_time,
+                        selections,
+                        dst_root_path,
+                        checkers=checkers,
+                        concurrent_requests=concurrent_requests,
+                        env_vars=_source_coop_rclone_env_vars(),
+                        publication_deadline=(
+                            (init_time + PUBLICATION_DEADLINE).tz_localize("UTC")
+                            if init_time == init_times[-1]
+                            else None
+                        ),
+                    )
+                except Exception as exc:
+                    log.exception("Failed to archive %s", init_time)
+                    if first_error is None:
+                        first_error = exc
+                    ready = False
                 if not ready and init_time == init_times[0]:
                     log.error(
                         "%s leaves the archive window incomplete and needs manual recovery",
@@ -224,6 +232,8 @@ class EcmwfIfsEns46DayGribArchiver(OperationalResources):
             if newest_ready and Config.is_prod and dst_root_path == ARCHIVE_RCLONE_ROOT:
                 for trigger in self.materialized_update_triggers:
                     trigger.dispatch(init_times[-1])
+            if first_error is not None:
+                raise first_error
 
     def init_times_to_archive(
         self, init_times_back: int, now: pd.Timestamp | None = None
