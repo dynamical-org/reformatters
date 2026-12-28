@@ -293,6 +293,7 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     job, repo = archive
     caplog.set_level("INFO", logger=type(job).__module__)
     job.process_virtual(repo, [], "main", job.source_file_coords())
+    first_sweep = caplog.records.copy()
 
     snapshot = repo.readonly_session("main")
     assert inventory.markers == {0: 1, 1: 1, 2: 1}
@@ -305,6 +306,7 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
 
     inventory.listings.clear()
     inventory.missing.clear()
+    caplog.clear()
     job.process_virtual(repo, [], "main", pending)
     assert inventory.markers == {0: 2, 1: 1, 2: 2}
     assert len(inventory.listings) == inventory.listings.total() == 228
@@ -317,19 +319,21 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
         coord for coord in job.source_file_coords() if coord.init_time.hour == 2
     ]
 
-    messages = [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == type(job).__module__ and record.levelname == "INFO"
-    ]
-    assert not any("2026-01-01T02Z" in message for message in messages)
-    marker, incomplete, retry_marker, complete = [
-        message for message in messages if "2026-01-01T00Z" in message
-    ]
-    assert "200" in marker
-    assert "113/114" in incomplete
-    assert "200" in retry_marker
-    assert "114/114" in complete
+    for records, inventories in (
+        (first_sweep, {0: "113/114", 1: "114/114"}),
+        (caplog.records, {0: "114/114"}),
+    ):
+        messages = [
+            record.getMessage()
+            for record in records
+            if record.name == type(job).__module__ and record.levelname == "INFO"
+        ]
+        assert not any("2026-01-01T02Z" in message for message in messages)
+        for hour, counts in inventories.items():
+            init = f"2026-01-01T{hour:02}Z"
+            observed = [message for message in messages if init in message]
+            assert any("200" in message for message in observed), init
+            assert any(counts in message for message in observed), init
 
 
 @pytest.mark.parametrize(
