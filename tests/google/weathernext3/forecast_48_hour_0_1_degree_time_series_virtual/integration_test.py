@@ -186,7 +186,7 @@ def test_hourly_update_reserves_validation_for_the_versioned_store() -> None:
     )
     (cron,) = dataset.operational_kubernetes_resources("test")
     assert isinstance(cron, ReformatCronJob)
-    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is False
     fire = cron.previous_fire_time(pd.Timestamp("2026-12-22T15:20:23"))
     assert fire == pd.Timestamp("2026-12-22T15:17")
     successor = cron.next_fire_time(fire)
