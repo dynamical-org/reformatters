@@ -75,6 +75,11 @@ _FRESHNESS_DEADLINES = [
         "9h",
     ),
     (
+        "google-weathernext3-forecast-48-hour-0-1-degree",
+        "2026-09-26 13:00",
+        "9h",
+    ),
+    (
         "google-weathernext3-forecast-48-hour-0-1-degree-virtual",
         "2026-09-26 13:00",
         "9h",

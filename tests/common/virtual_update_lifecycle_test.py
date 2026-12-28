@@ -88,6 +88,7 @@ ADOPTED_VIRTUAL_IDS = (
     "ecmwf-aifs-single-forecast-virtual",
     "google-pardig-nrt-analysis-virtual",
     "google-weathernext2-forecast-operational-virtual",
+    "google-weathernext3-forecast-48-hour-0-1-degree",
     "google-weathernext3-forecast-48-hour-0-1-degree-virtual",
     "google-weathernext3-forecast-15-day-0-1-degree-virtual",
     "google-weathernext3-forecast-15-day-0-05-degree-virtual",

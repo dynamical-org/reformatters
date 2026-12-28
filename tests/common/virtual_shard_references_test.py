@@ -283,7 +283,7 @@ def test_virtual_shard_opt_in_still_rejects_rolling_retention(
     ],
     ids=lambda dataset: dataset.dataset_id,
 )
-def test_existing_virtual_template_keys_keep_chunk_semantics(
+def test_virtual_template_keys_match_first_and_last_references(
     dataset: DynamicalDataset[Any, Any], tmp_path: Path
 ) -> None:
     config = dataset.template_config
@@ -301,15 +301,15 @@ def test_existing_virtual_template_keys_keep_chunk_semantics(
     assert isinstance(job, VirtualRegionJob)
     for var in config.data_vars:
         da = template[var.path]
-        chunks = da.encoding["chunks"]
+        reference_shape = da.encoding.get("shards") or da.encoding["chunks"]
         for edge in (False, True):
             indices = tuple(
-                (da.sizes[d] - 1) // c if edge else 0
-                for d, c in zip(da.dims, chunks, strict=True)
+                (da.sizes[d] - 1) // size if edge else 0
+                for d, size in zip(da.dims, reference_shape, strict=True)
             )
             labels = {
-                cast("Dim", d): da.get_index(d)[i * c]
-                for d, i, c in zip(da.dims, indices, chunks, strict=True)
+                cast("Dim", d): da.get_index(d)[i * size]
+                for d, i, size in zip(da.dims, indices, reference_shape, strict=True)
             }
             assert job.chunk_key(labels, var) == indices, var.path
 

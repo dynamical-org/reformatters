@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from datetime import timedelta
+from typing import ClassVar
 
 from pydantic import Field
 
 from reformatters.common import validation
 from reformatters.common.dynamical_dataset import DynamicalDataset
-from reformatters.common.kubernetes import CronJob
+from reformatters.common.kubernetes import CronJob, ReformatCronJob
 from reformatters.common.storage import IcechunkVirtualConfig, manifest_append_dim_split
 from reformatters.google.weathernext3.forecast_virtual.template_config import (
     GoogleWeathernext3DataVar,
@@ -33,6 +34,7 @@ class GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset(
     region_job_class: type[GoogleWeathernext3TimeSeriesRegionJob] = (
         GoogleWeathernext3TimeSeriesRegionJob
     )
+    virtual_poll_deadline_grace: ClassVar[timedelta] = timedelta(minutes=5, seconds=30)
     icechunk_virtual_config: IcechunkVirtualConfig = Field(
         default_factory=lambda: IcechunkVirtualConfig(
             containers=weathernext_virtual_chunk_containers(),
@@ -42,8 +44,25 @@ class GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset(
         )
     )
 
-    def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:  # noqa: ARG002
-        return []
+    def operational_kubernetes_resources(self, image_tag: str) -> Sequence[CronJob]:
+        deadline = (
+            timedelta(hours=1, minutes=1, seconds=16) + self.virtual_poll_deadline_grace
+        )
+        return [
+            ReformatCronJob(
+                name="google-wn3-48h-0-1-degree-update",
+                schedule="17 * * * *",
+                concurrency_policy="Allow",
+                pod_active_deadline=deadline,
+                active_deadline=deadline,
+                image=image_tag,
+                dataset_id=self.dataset_id,
+                cpu="1.7",
+                memory="7G",
+                secret_names=self.store_factory.k8s_secret_names(),
+                suspend=True,
+            ),
+        ]
 
     def validators(self) -> Sequence[validation.Validator]:
         return (

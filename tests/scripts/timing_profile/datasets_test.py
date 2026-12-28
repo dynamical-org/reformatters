@@ -6,6 +6,7 @@ import pytest
 import xarray as xr
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
+from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.template_config import TemplateConfig
 from reformatters.ecmwf.aifs_single.forecast.region_job import (
     EcmwfAifsSingleForecastSourceFileCoord,
@@ -90,7 +91,11 @@ def test_rtma_family_units_are_one_index_free_file_per_position(
 
 @pytest.mark.parametrize(
     "dataset",
-    [ds for ds in DYNAMICAL_DATASETS if "weathernext3" in ds.dataset_id],
+    [
+        ds
+        for ds in DYNAMICAL_DATASETS
+        if isinstance(ds, GoogleWeathernext3ForecastVirtualDataset)
+    ],
     ids=lambda ds: ds.dataset_id,
 )
 def test_weathernext3_units_require_every_statistic_for_each_variable_and_lead(
@@ -139,7 +144,7 @@ def test_weathernext3_units_require_every_statistic_for_each_variable_and_lead(
 )
 @pytest.mark.parametrize("start", ["2023-12-31T18", "2024-02-29T00", "2025-12-31T18"])
 def test_weathernext3_historical_windows_have_no_operational_units(
-    dataset: GoogleWeathernext3ForecastVirtualDataset, start: str, tmp_path: Path
+    dataset: DynamicalDataset[Any, Any], start: str, tmp_path: Path
 ) -> None:
     first = pd.Timestamp(start)
     source = TimestampSource(tmp_path, 1)
@@ -260,9 +265,12 @@ def test_gefs_35_day_readiness_tiers_include_members_and_indexes(
         "u-arizona-swann-analysis",
         "nasa-smap-level3-36km-v9",
         "nasa-imerg-analysis-early",
+        "google-weathernext3-forecast-48-hour-0-1-degree",
     ],
 )
-def test_rewritten_and_protected_sources_are_gaps(dataset_id: str) -> None:
+def test_sources_without_reliable_public_arrival_times_are_gaps(
+    dataset_id: str,
+) -> None:
     assert source_gap(dataset_id) is not None
 
 

@@ -19,10 +19,13 @@ import zarr
 from zarr.codecs import BloscCodec, BytesCodec, Crc32cCodec, ShardingCodec
 from zarr.core.metadata.v3 import ArrayV3Metadata
 from zarr.core.sync import sync
+from zarr.storage import MemoryStore
 
-from reformatters.common import template_utils, validation
+from reformatters.common import staging, template_utils, validation
+from reformatters.common.kubernetes import ReformatCronJob
 from reformatters.common.storage import DatasetFormat, StorageConfig
 from reformatters.common.virtual_region_job import VirtualRef
+from reformatters.deployments.aws_us_west_2 import CLUSTER_DYNAMICAL_DATASETS
 from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_time_series_virtual import (
     GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
 )
@@ -35,6 +38,7 @@ from reformatters.google.weathernext3.forecast_48_hour_0_1_degree_virtual.templa
 )
 from reformatters.google.weathernext_virtual import listing
 
+DATASET_ID = "google-weathernext3-forecast-48-hour-0-1-degree"
 GRID = "zarr/predictions.zarr/res_0p1"
 STATS = ("mean", "p10", "p25", "p50", "p75", "p90")
 CHUNKS = "https://wn.dynamical.org/chunks/"
@@ -175,16 +179,125 @@ def expected_locations(*indices: int) -> set[str]:
     }
 
 
+def test_hourly_update_reserves_validation_for_the_versioned_store() -> None:
+    dataset = staging.find_dataset(CLUSTER_DYNAMICAL_DATASETS, DATASET_ID)
+    assert dataset.store_factory.primary_url() == (
+        f"s3://dynamical-google-weathernext3/{DATASET_ID}/v0.1.0.icechunk"
+    )
+    (cron,) = dataset.operational_kubernetes_resources("test")
+    assert isinstance(cron, ReformatCronJob)
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
+    fire = cron.previous_fire_time(pd.Timestamp("2026-12-22T15:20:23"))
+    assert fire == pd.Timestamp("2026-12-22T15:17")
+    successor = cron.next_fire_time(fire)
+    assert successor == fire + pd.Timedelta("1h")
+    cutoff = dataset._virtual_poll_deadline(successor - pd.Timedelta("1s"))
+    assert cutoff == successor + pd.Timedelta("76s")
+    assert fire + cron.pod_active_deadline == cutoff + pd.Timedelta("5m30s")
+
+
+@pytest.mark.parametrize("hour", [6, 7, 8])
+def test_repair_window_keeps_overtaken_synoptic_and_excludes_future_inits(
+    dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
+    hour: int,
+    tmp_path: Path,
+) -> None:
+    config = dataset.template_config
+    synoptic = pd.Timestamp("2026-12-22")
+    fire = synoptic + pd.Timedelta(hours=hour, minutes=17)
+    (job,), template = dataset.region_job_class.operational_update_jobs(
+        MemoryStore(),
+        tmp_path,
+        config.get_template,
+        config.append_dim,
+        config.data_vars,
+        "repair",
+        job_fire_time=fire,
+    )
+    newest = synoptic + pd.Timedelta(hours=hour - 6)
+    assert template.to_dataset().get_index("init_time")[-1] == newest
+    assert isinstance(job, GoogleWeathernext3TimeSeriesRegionJob)
+    assert {coord.init_time for coord in job.source_file_coords()} == set(
+        pd.date_range(end=newest, periods=24, freq="h")
+    )
+
+
+def test_late_synoptic_is_required_after_two_newer_inits_and_repairs_alone(
+    dataset: GoogleWeathernext3Forecast48Hour01DegreeTimeSeriesVirtualDataset,
+    archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
+    inventory: Inventory,
+    tmp_path: Path,
+) -> None:
+    _, repo = archive
+    config = dataset.template_config
+    inventory.missing.clear()
+    inventory.marker_status[:] = [200] * 6 + [404, 200, 200] + [404] * 6
+    (manifest,) = [
+        check
+        for check in dataset.validators()
+        if isinstance(check, validation.CheckVirtualManifestCompleteness)
+    ]
+
+    def window(hour: int) -> GoogleWeathernext3TimeSeriesRegionJob:
+        (job,), _ = dataset.region_job_class.operational_update_jobs(
+            repo.readonly_session("main").store,
+            tmp_path,
+            config.get_template,
+            config.append_dim,
+            config.data_vars[:1],
+            "repair",
+            job_fire_time=config.append_dim_start
+            + pd.Timedelta(hours=hour, minutes=17),
+        )
+        assert isinstance(job, GoogleWeathernext3TimeSeriesRegionJob)
+        return job.model_copy(update={"poll_deadline": pd.Timestamp.min})
+
+    def update(job: GoogleWeathernext3TimeSeriesRegionJob) -> None:
+        pending = job.filter_already_present(
+            job.source_file_coords(), repo.readonly_session("main").store
+        )
+        job.process_virtual(repo, [], "main", pending)
+
+    def complete(job: GoogleWeathernext3TimeSeriesRegionJob) -> bool:
+        store = repo.readonly_session("main").store
+        return manifest.check(
+            validation.ValidationContext(
+                store=store,
+                ds=xr.open_zarr(store, chunks=None, consolidated=False),
+                append_dim="init_time",
+                region_job=job,
+            )
+        ).passed
+
+    predecessor, successor, later = window(12), window(13), window(14)
+    update(successor)
+    assert inventory.markers == dict.fromkeys(range(8), 1)
+    assert complete(predecessor)
+    assert complete(successor)
+    update(later)
+    assert not complete(later)
+
+    inventory.markers.clear()
+    inventory.marker_status[6] = 200
+    update(later)
+    assert complete(later)
+    update(later)
+    assert inventory.markers == {6: 1}
+
+
 def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     archive: tuple[GoogleWeathernext3TimeSeriesRegionJob, icechunk.Repository],
     inventory: Inventory,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     job, repo = archive
+    caplog.set_level("INFO", logger=type(job).__module__)
     job.process_virtual(repo, [], "main", job.source_file_coords())
+    first_sweep = caplog.records.copy()
 
     snapshot = repo.readonly_session("main")
     assert inventory.markers == {0: 1, 1: 1, 2: 1}
-    assert len(inventory.listings) == 456
+    assert len(inventory.listings) == inventory.listings.total() == 456
     assert set(snapshot.all_virtual_chunk_locations()) == expected_locations(17545)
     assert len(snapshot.all_virtual_chunk_locations()) == 5700
     assert sync(snapshot.store.exists("temperature_2m/c/1/5/0/4/9"))
@@ -193,7 +306,10 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
 
     inventory.listings.clear()
     inventory.missing.clear()
+    caplog.clear()
     job.process_virtual(repo, [], "main", pending)
+    assert inventory.markers == {0: 2, 1: 1, 2: 2}
+    assert len(inventory.listings) == inventory.listings.total() == 228
     assert {index for index, _, _ in inventory.listings} == {17544}
     snapshot = repo.readonly_session("main")
     assert set(snapshot.all_virtual_chunk_locations()) == expected_locations(
@@ -202,6 +318,22 @@ def test_incomplete_initializations_stay_unpublished_and_resume_independently(
     assert job.filter_already_present(job.source_file_coords(), snapshot.store) == [
         coord for coord in job.source_file_coords() if coord.init_time.hour == 2
     ]
+
+    for records, inventories in (
+        (first_sweep, {0: "113/114", 1: "114/114"}),
+        (caplog.records, {0: "114/114"}),
+    ):
+        messages = [
+            record.getMessage()
+            for record in records
+            if record.name == type(job).__module__ and record.levelname == "INFO"
+        ]
+        assert not any("2026-01-01T02Z" in message for message in messages)
+        for hour, counts in inventories.items():
+            init = f"2026-01-01T{hour:02}Z"
+            observed = [message for message in messages if init in message]
+            assert any("200" in message for message in observed), init
+            assert any(counts in message for message in observed), init
 
 
 @pytest.mark.parametrize(
