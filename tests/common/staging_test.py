@@ -103,11 +103,11 @@ def test_every_dataset_stages_within_the_kubernetes_limit(
         assert len(cronjob.name) <= _MAX_KUBERNETES_NAME_LENGTH
         assert cronjob.dataset_id == dataset.dataset_id
 
-    # cleanup-staging deletes the names it rebuilds from the dataset id, so they must
-    # be the names a staging deploy applies.
-    assert set(staging_cronjob_names(dataset.dataset_id, version)) <= {
-        cronjob.name for cronjob in staged
-    }
+    if staged:
+        # cleanup-staging must find the jobs that a staging deploy applies.
+        assert set(staging_cronjob_names(dataset.dataset_id, version)) <= {
+            cronjob.name for cronjob in staged
+        }
 
 
 class TestStagingCronjobNames:

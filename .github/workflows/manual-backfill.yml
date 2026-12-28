@@ -22,8 +22,6 @@ name: 'Manual: Backfill'
         - ecmwf-ifs-ens-forecast-15-day-0-1-degree-virtual
         - ecmwf-ifs-ens-forecast-15-day-0-25-degree
         - ecmwf-ifs-ens-forecast-15-day-0-25-degree-virtual
-        - ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree
-        - ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree
         - ecmwf-ifs-ens-forecast-6-day-0-1-degree-virtual
         - ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual
         - ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree

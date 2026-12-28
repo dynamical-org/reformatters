@@ -20,8 +20,6 @@ name: 'Manual: Create Job from CronJob'
         - ecmwf-aifs-single-forecast-update
         - ecmwf-aifs-single-forecast-virtual-update
         - ecmwf-ifs-ens-15-day-deprecated-zarr-v3-update
-        - ecmwf-ifs-ens-46-day-6-hourly-update
-        - ecmwf-ifs-ens-46-day-daily-update
         - ecmwf-ifs-ens-46-day-gribs-archive-grib-files
         - ecmwf-ifs-ens-forecast-0-25-degree-fast-update
         - ecmwf-ifs-ens-forecast-15-day-0-1-virtual-update
