@@ -182,11 +182,11 @@ def expected_locations(*indices: int) -> set[str]:
 def test_hourly_update_reserves_validation_for_the_versioned_store() -> None:
     dataset = staging.find_dataset(CLUSTER_DYNAMICAL_DATASETS, DATASET_ID)
     assert dataset.store_factory.primary_url() == (
-        f"s3://dynamical-google-weathernext3/{DATASET_ID}/v0.1.1.icechunk"
+        f"s3://dynamical-google-weathernext3/{DATASET_ID}/v0.1.0.icechunk"
     )
     (cron,) = dataset.operational_kubernetes_resources("test")
     assert isinstance(cron, ReformatCronJob)
-    assert not cron.suspend
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
     fire = cron.previous_fire_time(pd.Timestamp("2026-12-22T15:20:23"))
     assert fire == pd.Timestamp("2026-12-22T15:17")
     successor = cron.next_fire_time(fire)
