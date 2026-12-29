@@ -127,6 +127,20 @@ def test_a_partly_nan_time_raises(not_applicable_above: float | None) -> None:
         )
 
 
+def test_values_at_the_threshold_apply_and_values_above_do_not() -> None:
+    times = _daily_times("2001-01-01", "2001-12-31")
+    above = np.nextafter(np.float32(5), np.float32(6))
+    values = np.tile(np.array([5, above], dtype=np.float32), (len(times), 1))
+
+    statistics, _ = climatology_statistics(
+        values, times, hours=[0], window_half_width_days=7, not_applicable_above=5
+    )
+
+    mean = statistics[STATISTICS.index("mean")]
+    assert (mean[..., 0] == 5).all()
+    assert np.isnan(mean[..., 1]).all()
+
+
 @pytest.mark.parametrize("marker", ["nan", "threshold"])
 def test_not_applicable_values_are_left_out_per_cell(marker: str) -> None:
     times = _daily_times("2001-01-01", "2003-12-31")

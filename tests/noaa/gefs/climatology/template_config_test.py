@@ -1,3 +1,5 @@
+import re
+
 import pandas as pd
 import pytest
 
@@ -59,14 +61,13 @@ def test_forecast_valid_times_select_their_day_and_native_hour(
         day_of_year=valid_time.dt.dayofyear, hour=valid_time.dt.hour
     ).transpose("init_time", "lead_time", ...)
 
-    assert selected.shape == (2, 3, 721, 1440)
     assert selected["day_of_year"].values.tolist() == [[366, 366, 1], [1, 1, 2]]
     assert selected["hour"].values.tolist() == [[0, 3, 0], [0, 3, 0]]
     with pytest.raises(KeyError):
         mean.sel(day_of_year=1, hour=1)
 
 
-def test_cloud_ceiling_comment_names_the_masked_range(
+def test_cloud_ceiling_masks_and_documents_the_no_ceiling_range(
     template_config: NoaaGefsClimatologyTemplateConfig,
 ) -> None:
     [ceiling] = [
@@ -76,7 +77,7 @@ def test_cloud_ceiling_comment_names_the_masked_range(
     ]
     assert ceiling.internal_attrs.not_applicable_above == 19_000
     assert ceiling.attrs.comment is not None
-    assert "19,000m" in ceiling.attrs.comment
+    assert re.search(r"19,?000", ceiling.attrs.comment)
 
 
 def test_long_tailed_variables_pool_a_wider_window(

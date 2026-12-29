@@ -73,8 +73,11 @@ class ClimatologyRegionJob(
         source_ds = xr.open_zarr(session.store, chunks=None)
         assert source_ds.attrs["dataset_id"] == attrs["source_dataset_id"]
 
-        baseline_years = slice(
-            str(attrs["baseline_start_year"]), str(attrs["baseline_end_year"])
+        times = pd.date_range(
+            f"{attrs['baseline_start_year']}-01-01",
+            f"{attrs['baseline_end_year'] + 1}-01-01",
+            freq=pd.Timedelta(days=1) / self.template_ds.sizes["hour"],
+            inclusive="left",
         )
         tile = {
             dim: self.template_ds.coords[dim].values[s]
@@ -82,21 +85,23 @@ class ClimatologyRegionJob(
         }
         # Selecting by slice is several times faster than by an array of labels
         source_da = source_ds[coord.data_var.name].sel(
-            time=baseline_years,
+            time=slice(times[0], times[-1]),
             **{dim: slice(labels[0], labels[-1]) for dim, labels in tile.items()},
         )
-        for dim, labels in tile.items():
-            assert np.array_equal(source_da[dim], labels)
+        for dim, labels in {"time": times, **tile}.items():
+            assert np.array_equal(source_da[dim], labels), (
+                f"Source {dim} labels do not match the baseline's"
+            )
 
         # Reading every source shard at once would hold several copies of the tile
         source_shards = source_da.encoding["shards"] or source_da.encoding["chunks"]
         values = np.empty(source_da.shape, dtype=np.float32)
-        for times in chunk_slices(len(values), source_shards[0]):
-            values[times] = source_da[times].values
+        for shard in chunk_slices(len(values), source_shards[0]):
+            values[shard] = source_da[shard].values
 
         path = DOWNLOAD_DIR.absolute() / self.dataset_id / f"{uuid4()}.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez(path, values=values, time=source_da["time"].values)
+        np.savez(path, values=values, time=times.values)
         return path
 
     def read_data(

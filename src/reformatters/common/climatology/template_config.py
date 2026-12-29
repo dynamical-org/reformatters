@@ -151,7 +151,12 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
                     ),
                     attrs=CoordinateAttrs(
                         long_name=f"Number of times pooled for {var.name}",
-                        standard_name="number_of_observations",
+                        # A cell of a conditional variable can have fewer observations
+                        standard_name=(
+                            None
+                            if var.name in self.conditional_comments
+                            else "number_of_observations"
+                        ),
                         units="1",
                         statistics_approximate=None,
                     ),
@@ -200,7 +205,11 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
             name=name,
             group=group,
             encoding=self.encoding,
-            attrs=replace(source_var.attrs, comment=" ".join(filter(None, comment))),
+            attrs=replace(
+                source_var.attrs,
+                comment=" ".join(filter(None, comment)),
+                ancillary_variables=f"{name}_count",
+            ),
             internal_attrs=internal_attrs,
         )
 

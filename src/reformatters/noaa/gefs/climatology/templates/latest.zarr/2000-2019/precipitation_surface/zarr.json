@@ -77,6 +77,7 @@
     "units": "kg m-2 s-1",
     "comment": "Average precipitation rate since the previous forecast step. Units equivalent to mm/s. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. precipitation_surface_count is the number of times pooled.",
     "step_type": "avg",
+    "ancillary_variables": "precipitation_surface_count",
     "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
     "_FillValue": "AAAAAAAA+H8="
   },

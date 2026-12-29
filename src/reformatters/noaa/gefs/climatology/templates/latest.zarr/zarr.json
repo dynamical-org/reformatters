@@ -172,6 +172,7 @@
           "units": "W m-2",
           "comment": "Average value in the last 6 hour period (00, 06, 12, 18 UTC) or 3 hour period (03, 09, 15, 21 UTC). Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_long_wave_radiation_flux_surface_count is the number of times pooled.",
           "step_type": "avg",
+          "ancillary_variables": "downward_long_wave_radiation_flux_surface_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -316,6 +317,7 @@
           "units": "W m-2",
           "comment": "Average value in the last 6 hour period (00, 06, 12, 18 UTC) or 3 hour period (03, 09, 15, 21 UTC). Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_short_wave_radiation_flux_surface_count is the number of times pooled.",
           "step_type": "avg",
+          "ancillary_variables": "downward_short_wave_radiation_flux_surface_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -460,6 +462,7 @@
           "units": "m",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. geopotential_height_500hpa_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "geopotential_height_500hpa_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -604,6 +607,7 @@
           "units": "m",
           "comment": "Covers only times with a cloud ceiling: source values above 19,000m mark no ceiling and are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. geopotential_height_cloud_ceiling_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
           "step_type": "instant",
+          "ancillary_variables": "geopotential_height_cloud_ceiling_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -657,7 +661,6 @@
         ],
         "attributes": {
           "long_name": "Number of times pooled for geopotential_height_cloud_ceiling",
-          "standard_name": "number_of_observations",
           "units": "1",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -910,6 +913,7 @@
           "units": "degree_Celsius",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. maximum_temperature_2m_count is the number of times pooled.",
           "step_type": "max",
+          "ancillary_variables": "maximum_temperature_2m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1054,6 +1058,7 @@
           "units": "degree_Celsius",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. minimum_temperature_2m_count is the number of times pooled.",
           "step_type": "min",
+          "ancillary_variables": "minimum_temperature_2m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1198,6 +1203,7 @@
           "units": "kg m-2",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. precipitable_water_atmosphere_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "precipitable_water_atmosphere_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1342,6 +1348,7 @@
           "units": "kg m-2 s-1",
           "comment": "Average precipitation rate since the previous forecast step. Units equivalent to mm/s. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. precipitation_surface_count is the number of times pooled.",
           "step_type": "avg",
+          "ancillary_variables": "precipitation_surface_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1486,6 +1493,7 @@
           "units": "Pa",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_reduced_to_mean_sea_level_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "pressure_reduced_to_mean_sea_level_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1630,6 +1638,7 @@
           "units": "Pa",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_surface_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "pressure_surface_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -1868,6 +1877,7 @@
           "units": "degree_Celsius",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. temperature_2m_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "temperature_2m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2012,6 +2022,7 @@
           "units": "percent",
           "comment": "Average value in the last 6 hour period (00, 06, 12, 18 UTC) or 3 hour period (03, 09, 15, 21 UTC). Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. total_cloud_cover_atmosphere_count is the number of times pooled.",
           "step_type": "avg",
+          "ancillary_variables": "total_cloud_cover_atmosphere_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2156,6 +2167,7 @@
           "units": "m s-1",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_gust_surface_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "wind_gust_surface_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2300,6 +2312,7 @@
           "units": "m s-1",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_100m_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "wind_u_100m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2444,6 +2457,7 @@
           "units": "m s-1",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_10m_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "wind_u_10m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2588,6 +2602,7 @@
           "units": "m s-1",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_100m_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "wind_v_100m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -2732,6 +2747,7 @@
           "units": "m s-1",
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_10m_count is the number of times pooled.",
           "step_type": "instant",
+          "ancillary_variables": "wind_v_10m_count",
           "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
           "_FillValue": "AAAAAAAA+H8="
         },

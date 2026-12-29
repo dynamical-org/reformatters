@@ -23,6 +23,9 @@ def test_is_backfill_only(dataset: NoaaGefsClimatologyDataset) -> None:
 def test_nan_check_excludes_only_the_conditional_variable(
     dataset: NoaaGefsClimatologyDataset,
 ) -> None:
-    [nans] = dataset.validators()
-    assert isinstance(nans, validation.CheckRecentNans)
+    [nans] = [
+        validator
+        for validator in dataset.validators()
+        if isinstance(validator, validation.CheckRecentNans)
+    ]
     assert nans.exclude_vars == ["2000-2019/geopotential_height_cloud_ceiling"]

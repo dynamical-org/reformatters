@@ -455,9 +455,16 @@ def _backfill_locally(dataset: SyntheticDataset) -> None:
     dataset.backfill(UNUSED_END, "local", worker_index=0, workers_total=1)
 
 
-@pytest.mark.parametrize("failure", ["missing_source", "partly_nan_time"])
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("missing_source", "repository doesn't exist"),
+        ("missing_year", "Source time labels do not match"),
+        ("partly_nan_time", "partly NaN"),
+    ],
+)
 def test_source_error_fails_the_job_and_publishes_nothing(
-    failure: str, tmp_path: Path
+    failure: str, message: str, tmp_path: Path
 ) -> None:
     source = _source_ds()
     if failure == "partly_nan_time":
@@ -465,12 +472,48 @@ def test_source_error_fails_the_job_and_publishes_nothing(
     snapshot_id = _write_source(source, tmp_path / "source.icechunk")
     if failure == "missing_source":
         SyntheticRegionJob.source_path = tmp_path / "absent.icechunk"
-    dataset = _dataset(tmp_path, _baseline(2000, 2001, snapshot_id))
+    end_year = 2004 if failure == "missing_year" else 2003  # The source ends in 2003
+    dataset = _dataset(tmp_path, _baseline(2000, end_year, snapshot_id))
 
-    with pytest.raises((icechunk.IcechunkError, ValueError)):
+    with pytest.raises(
+        (icechunk.IcechunkError, ValueError, AssertionError), match=message
+    ):
         _backfill_locally(dataset)
 
     assert dataset._open_existing_store() is None
+
+
+@pytest.mark.parametrize("overwrite_chunks", [True, False])
+def test_overwrite_rejects_a_changed_source_snapshot(
+    overwrite_chunks: bool, tmp_path: Path
+) -> None:
+    source = _source_ds()
+    first_snapshot_id = _write_source(source, tmp_path / "source.icechunk")
+    repo = icechunk.Repository.open(
+        icechunk.local_filesystem_storage(str(tmp_path / "source.icechunk"))
+    )
+    session = repo.writable_session("main")
+    to_icechunk(source + 1, session, mode="w")
+    second_snapshot_id = session.commit("Corrected source")
+    names = ["temperature", "precipitation"]
+    _backfill_locally(
+        _dataset(tmp_path, _baseline(2000, 2001, first_snapshot_id, names))
+    )
+    dataset = _dataset(tmp_path, _baseline(2000, 2001, second_snapshot_id, names))
+    before = _main_snapshot_id(dataset)
+
+    with pytest.raises(ValueError, match="source_snapshot_id"):
+        dataset.backfill(
+            UNUSED_END,
+            "changed",
+            worker_index=0,
+            workers_total=1,
+            overwrite_chunks=overwrite_chunks,
+            overwrite_metadata=True,
+            filter_variable_names=["2000-2001/temperature"],
+        )
+
+    assert _main_snapshot_id(dataset) == before
 
 
 def test_validate_fails_when_the_job_writing_counts_never_ran(

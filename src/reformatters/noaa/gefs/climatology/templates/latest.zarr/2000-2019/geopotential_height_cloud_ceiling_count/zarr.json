@@ -37,7 +37,6 @@
   ],
   "attributes": {
     "long_name": "Number of times pooled for geopotential_height_cloud_ceiling",
-    "standard_name": "number_of_observations",
     "units": "1",
     "_FillValue": "AAAAAAAA+H8="
   },
