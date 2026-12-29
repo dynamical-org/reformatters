@@ -52,6 +52,9 @@ class MaterializedRegionJob(
 
     expected_unavailable_window: ClassVar[timedelta] = timedelta(hours=48)
 
+    # Fail the job on any download or read error rather than leaving the fill value.
+    raise_source_errors: ClassVar[bool] = False
+
     # Subclasses can override this to control download parallelism
     # This particularly useful of the data source cannot handle a large number of concurrent requests
     download_parallelism: int = (os.cpu_count() or 1) * 2
@@ -333,6 +336,8 @@ class MaterializedRegionJob(
             except SourceAccessError:
                 raise
             except Exception as e:
+                if self.raise_source_errors:
+                    raise
                 updated_coord = replace(coord, status=SourceFileStatus.DownloadFailed)
 
                 # Recent unavailable files log quietly; older file failures reach error reporting.
@@ -413,6 +418,8 @@ class MaterializedRegionJob(
                 except SourceAccessError:
                     raise
                 except Exception:
+                    if self.raise_source_errors:
+                        raise
                     log.exception(f"Read failed {coord.downloaded_path}")
                     updated_coords[index] = replace(
                         coord, status=SourceFileStatus.ReadFailed

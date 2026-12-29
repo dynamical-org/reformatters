@@ -13,6 +13,7 @@ from datetime import timedelta
 from multiprocessing.synchronize import Barrier, Lock
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest.mock import Mock
 
 import dask
 import dask.array
@@ -638,6 +639,26 @@ def test_concurrent_workers_write_each_tile_in_its_place(tmp_path: Path) -> None
     result = xr.open_zarr(dataset.store_factory.primary_store())
     for i, expected in enumerate(_TILED_VALUES):
         np.testing.assert_array_equal(result[f"var{i}"].values, expected)
+
+
+@pytest.mark.parametrize("failing_method", ["download_file", "read_data"])
+def test_raise_source_errors_fails_the_job_and_publishes_nothing(
+    failing_method: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(TiledRegionJob, "raise_source_errors", True)
+    monkeypatch.setattr(
+        TiledRegionJob, failing_method, Mock(side_effect=FileNotFoundError("missing"))
+    )
+    dataset = TiledDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        ),
+    )
+
+    with pytest.raises(FileNotFoundError, match="missing"):
+        _run_tiled_backfill_worker(dataset, worker_index=0, workers_total=1)
+
+    assert dataset._open_existing_store() is None
 
 
 class TestReplicaParallelWrites:
