@@ -635,13 +635,6 @@ def empty_copy_with_reindex(
 
     ds = xr.Dataset({}, coords, template_ds.attrs.copy())
 
-    if derive_coordinates_fn is not None:
-        ds = ds.assign_coords(derive_coordinates_fn(ds))
-
-    for coord_name, template_coord in template_ds.coords.items():
-        ds[coord_name].attrs = template_coord.attrs.copy()
-        ds[coord_name].encoding = template_coord.encoding.copy()
-
     data_vars = {}
     for var_name, var in template_ds.data_vars.items():
         nan_array = dask.array.full(
@@ -658,5 +651,13 @@ def empty_copy_with_reindex(
             attrs=var.attrs.copy(),
             encoding=var.encoding.copy(),
         )
+    ds = ds.assign(data_vars)
 
-    return ds.assign(data_vars)
+    if derive_coordinates_fn is not None:
+        ds = ds.assign_coords(derive_coordinates_fn(ds))
+
+    for coord_name, template_coord in template_ds.coords.items():
+        ds[coord_name].attrs = template_coord.attrs.copy()
+        ds[coord_name].encoding = template_coord.encoding.copy()
+
+    return ds
