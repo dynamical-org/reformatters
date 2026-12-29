@@ -6,7 +6,7 @@ from reformatters.common.download import s3_download_to_disk, s3_read_bytes, s3_
 from reformatters.common.grib import GRIB_SECTION_0_BYTES, grib2_message_length
 from reformatters.common.logging import get_logger
 from reformatters.common.region_job import CoordinateValue, InitLeadSourceFileCoord
-from reformatters.common.types import Dim, Timedelta
+from reformatters.common.types import Dim, Timedelta, is_vertical_group
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
 from reformatters.common.virtual_source_listing import (
     discover_available_by_obstore_listing,
@@ -237,6 +237,7 @@ class NoaaVirtualRegionJob(
                     )
                     lookup.setdefault(key, []).append((var, {}))
                 else:
+                    assert is_vertical_group(var.group)
                     dim = var.group  # group name equals its dimension name
                     level_format = var.internal_attrs.grib_index_level
                     for level in self.template_ds[var.path].get_index(dim):

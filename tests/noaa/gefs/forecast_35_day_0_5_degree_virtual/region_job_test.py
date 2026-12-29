@@ -9,6 +9,7 @@ import pytest
 import xarray as xr
 
 from reformatters.common.config_models import ROOT
+from reformatters.common.types import is_vertical_group
 from reformatters.noaa import noaa_virtual_region_job as noaa_virtual_job_module
 from reformatters.noaa.gefs.forecast_35_day_0_5_degree_virtual.region_job import (
     NoaaGefsForecast35Day05DegreeVirtualRegionJob,
@@ -323,7 +324,7 @@ def test_source_index_matches_declared_output_cells(
     cells = [(r.data_var.path, tuple(sorted(dict(r.out_loc).items()))) for r in refs]
     assert len(set(cells)) == len(cells)
     for var in coord.data_vars:
-        if var.group is ROOT:
+        if not is_vertical_group(var.group):
             continue
         declared = coord.variable_out_loc(var)[var.group]
         assert isinstance(declared, tuple)

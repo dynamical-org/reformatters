@@ -15,7 +15,7 @@ from reformatters.common.region_job import (
     CoordinateValue,
 )
 from reformatters.common.time_utils import whole_hours
-from reformatters.common.types import Dim, Timedelta
+from reformatters.common.types import Dim, Timedelta, is_vertical_group
 from reformatters.common.virtual_region_job import VirtualRef, VirtualRegionJob
 from reformatters.ecmwf.aifs_single.template_config import (
     aifs_single_stream_path,
@@ -241,6 +241,7 @@ class EcmwfAifsSingleForecastVirtualRegionJob(
                 level = None if pd.isna(level_value) else int(level_value)
                 lookup.setdefault((param, levtype, level), []).append((var, {}))
             else:
+                assert is_vertical_group(var.group)
                 dim = var.group  # group name equals its dimension name
                 for level in self.template_ds[var.path].get_index(dim):
                     lookup.setdefault((param, levtype, int(level)), []).append(

@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum, auto
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal, NewType, TypeIs, get_args
 
 import numpy as np
 import pandas as pd
@@ -64,9 +64,23 @@ ROOT = RootGroup.ROOT
 type VerticalGroup = Literal[
     "pressure_level", "model_level", "height_above_mean_sea_level", "depth_below_ground"
 ]
-# A variable's group: ROOT (single-level, lives at the dataset root) or a vertical group.
-type Group = VerticalGroup | RootGroup
-assert set(get_args(VerticalGroup.__value__)) <= set(get_args(Dim.__value__))
+# A baseline period named by its first and last years, e.g. "2000-2019".
+# A baseline group adds no dimension to the root's dims.
+BaselineGroup = NewType("BaselineGroup", str)
+# A variable's group: ROOT (single-level, lives at the dataset root), a vertical group
+# or a baseline group.
+type Group = (
+    VerticalGroup
+    | Annotated[BaselineGroup, pydantic.StringConstraints(pattern=r"^\d{4}-\d{4}$")]
+    | RootGroup
+)
+_VERTICAL_GROUPS = frozenset(get_args(VerticalGroup.__value__))
+assert set(get_args(Dim.__value__)) >= _VERTICAL_GROUPS
+
+
+def is_vertical_group(group: object) -> TypeIs[VerticalGroup]:
+    return group in _VERTICAL_GROUPS
+
 
 # Each group's dims, as declared by a TemplateConfig subclass.
 type Dims = Mapping[Group, tuple[Dim, ...]]

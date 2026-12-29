@@ -25,6 +25,7 @@ from reformatters.common.types import (
     Dims,
     Timedelta,
     Timestamp,
+    is_vertical_group,
 )
 
 DATA_VAR = TypeVar("DATA_VAR", bound=DataVar[Any])
@@ -53,8 +54,8 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
 
     @property
     def groups(self) -> tuple[Group, ...]:
-        """ROOT (holds shared coords) then each declared vertical group. Every declared
-        vertical group must be used by a var (enforced by `_assert_valid_structure`)."""
+        """ROOT (holds shared coords) then each other declared group. Every declared
+        group must be used by a var (enforced by `_assert_valid_structure`)."""
         return (ROOT, *(g for g in self.dims if g is not ROOT))
 
     @computed_field
@@ -254,9 +255,10 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
             if group is ROOT:
                 continue
             added = tuple(d for d in group_dims if d not in root_dims)
-            assert added == (group,), (
-                f"vertical group {group!r} must add exactly its own dim to the root "
-                f"dims; dims[{group!r}] adds {added}, expected ({group!r},)"
+            expected = (group,) if is_vertical_group(group) else ()
+            assert added == expected, (
+                "a vertical group must add exactly its own dim to the root dims and a "
+                f"baseline group none; dims[{group!r}] adds {added}, expected {expected}"
             )
 
         declared = set(self.dims)
@@ -265,7 +267,7 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
             f"data var group(s) {used - declared} are not declared in dims"
         )
         orphans = {g for g in self.dims if g is not ROOT} - used
-        assert not orphans, f"vertical group(s) {orphans} declared in dims but unused"
+        assert not orphans, f"group(s) {orphans} declared in dims but unused"
 
         paths = [var.path for var in self.data_vars]
         assert len(paths) == len(set(paths)), (
@@ -292,7 +294,7 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
             assert var_dims == tuple(
                 dim for dim in self.dims[var.group] if dim in var_dims
             ), f"{var.path} dims must be an ordered subset of its group's dims"
-            if var.group is not ROOT:
+            if is_vertical_group(var.group):
                 assert var.group in var_dims, (
                     f"{var.path} must include its vertical group dimension {var.group!r}"
                 )
