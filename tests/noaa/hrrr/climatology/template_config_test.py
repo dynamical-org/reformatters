@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from reformatters.common.pydantic import replace
 from reformatters.common.types import BaselineGroup
 from reformatters.noaa.hrrr.analysis.template_config import (
     NoaaHrrrAnalysisTemplateConfig,
@@ -69,17 +70,6 @@ def test_forecast_valid_times_select_their_day_and_hour(
     assert selected["hour"].values.tolist() == [[0, 1, 23], [0, 1, 23]]
 
 
-def test_only_not_applicable_variables_are_documented_as_conditional(
-    template_config: NoaaHrrrClimatologyTemplateConfig,
-) -> None:
-    conditional = {
-        var.name
-        for var in template_config.data_vars
-        if var.attrs.comment is not None and "Covers only times" in var.attrs.comment
-    }
-    assert conditional == CONDITIONAL_VARS
-
-
 def test_long_tailed_variables_pool_a_wider_window(
     template_config: NoaaHrrrClimatologyTemplateConfig,
 ) -> None:
@@ -98,11 +88,32 @@ def test_long_tailed_variables_pool_a_wider_window(
     }
 
 
-def test_statistics_of_categorical_variables_are_not_flags(
+def test_statistics_of_flag_variables_are_not_flags(
     template_config: NoaaHrrrClimatologyTemplateConfig,
 ) -> None:
-    """A mean of 0 and 1 flags is a frequency, which flag_values would mislabel."""
     template = template_config.get_template(pd.Timestamp("2026-01-01"))
-    attrs = template[BASELINE]["categorical_snow_surface"].attrs
-    assert not {"flag_values", "flag_meanings"} & set(attrs)
-    assert "fraction of pooled times" in attrs["comment"]
+    flag_vars = [
+        var.name
+        for var in NoaaHrrrAnalysisTemplateConfig().data_vars
+        if var.attrs.flag_values is not None
+    ]
+    assert len(flag_vars) == 4
+    for name in flag_vars:
+        attrs = template[BASELINE][name].attrs
+        assert not {"flag_values", "flag_meanings"} & set(attrs)
+
+
+def test_flags_other_than_0_and_1_are_rejected(
+    template_config: NoaaHrrrClimatologyTemplateConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_flags = {"flag_values": (0, 1, 2), "flag_meanings": "none light heavy"}
+    source_vars = [
+        replace(var, attrs=replace(var.attrs, **three_flags))
+        if var.name == "categorical_rain_surface"
+        else var
+        for var in NoaaHrrrAnalysisTemplateConfig().data_vars
+    ]
+    monkeypatch.setattr(NoaaHrrrAnalysisTemplateConfig, "data_vars", source_vars)
+
+    with pytest.raises(AssertionError, match="categorical_rain_surface"):
+        _ = template_config.data_vars

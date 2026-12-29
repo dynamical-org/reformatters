@@ -216,7 +216,7 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
                 source_var.attrs,
                 comment=" ".join(filter(None, comment)),
                 ancillary_variables=f"{name}_count",
-                # Statistics of a flag are not themselves flags
+                # Statistics of 0 and 1 flags can be fractions, which these would mislabel
                 flag_values=None,
                 flag_meanings=None,
             ),

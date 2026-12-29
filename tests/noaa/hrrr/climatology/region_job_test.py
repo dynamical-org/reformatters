@@ -38,14 +38,15 @@ def test_each_job_writes_one_shard_and_together_they_cover_the_grid(
 
     shards = var.encoding.shards
     assert isinstance(shards, tuple)
-    dims = template_config.dims[BASELINE]
-    shard_sizes = dict(zip(dims, shards, strict=True))
-    times_written = np.zeros((template_ds.sizes["y"], template_ds.sizes["x"]))
+    da = template_ds[var.path]
+    times_written = np.zeros((da.sizes["y"], da.sizes["x"]))
     for job in jobs:
-        for dim, cells in job.split_region.items():
-            assert (
-                cells.start // shard_sizes[dim] == (cells.stop - 1) // shard_sizes[dim]
-            )
+        written = {job.append_dim: job.region, **job.split_region}
+        shards_written = [
+            len(np.unique(np.arange(da.sizes[dim])[written.get(dim, slice(None))] // n))
+            for dim, n in zip(da.dims, shards, strict=True)
+        ]
+        assert shards_written == [1] * da.ndim
         times_written[job.split_region["y"], job.split_region["x"]] += 1
     assert (times_written == 1).all()
 

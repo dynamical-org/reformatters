@@ -1281,7 +1281,7 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
     # Statistics over pooled times rather than over ensemble members.
     ("statistic", "long_name", "noaa-gefs-climatology"),
     ("statistic", "long_name", "noaa-hrrr-climatology"),
-    # Statistics of a flag are frequencies, not flags.
+    # The mean of 0 and 1 flags is a fraction, which flag attributes would mislabel.
     ("categorical_freezing_rain_surface", "flag_values", "noaa-hrrr-climatology"),
     ("categorical_freezing_rain_surface", "flag_meanings", "noaa-hrrr-climatology"),
     ("categorical_ice_pellets_surface", "flag_values", "noaa-hrrr-climatology"),
