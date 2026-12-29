@@ -131,6 +131,13 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
             self.append_dim_start, end, freq=self.append_dim_frequency, inclusive="left"
         )
 
+    def append_dim_labels(self, end: DatetimeLike) -> pd.Index:
+        """
+        Returns the template's append dimension labels, unique and ascending.
+        Override to return fixed labels, ignoring `end`, when the append dimension does not grow.
+        """
+        return self.append_dim_coordinates(end)
+
     def get_template(self, end_time: DatetimeLike) -> xr.DataTree:
         """
         Returns the template as a DataTree, with the append dim expanded in data groups.
@@ -148,7 +155,7 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
         } == static_group_names, (
             "static groups in the template must match static_groups(); run update-template"
         )
-        new_append_coords = self.append_dim_coordinates(end_time)
+        new_append_coords = self.append_dim_labels(end_time)
 
         nodes: dict[str, xr.Dataset] = {}
         for node in on_disk.subtree:
@@ -298,10 +305,12 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
                         f"expected {n_dims} (the dims of {var.path!r})"
                     )
 
-        append_dim_index = self.append_dim_coordinates(self.append_dim_start)
-        assert isinstance(append_dim_index, pd.DatetimeIndex), (
-            f"append dim {self.append_dim!r} must have datetime labels, "
-            f"got {type(append_dim_index).__name__}"
+        append_dim_index = self.append_dim_labels(self.append_dim_start)
+        assert append_dim_index.is_unique, (
+            f"append dim {self.append_dim!r} labels must be unique"
+        )
+        assert append_dim_index.is_monotonic_increasing, (
+            f"append dim {self.append_dim!r} labels must ascend"
         )
 
         append_dim_chunks = {self._append_dim_chunk_size(var) for var in self.data_vars}

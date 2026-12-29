@@ -72,6 +72,7 @@ Base class: `src/reformatters/common/template_config.py`, commented example subc
 Defines the **structure** of a dataset: dimensions, coordinates, data variables, and their attributes/encodings. Key responsibilities:
 - Declare `dims`, `append_dim`, `append_dim_start`, `append_dim_frequency`. `dims` is keyed by group and annotated with the `Dims` alias: `dims: Dims = {ROOT: (...)}` for a single-level dataset, plus one entry per vertical group (e.g. `"pressure_level": (..., "pressure_level")`). Keep the annotation — pydantic rejects an unannotated override of an inherited field, and it is what makes ty check dim and group names against their `Literal` types.
 - Implement `dataset_attributes`, `coords`, `data_vars`, `dimension_coordinates()`, and optionally `derive_coordinates()`
+- Override `append_dim_labels()` only when the append dimension does not grow, such as `day_of_year`. Fixed labels must be unique and ascending.
 - Generates and persists zarr metadata to `templates/latest.zarr` via `update_template()`. The template is an `xarray.DataTree` (one node per group; a single-level dataset is a one-node tree); `get_template()` returns that DataTree.
 
 Always regenerate the template after any metadata changes with `uv run main <dataset-id> update-template`.

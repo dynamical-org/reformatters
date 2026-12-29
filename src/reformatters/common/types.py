@@ -41,13 +41,15 @@ type Dim = Literal[
     "y",
     "cell",
     "statistic",
+    "day_of_year",
+    "hour",
     # Vertical group dimensions (a group's name equals its dimension name, see VerticalGroup).
     "pressure_level",
     "model_level",
     "height_above_mean_sea_level",
     "depth_below_ground",
 ]
-type AppendDim = Literal["init_time", "time"]
+type AppendDim = Literal["init_time", "time", "day_of_year"]
 assert set(get_args(AppendDim.__value__)) <= set(get_args(Dim.__value__))
 
 
