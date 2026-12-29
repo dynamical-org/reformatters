@@ -193,10 +193,17 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
             or internal_attrs.not_applicable_above is not None
         ), f"{name} needs a conditional comment only if it has not applicable values"
 
+        source_comment = self.conditional_comments.get(name, source_var.attrs.comment)
         comment = [
-            self.conditional_comments.get(name, source_var.attrs.comment),
+            source_comment and f"{source_comment.removesuffix('.')}.",
             f"Statistics pool the source values at the same hour within {window_half_width_days} days of each day of year, across all baseline years. {name}_count is the number of times pooled.",
         ]
+        flag_values = source_var.attrs.flag_values
+        if flag_values is not None:
+            assert flag_values == (0, 1), f"{name} statistics need 0 and 1 flags"
+            comment.append(
+                "The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each."
+            )
         if is_conditional:
             comment.append(
                 "The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none."
@@ -209,6 +216,9 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
                 source_var.attrs,
                 comment=" ".join(filter(None, comment)),
                 ancillary_variables=f"{name}_count",
+                # Statistics of a flag are not themselves flags
+                flag_values=None,
+                flag_meanings=None,
             ),
             internal_attrs=internal_attrs,
         )
