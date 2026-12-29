@@ -1,0 +1,94 @@
+{
+  "shape": [
+    9,
+    366,
+    24,
+    1059,
+    1799
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        9,
+        368,
+        24,
+        90,
+        90
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": "NaN",
+  "codecs": [
+    {
+      "name": "sharding_indexed",
+      "configuration": {
+        "chunk_shape": [
+          1,
+          4,
+          24,
+          90,
+          90
+        ],
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "index_codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "crc32c"
+          }
+        ],
+        "index_location": "end"
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "Geopotential height",
+    "short_name": "gh",
+    "standard_name": "geopotential_height",
+    "units": "m",
+    "comment": "Covers only times with a cloud ceiling: times when no cloud ceiling was detected are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. geopotential_height_cloud_ceiling_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
+    "step_type": "instant",
+    "ancillary_variables": "geopotential_height_cloud_ceiling_count",
+    "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+    "_FillValue": "AAAAAAAA+H8="
+  },
+  "dimension_names": [
+    "statistic",
+    "day_of_year",
+    "hour",
+    "y",
+    "x"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}
