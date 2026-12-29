@@ -5,6 +5,7 @@ from typing import Any, Generic, TypeVar
 
 import numpy as np
 import pandas as pd
+import pydantic
 import xarray as xr
 from pydantic import computed_field
 
@@ -54,8 +55,8 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
 
     @property
     def groups(self) -> tuple[Group, ...]:
-        """ROOT (holds shared coords) then each other declared group. Every declared
-        group must be used by a var (enforced by `_assert_valid_structure`)."""
+        """ROOT (holds shared coords) then each other declared group. Every non-root
+        group must be used by a variable."""
         return (ROOT, *(g for g in self.dims if g is not ROOT))
 
     @computed_field
@@ -250,6 +251,8 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
 
     def _assert_valid_structure(self) -> dict[str, xr.Dataset]:
         """Enforce the group invariants."""
+        # Pydantic does not validate field defaults
+        pydantic.TypeAdapter(Dims).validate_python(self.dims)
         root_dims = self.dims[ROOT]
         for group, group_dims in self.dims.items():
             if group is ROOT:
@@ -308,6 +311,11 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
                     )
 
         append_dim_index = self.append_dim_labels(self.append_dim_start)
+        if self.append_dim in ("time", "init_time"):
+            assert isinstance(append_dim_index, pd.DatetimeIndex), (
+                f"append dim {self.append_dim!r} must have datetime labels, "
+                f"got {type(append_dim_index).__name__}"
+            )
         assert append_dim_index.is_unique, (
             f"append dim {self.append_dim!r} labels must be unique"
         )

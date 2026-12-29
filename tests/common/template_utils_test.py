@@ -526,6 +526,30 @@ def test_assert_safe_overwrite_gates_expansion() -> None:
     )
 
 
+@pytest.mark.parametrize("group", ["/", "/pressure_level"])
+def test_assert_safe_overwrite_rejects_relabeling_existing_data(group: str) -> None:
+    def tree(*times: str) -> xr.DataTree:
+        coords = {"time": pd.DatetimeIndex(times)}
+        return xr.DataTree.from_dict({group: xr.Dataset(coords=coords)})
+
+    existing = tree("2025-01-01", "2025-01-02")
+    assert_safe_overwrite(
+        tree("2025-01-01", "2025-01-02", "2025-01-03"),
+        existing,
+        "time",
+        allow_new_arrays=True,
+        allow_expansion=True,
+    )
+    with pytest.raises(ValueError, match="relabel"):
+        assert_safe_overwrite(
+            tree("2025-01-01", "2025-01-03", "2025-01-04"),
+            existing,
+            "time",
+            allow_new_arrays=True,
+            allow_expansion=True,
+        )
+
+
 def test_assert_safe_overwrite_rejects_structural_drift() -> None:
     existing = _structured_ds(var0=_structured_var(dtype="float32"))
     template = _structured_ds(var0=_structured_var(dtype="float64"))

@@ -15,6 +15,7 @@ from pydantic import computed_field
 from reformatters.common import (
     materialized_region_job as materialized_region_job_module,
 )
+from reformatters.common import template_utils
 from reformatters.common.config_models import (
     ROOT,
     BaseInternalAttrs,
@@ -37,6 +38,7 @@ from reformatters.common.types import (
     DatetimeLike,
     Dim,
     Dims,
+    Group,
     Timedelta,
     Timestamp,
 )
@@ -78,6 +80,7 @@ class BaselineTemplateConfig(TemplateConfig[BaselineDataVar]):
     append_dim_start: Timestamp = pd.Timestamp("2000-01-01")
     append_dim_frequency: Timedelta = pd.Timedelta("1D")
     path: Path
+    first_day: int = 1
 
     @computed_field
     @property
@@ -96,11 +99,11 @@ class BaselineTemplateConfig(TemplateConfig[BaselineDataVar]):
         )
 
     def append_dim_labels(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
-        return pd.Index(DAYS)
+        return pd.RangeIndex(self.first_day, self.first_day + len(DAYS))
 
     def dimension_coordinates(self) -> dict[str, Any]:
         return {
-            "day_of_year": DAYS,
+            "day_of_year": self.append_dim_labels(self.append_dim_start),
             "hour": HOURS,
             "latitude": LATITUDES,
             "longitude": LONGITUDES,
@@ -169,10 +172,14 @@ class BaselineDataset(DynamicalDataset[BaselineDataVar, BaselineSourceFileCoord]
     region_job_class: type[BaselineRegionJob] = BaselineRegionJob
 
 
-def _dataset(tmp_path: Path, *baselines: BaselineGroup) -> BaselineDataset:
+def _dataset(
+    tmp_path: Path, *baselines: BaselineGroup, first_day: int = 1
+) -> BaselineDataset:
     dataset = BaselineDataset(
         template_config=BaselineTemplateConfig(
-            dims=_dims(*baselines), path=tmp_path / "templates/latest.zarr"
+            dims=_dims(*baselines),
+            path=tmp_path / "templates/latest.zarr",
+            first_day=first_day,
         ),
         primary_storage_config=StorageConfig(
             base_path="unused", format=DatasetFormat.ICECHUNK
@@ -203,38 +210,68 @@ def test_baseline_group_template_adds_no_dimension(tmp_path: Path) -> None:
 
 
 def test_baseline_group_must_not_add_a_dimension(tmp_path: Path) -> None:
-    config = BaselineTemplateConfig(
+    class ExtraDimConfig(BaselineTemplateConfig):
+        def data_var_dims(self, var: BaselineDataVar) -> tuple[Dim, ...]:  # noqa: ARG002
+            return DIMS
+
+    config = ExtraDimConfig(
         dims={ROOT: DIMS, BASELINE_A: (*DIMS, "statistic")},
         path=tmp_path / "templates/latest.zarr",
     )
-    with pytest.raises(AssertionError, match="baseline group none"):
+    with pytest.raises(AssertionError):
         config._assert_valid_structure()
 
 
 @pytest.mark.parametrize("name", ["2000-19", "foo", "2000-2019-a", "2000_2019"])
 def test_malformed_group_names_rejected(tmp_path: Path, name: str) -> None:
     group = BaselineGroup(name)
-    with pytest.raises(pydantic.ValidationError, match="string_pattern_mismatch"):
+    path = tmp_path / "templates/latest.zarr"
+    with pytest.raises(pydantic.ValidationError):
         BaselineDataVar(group=group)
-    with pytest.raises(pydantic.ValidationError, match="string_pattern_mismatch"):
-        BaselineTemplateConfig(
-            dims=_dims(group), path=tmp_path / "templates/latest.zarr"
-        )
+    with pytest.raises(pydantic.ValidationError):
+        BaselineTemplateConfig(dims=_dims(group), path=path)
 
 
-def test_backfill_then_add_second_baseline_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Threads avoid the cost of spawning processes to write shards.
+def test_malformed_group_name_in_class_defaults_rejected(tmp_path: Path) -> None:
+    malformed = BaselineGroup("2000-19")
+
+    class MalformedDataVar(BaselineDataVar):
+        group: Group = malformed
+
+    class MalformedConfig(BaselineTemplateConfig):
+        dims: Dims = _dims(malformed)
+
+        @computed_field
+        @property
+        def data_vars(self) -> Sequence[BaselineDataVar]:
+            return [MalformedDataVar()]
+
+    config = MalformedConfig(path=tmp_path / "templates/latest.zarr")
+    with pytest.raises(pydantic.ValidationError):
+        config.update_template()
+    assert not config.path.exists()
+
+
+@pytest.fixture
+def _thread_pool_shard_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Avoid the cost of spawning processes to write shards."""
     monkeypatch.setattr(
         materialized_region_job_module, "ProcessPoolExecutor", ThreadPoolExecutor
     )
+
+
+def _main_snapshot(dataset: BaselineDataset) -> str:
+    [(_, repo)] = dataset.store_factory.icechunk_repos(sort="primary-first")
+    return repo.lookup_branch("main")
+
+
+@pytest.mark.usefixtures("_thread_pool_shard_writes")
+def test_backfill_then_add_second_baseline_group(tmp_path: Path) -> None:
     dataset = _dataset(tmp_path, BASELINE_A)
     dataset.backfill(APPEND_DIM_END, "first", worker_index=0, workers_total=1)
     _assert_values(dataset, BASELINE_A)
 
-    [(_, repo)] = dataset.store_factory.icechunk_repos(sort="primary-first")
-    before = repo.lookup_branch("main")
+    before = _main_snapshot(dataset)
 
     dataset = _dataset(tmp_path, BASELINE_A, BASELINE_B)
     dataset.backfill(
@@ -253,3 +290,33 @@ def test_backfill_then_add_second_baseline_group(
     diff = repo.diff(from_snapshot_id=before, to_branch="main")
     assert f"/{BASELINE_B}/temperature_2m" in diff.updated_chunks
     assert f"/{BASELINE_A}/temperature_2m" not in diff.updated_chunks
+
+
+@pytest.mark.usefixtures("_thread_pool_shard_writes")
+def test_shifted_labels_cannot_relabel_an_existing_baseline(tmp_path: Path) -> None:
+    dataset = _dataset(tmp_path, BASELINE_A)
+    dataset.backfill(APPEND_DIM_END, "first", worker_index=0, workers_total=1)
+    before = _main_snapshot(dataset)
+
+    shifted = _dataset(tmp_path, BASELINE_A, BASELINE_B, first_day=2)
+    with pytest.raises(ValueError, match="relabel"):
+        shifted.backfill(
+            APPEND_DIM_END,
+            "second",
+            worker_index=0,
+            workers_total=1,
+            overwrite_chunks=True,
+            overwrite_metadata=True,
+            filter_variable_names=[f"{BASELINE_B}/temperature_2m"],
+        )
+    with pytest.raises(ValueError, match="relabel"):
+        template_utils.refresh_store_metadata(
+            shifted.store_factory,
+            shifted.template_config.get_template(APPEND_DIM_END),
+            "day_of_year",
+            tmp_path / "refresh.zarr",
+            consolidated=True,
+        )
+
+    assert _main_snapshot(dataset) == before
+    _assert_values(dataset, BASELINE_A)

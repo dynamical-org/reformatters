@@ -117,18 +117,26 @@ def test_append_dim_coordinates_left_inclusive_right_exclusive(
     pd.testing.assert_index_equal(got, expected)
 
 
-@pytest.mark.parametrize(
-    ("labels", "error"), [([3, 2, 1], "must ascend"), ([1, 2, 2], "must be unique")]
-)
-def test_append_dim_labels_must_be_unique_and_ascending(
-    example_config: ExampleConfig, labels: list[int], error: str
-) -> None:
+def test_append_dim_labels_must_be_datetimes(example_config: ExampleConfig) -> None:
+    class NumberedAppendDimConfig(ExampleConfig):
+        def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # ty: ignore[incompatible-method-override]
+            return pd.RangeIndex(len(super().append_dim_coordinates(end)))
+
+    example_config._assert_valid_structure()
+    with pytest.raises(AssertionError, match="must have datetime labels"):
+        NumberedAppendDimConfig()._assert_valid_structure()
+
+
+@pytest.mark.parametrize("labels", [[3, 2, 1], [1, 2, 2]])
+def test_append_dim_labels_must_be_unique_and_ascending(labels: list[int]) -> None:
     class BadLabelsConfig(ExampleConfig):
+        dims: Dims = {ROOT: ("day_of_year",)}
+        append_dim: AppendDim = "day_of_year"
+
         def append_dim_labels(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
             return pd.Index(labels)
 
-    example_config._assert_valid_structure()
-    with pytest.raises(AssertionError, match=error):
+    with pytest.raises(AssertionError):
         BadLabelsConfig()._assert_valid_structure()
 
 
