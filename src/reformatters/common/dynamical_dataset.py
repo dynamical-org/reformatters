@@ -30,6 +30,7 @@ from reformatters.common.config import Config
 from reformatters.common.config_models import DataVar
 from reformatters.common.iterating import get_worker_jobs, item
 from reformatters.common.kubernetes import (
+    BackfillCronJob,
     CronJob,
     Job,
     ReformatCronJob,
@@ -103,6 +104,8 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
 
         return [operational_update_cron_job]
         ```
+
+        A dataset with no operational update returns a single `BackfillCronJob`.
         """
         raise NotImplementedError(
             f"Implement `operational_kubernetes_resources` on {self.__class__.__name__}"
@@ -502,17 +505,17 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             log.info("Metadata refresh complete, no chunk data written.")
             return
 
-        reformat_jobs = [
+        cron_jobs = [
             r
             for r in self.operational_kubernetes_resources(image_tag="placeholder")
-            if isinstance(r, ReformatCronJob)
+            if isinstance(r, ReformatCronJob | BackfillCronJob)
         ]
-        assert len(reformat_jobs) == 1, (
-            f"Can't infer kubernetes resources for backfill job from {reformat_jobs}."
+        assert len(cron_jobs) == 1, (
+            f"Can't infer kubernetes resources for backfill job from {cron_jobs}."
         )
-        reformat_job = reformat_jobs[0]
+        cron_job = cron_jobs[0]
 
-        image_tag = docker_image or get_deployed_cronjob_image(reformat_job.name)
+        image_tag = docker_image or get_deployed_cronjob_image(cron_job.name)
         log.info(f"Using image {image_tag}")
 
         if overwrite:
@@ -581,7 +584,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             workers_total=workers_total,
             parallelism=parallelism,
             capacity_type=cluster.capacity_type,
-            **reformat_job.model_dump(
+            **cron_job.model_dump(
                 include={
                     "cpu",
                     "memory",
@@ -1231,6 +1234,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         if issubclass(self.region_job_class, VirtualRegionJob):
             assert not self.template_config.static_groups(), (
                 "Static groups are not yet implemented for virtual datasets"
+            )
+            assert not self.region_job_class.split_dims, (
+                "split_dims is not implemented for virtual datasets"
             )
         if self.rolling_positions is not None and not issubclass(
             self.region_job_class, VirtualRegionJob

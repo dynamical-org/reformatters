@@ -41,7 +41,7 @@ from reformatters.common.config_models import (
     Encoding,
 )
 from reformatters.common.dynamical_dataset import DynamicalDataset
-from reformatters.common.kubernetes import CronJob, ReformatCronJob
+from reformatters.common.kubernetes import BackfillCronJob, CronJob, ReformatCronJob
 from reformatters.common.materialized_region_job import MaterializedRegionJob
 from reformatters.common.monitoring import monitor_cron
 from reformatters.common.region_job import SourceFileCoord
@@ -1276,6 +1276,43 @@ def test_backfill_kubernetes_overwrite_defaults_to_existing_store_end(
     assert "--overwrite-metadata" not in input_str
 
 
+def test_backfill_kubernetes_uses_backfill_cron_job_resources_and_image(
+    kubernetes_backfill_dataset: ExampleDataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cron_job = BackfillCronJob(
+        name="example-dataset-backfill",
+        image="unused",
+        dataset_id="example-dataset",
+        cpu="3",
+        memory="9G",
+        shared_memory="2G",
+    )
+    monkeypatch.setattr(
+        ExampleDataset,
+        "operational_kubernetes_resources",
+        lambda self, image_tag: [cron_job],
+    )
+    monkeypatch.setattr(ExampleDataset, "_open_existing_store", lambda self: None)
+    deployed_image = Mock(return_value="deployed-image")
+    monkeypatch.setattr(dynamical_dataset, "get_deployed_cronjob_image", deployed_image)
+    kubectl = Mock()
+    monkeypatch.setattr(subprocess, "run", kubectl)
+
+    kubernetes_backfill_dataset.backfill_kubernetes()
+
+    deployed_image.assert_called_once_with("example-dataset-backfill")
+    submitted = json.loads(kubectl.call_args.kwargs["input"])
+    assert submitted["kind"] == "Job"
+    pod_spec = submitted["spec"]["template"]["spec"]
+    (container,) = pod_spec["containers"]
+    assert container["image"] == "deployed-image"
+    assert container["resources"]["requests"] == {"cpu": "3", "memory": "9G"}
+    assert {
+        "name": "shared-memory-dir",
+        "emptyDir": {"medium": "Memory", "sizeLimit": "2G"},
+    } in pod_spec["volumes"]
+
+
 def test_backfill_kubernetes_metadata_only_refreshes_without_launching_job(
     monkeypatch: pytest.MonkeyPatch, kubernetes_backfill_dataset: ExampleDataset
 ) -> None:
@@ -1352,6 +1389,13 @@ def test_rolling_positions_requires_virtual_job() -> None:
     assert ExampleVirtualDataset(rolling_positions=2).rolling_positions == 2
     assert ExampleDataset().rolling_positions is None
     assert ExampleVirtualDataset().rolling_positions is None
+
+
+def test_virtual_dataset_rejects_split_dims(monkeypatch: pytest.MonkeyPatch) -> None:
+    ExampleVirtualDataset()
+    monkeypatch.setattr(ExampleVirtualRegionJob, "split_dims", {"latitude": 2})
+    with pytest.raises(ValidationError, match="split_dims"):
+        ExampleVirtualDataset()
 
 
 @pytest.mark.parametrize("existing_size", [None, 0, 2])

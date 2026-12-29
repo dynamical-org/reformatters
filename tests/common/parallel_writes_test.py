@@ -6,11 +6,14 @@ opens a repo session.
 """
 
 import json
+import multiprocessing
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from multiprocessing.synchronize import Barrier, Lock
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
+from unittest.mock import Mock
 
 import dask
 import dask.array
@@ -496,6 +499,177 @@ class TestIcechunkParallelWrites:
         _, repo = repos[0]
         branches = list(repo.list_branches())
         assert branches == ["main"]
+
+
+_TILED_SHAPE = (4, 2, 4, 5, 7)  # var, statistic, time, latitude, longitude
+_TILED_VALUES = np.arange(np.prod(_TILED_SHAPE), dtype=np.float32).reshape(_TILED_SHAPE)
+
+
+class TiledRegionJob(ParallelRegionJob):
+    split_dims: ClassVar[Mapping[Dim, int]] = {"latitude": 4, "longitude": 4}
+
+    def read_data(
+        self, coord: ParallelSourceFileCoord, data_var: ParallelDataVar
+    ) -> ArrayFloat32:
+        var_index = int(data_var.name.removeprefix("var"))
+        return _TILED_VALUES[
+            var_index,
+            :,
+            coord.time.hour,
+            self.split_region["latitude"],
+            self.split_region["longitude"],
+        ]
+
+
+class TiledDataset(ParallelDataset):
+    region_job_class: type[TiledRegionJob] = TiledRegionJob
+
+
+def _tiled_template_ds() -> xr.DataTree:
+    dims = ("statistic", "time", "latitude", "longitude")
+    ds = xr.Dataset(
+        {
+            f"var{i}": xr.Variable(
+                dims,
+                dask.array.full(_TILED_SHAPE[1:], np.nan, dtype=np.float32),
+                encoding={
+                    "dtype": "float32",
+                    "chunks": (1, 1, 1, 2),
+                    "shards": (1, 2, 2, 2),
+                    "fill_value": np.nan,
+                },
+            )
+            for i in range(_TILED_SHAPE[0])
+        },
+        coords={
+            "statistic": np.arange(_TILED_SHAPE[1]),
+            "time": pd.date_range("2025-01-01", freq="h", periods=_TILED_SHAPE[2]),
+            "latitude": np.arange(_TILED_SHAPE[3], dtype=np.float64),
+            "longitude": np.arange(_TILED_SHAPE[4], dtype=np.float64),
+        },
+        attrs={"dataset_id": "test-parallel-dataset"},
+    )
+    ds["statistic"].encoding["fill_value"] = -1
+    ds["time"].encoding["fill_value"] = -1
+    ds["latitude"].encoding["fill_value"] = np.nan
+    ds["longitude"].encoding["fill_value"] = np.nan
+    return xr.DataTree.from_dict({"/": ds})
+
+
+def _run_tiled_backfill_worker(
+    dataset: TiledDataset, worker_index: int, workers_total: int
+) -> None:
+    template_ds = _tiled_template_ds()
+    tmp_store = dataset._tmp_store()
+    all_jobs = TiledRegionJob.get_jobs(
+        tmp_store=tmp_store,
+        template_ds=template_ds,
+        append_dim="time",
+        all_data_vars=dataset.template_config.data_vars,
+        reformat_job_name="test",
+    )
+    assert len(all_jobs) == 2 * 4 * 2  # regions x tiles x variable groups
+    dataset._process_region_jobs(
+        all_jobs=all_jobs,
+        worker_index=worker_index,
+        workers_total=workers_total,
+        reformat_job_name="test",
+        template_ds=template_ds,
+        tmp_store=tmp_store,
+        update_template_with_results=False,
+    )
+
+
+def _run_tiled_backfill_process(
+    dataset: TiledDataset,
+    worker_index: int,
+    workers_total: int,
+    base_path: Path,
+    all_written: Barrier,
+    commit_lock: Lock,
+) -> None:
+    commit = storage_module.commit_if_icechunk
+    process_worker_jobs = TiledRegionJob.process_worker_jobs
+
+    # Every worker holds uncommitted writes before any commits, so later commits must
+    # rebase. The lock is needed because Icechunk's local filesystem storage, unlike
+    # an object store, does not support simultaneous commits.
+    def commit_after_all_written(*args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+        all_written.wait(timeout=60)
+        with commit_lock:
+            commit(*args, **kwargs)
+
+    def process_with_overlapping_commits(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr(
+                storage_module, "commit_if_icechunk", commit_after_all_written
+            )
+            return process_worker_jobs(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(storage_module, "_LOCAL_ZARR_STORE_BASE_PATH", base_path)
+        monkeypatch.setattr(
+            TiledRegionJob, "process_worker_jobs", process_with_overlapping_commits
+        )
+        monkeypatch.setattr(
+            materialized_region_job_module, "ProcessPoolExecutor", ThreadPoolExecutor
+        )
+        _run_tiled_backfill_worker(dataset, worker_index, workers_total)
+
+
+def test_concurrent_workers_write_each_tile_in_place_when_append_dim_is_not_first(
+    tmp_path: Path,
+) -> None:
+    dataset = TiledDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        ),
+    )
+    workers_total = 3
+    all_written = multiprocessing.Barrier(workers_total)
+    commit_lock = multiprocessing.Lock()
+    workers = [
+        multiprocessing.Process(
+            target=_run_tiled_backfill_process,
+            args=(dataset, i, workers_total, tmp_path, all_written, commit_lock),
+        )
+        for i in range(workers_total)
+    ]
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=120)
+        assert [worker.exitcode for worker in workers] == [0] * workers_total
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+
+    result = xr.open_zarr(dataset.store_factory.primary_store())
+    for i, expected in enumerate(_TILED_VALUES):
+        np.testing.assert_array_equal(result[f"var{i}"].values, expected)
+
+
+@pytest.mark.parametrize("failing_method", ["download_file", "read_data"])
+def test_raise_source_errors_fails_the_job_and_publishes_nothing(
+    failing_method: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(TiledRegionJob, "raise_source_errors", True)
+    monkeypatch.setattr(
+        TiledRegionJob, failing_method, Mock(side_effect=FileNotFoundError("missing"))
+    )
+    dataset = TiledDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        ),
+    )
+
+    with pytest.raises(FileNotFoundError, match="missing"):
+        _run_tiled_backfill_worker(dataset, worker_index=0, workers_total=1)
+
+    assert dataset._open_existing_store() is None
 
 
 class TestReplicaParallelWrites:

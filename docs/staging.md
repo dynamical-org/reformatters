@@ -83,7 +83,7 @@ uv run main cleanup-staging noaa-gfs-forecast 0.3.0 --force
 ```
 
 This deletes:
-- Kubernetes cronjob (`stage-noaa-gfs-forecast-v0-3-0-update`)
+- Kubernetes cronjob (`stage-noaa-gfs-forecast-v0-3-0-update`, or `-backfill` for a dataset with no operational update)
 - The remote git branch (`stage/noaa-gfs-forecast/v0.3.0`)
 
 The next deploy removes deleted CronJobs from the trigger Role; their kubernetes admission bindings remain and deny missing templates.

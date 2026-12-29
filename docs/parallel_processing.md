@@ -6,11 +6,12 @@ How reformatters parallelizes work across Kubernetes indexed jobs while ensuring
 
 Both backfills and operational updates distribute work across multiple workers using Kubernetes indexed jobs. Each worker independently computes the full list of jobs, then deterministically selects its subset per its region job class's `worker_assignment` policy — no coordinator or job queue needed.
 
-Work is split along two axes:
+Work is split along three axes:
 - **Regions** — slices along the append dimension (typically one shard each)
+- **Split regions** — slices along other dimensions, controlled by `split_dims` (materialized only, not split by default). Set it when one job per append-dim region would need too much memory or time. Each extent is a multiple of the shard size, so no two jobs write the same shard.
 - **Variable groups** — subsets of data variables, controlled by `max_vars_per_job`
 
-The Cartesian product of regions and variable groups produces the full job list, in canonical append-dim order. `iterating.get_worker_jobs` partitions it per the region job class's `worker_assignment`, each mode owning its own ordering + selection: the default `"spread"` permutes the list with `spread_evenly` then gives each worker every Nth job; virtual region jobs use `"contiguous"` and each worker gets one contiguous block in list order.
+The Cartesian product of regions, split regions and variable groups produces the full job list, in canonical append-dim order. `iterating.get_worker_jobs` partitions it per the region job class's `worker_assignment`, each mode owning its own ordering + selection: the default `"spread"` permutes the list with `spread_evenly` then gives each worker every Nth job; virtual region jobs use `"contiguous"` and each worker gets one contiguous block in list order.
 
 ### Append dim region spreading and worker assignment
 

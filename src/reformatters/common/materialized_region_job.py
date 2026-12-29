@@ -52,6 +52,9 @@ class MaterializedRegionJob(
 
     expected_unavailable_window: ClassVar[timedelta] = timedelta(hours=48)
 
+    # Fail the job on any download or read error rather than leaving the fill value.
+    raise_source_errors: ClassVar[bool] = False
+
     # Subclasses can override this to control download parallelism
     # This particularly useful of the data source cannot handle a large number of concurrent requests
     download_parallelism: int = (os.cpu_count() or 1) * 2
@@ -279,9 +282,8 @@ class MaterializedRegionJob(
                         upload_executor.submit(
                             copy_data_var,
                             data_var.path,
-                            self.region,
+                            {self.append_dim: self.region, **self.split_region},
                             output_region_ds,
-                            self.append_dim,
                             self.tmp_store,
                             primary_store,
                             replica_stores=replica_stores,
@@ -303,7 +305,7 @@ class MaterializedRegionJob(
         var_paths = [v.path for v in self.data_vars]
         ds: xr.Dataset = flatten_groups(self.template_ds, include_static=False)[
             var_paths
-        ]
+        ].isel(self.split_region)
         processing_region = self.get_processing_region()
         processing_region_ds = ds.isel({self.append_dim: processing_region})
         output_region_ds = ds.isel({self.append_dim: self.region})
@@ -334,6 +336,8 @@ class MaterializedRegionJob(
             except SourceAccessError:
                 raise
             except Exception as e:
+                if self.raise_source_errors:
+                    raise
                 updated_coord = replace(coord, status=SourceFileStatus.DownloadFailed)
 
                 # Recent unavailable files log quietly; older file failures reach error reporting.
@@ -414,6 +418,8 @@ class MaterializedRegionJob(
                 except SourceAccessError:
                     raise
                 except Exception:
+                    if self.raise_source_errors:
+                        raise
                     log.exception(f"Read failed {coord.downloaded_path}")
                     updated_coords[index] = replace(
                         coord, status=SourceFileStatus.ReadFailed

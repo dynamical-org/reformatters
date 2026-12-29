@@ -125,7 +125,7 @@ Base class: `src/reformatters/common/dynamical_dataset.py`, commented example su
 **Brings together** a `TemplateConfig` and `RegionJob` class, plus storage and operational configuration. Key responsibilities:
 - Declare `template_config` and `region_job_class`
 - Configure `primary_storage_config` and optional `replica_storage_configs`. Every new store is icechunk; zarr v3 is deprecated.
-- Implement `operational_kubernetes_resources()` - define the update cron job
+- Implement `operational_kubernetes_resources()` - define the update cron job, or a suspended `BackfillCronJob` for a dataset with no operational update
 - Implement `validators()` - return the operational validation checks for the dataset
 
 ## Operational update timing
@@ -167,7 +167,7 @@ Run via `uv run main`.
 
 Both backfills and operational updates distribute work across Kubernetes indexed jobs. Every worker independently computes the same ordered list of all jobs, then deterministically selects its subset. No coordinator or job queue is needed.
 
-1. **Job generation**: `RegionJob.get_jobs()` creates all jobs by combining regions (shard slices along append dim) × variable groups (controlled by `max_vars_per_job`), with optional filters.
+1. **Job generation**: `RegionJob.get_jobs()` creates all jobs by combining regions (shard slices along append dim) × split regions (slices along the materialized-only `split_dims`, none by default) × variable groups (controlled by `max_vars_per_job`), with optional filters.
 
 2. **Worker assignment**: `get_worker_jobs(all_jobs, worker_index, workers_total, worker_assignment=...)` distributes the append-dim-ordered jobs per the region job class's `worker_assignment` classvar — `"spread"` (bit-reversal permute then round-robin, the default) or `"contiguous"` (append-dim blocks, used by virtual region jobs to bound icechunk manifest rewrites).
 

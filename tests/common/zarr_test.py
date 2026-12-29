@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -313,7 +314,7 @@ def test_copy_data_var_copies_chunks_to_primary(tmp_path: Path) -> None:
     data_var_name = "temperature_2m"
     chunk_dir = tmp_store / data_var_name / "c" / "0"
     chunk_dir.mkdir(parents=True)
-    chunk_file = chunk_dir / "0.0"
+    chunk_file = chunk_dir / "0"
     chunk_file.write_bytes(b"chunk-data")
 
     primary_store = zarr.storage.LocalStore(tmp_path / "primary.zarr", read_only=False)
@@ -331,16 +332,15 @@ def test_copy_data_var_copies_chunks_to_primary(tmp_path: Path) -> None:
 
     copy_data_var(
         data_var_name,
-        slice(0, 1),
+        {"time": slice(0, 1)},
         template_ds,
-        "time",
         tmp_store,
         primary_store,
     )
 
     # For a LocalStore, copied chunks are stored as files on disk
     primary_store_dir = tmp_path / "primary.zarr"
-    assert (primary_store_dir / data_var_name / "c" / "0" / "0.0").exists()
+    assert (primary_store_dir / data_var_name / "c" / "0" / "0").exists()
 
 
 def test_copy_data_var_copies_to_replicas_before_primary(
@@ -349,7 +349,9 @@ def test_copy_data_var_copies_to_replicas_before_primary(
 ) -> None:
     call_order: list[str] = []
 
-    def fake_copy_chunks(tmp_store: Path, relative_dir: str, store: Store) -> None:
+    def fake_copy_chunks(
+        tmp_store: Path, shard_keys: Sequence[str], store: Store
+    ) -> None:
         if store is mock_replica:
             call_order.append("replica")
         else:
@@ -375,15 +377,88 @@ def test_copy_data_var_copies_to_replicas_before_primary(
 
     copy_data_var(
         "temperature_2m",
-        slice(0, 2),
+        {"time": slice(0, 2)},
         template_ds,
-        "time",
         tmp_store,
         mock_primary,
         replica_stores=[mock_replica],
     )
 
     assert call_order == ["replica", "primary"]
+
+
+def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
+    tmp_path: Path,
+) -> None:
+    tmp_store = tmp_path / "tmp.zarr"
+    all_keys = {
+        f"group/var/c/{statistic}/{t}/{lat}/{lon}"
+        for statistic in range(3)
+        for t in range(2)
+        for lat in range(3)
+        for lon in range(4)
+    }
+    for key in all_keys:
+        (tmp_store / key).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_store / key).write_bytes(key.encode())
+    region = {"time": slice(2, 4), "longitude": slice(4, 8)}
+    full_ds = xr.Dataset(
+        {
+            "group/var": xr.Variable(
+                ("statistic", "time", "latitude", "longitude"),
+                np.zeros((3, 4, 5, 7), dtype=np.float32),
+                encoding={"shards": (1, 2, 2, 2), "chunks": (1, 1, 1, 1)},
+            )
+        }
+    )
+
+    copy_data_var(
+        "group/var",
+        region,
+        full_ds.isel(region),
+        tmp_store,
+        zarr.storage.LocalStore(tmp_path / "primary.zarr", read_only=False),
+    )
+
+    def files(store: Path) -> set[str]:
+        return {str(p.relative_to(store)) for p in store.rglob("*") if p.is_file()}
+
+    expected = {
+        f"group/var/c/{statistic}/1/{lat}/{lon}"
+        for statistic in range(3)
+        for lat in range(3)
+        for lon in (2, 3)
+    }
+    assert files(tmp_path / "primary.zarr") == expected
+    assert files(tmp_store) == all_keys - expected
+
+
+def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> None:
+    tmp_store = tmp_path / "tmp.zarr"
+    (tmp_store / "var/c/0").mkdir(parents=True)
+    for latitude in (0, 2):
+        (tmp_store / f"var/c/0/{latitude}").write_bytes(b"shard")
+    template_ds = xr.Dataset(
+        {
+            "var": xr.Variable(
+                ("time", "latitude"),
+                np.zeros((1, 3), dtype=np.float32),
+                encoding={"shards": (1, 1), "chunks": (1, 1)},
+            )
+        }
+    )
+    primary = tmp_path / "primary.zarr"
+
+    copy_data_var(
+        "var",
+        {"time": slice(0, 1)},
+        template_ds,
+        tmp_store,
+        zarr.storage.LocalStore(primary, read_only=False),
+    )
+
+    assert {p.name for p in (primary / "var/c/0").iterdir()} == {"0", "2"}
+    assert not any((tmp_store / "var/c/0").iterdir())
 
 
 # --- assert_fill_values_set tests ---
