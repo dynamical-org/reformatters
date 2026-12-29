@@ -1,0 +1,20 @@
+{
+  "attributes": {
+    "dataset_id": "noaa-gefs-climatology",
+    "dataset_version": "0.1.0",
+    "name": "NOAA GEFS climatology",
+    "description": "Statistics by day of year and hour of the weather analysis from the Global Ensemble Forecast System (GEFS) operated by NOAA NWS NCEP.",
+    "attribution": "NOAA NWS NCEP GEFS data processed by dynamical.org from NOAA Open Data Dissemination archives.",
+    "license": "CC-BY-4.0",
+    "spatial_domain": "Global",
+    "spatial_resolution": "0.25 degrees (~20km)",
+    "time_domain": "Baseline years 2000-2019",
+    "time_resolution": "Day of year and hour, 3 hourly",
+    "baseline_start_year": 2000,
+    "baseline_end_year": 2019,
+    "source_dataset_id": "noaa-gefs-analysis",
+    "source_snapshot_id": "XFY386MSST9FGJMG1VYG"
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

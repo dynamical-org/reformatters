@@ -1278,6 +1278,8 @@ def test_ecmwf_parameter_compliance(
 # Format: (variable_or_coord_name, attribute_name, dataset_id)
 # These are intentional exceptions where source data conventions differ.
 CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
+    # Statistics over pooled times rather than over ensemble members.
+    ("statistic", "long_name", "noaa-gefs-climatology"),
     # GRIB's TCDC, and so ECMWF's tcc, names both the column total and the fraction
     # within a single layer. GFS publishes both, at "entire atmosphere" and at
     # "boundary layer cloud layer", so one dataset carries the two meanings.
@@ -1648,6 +1650,7 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
     ("total_cloud_cover_atmosphere", "step_type", "noaa-gfs-forecast"),
     ("total_cloud_cover_atmosphere", "step_type", "noaa-gfs-analysis"),
     ("total_cloud_cover_atmosphere", "step_type", "noaa-gefs-analysis"),
+    ("total_cloud_cover_atmosphere", "step_type", "noaa-gefs-climatology"),
     (
         "total_cloud_cover_atmosphere",
         "step_type",

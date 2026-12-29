@@ -10,7 +10,7 @@ from zarr.storage import MemoryStore
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
 from reformatters.common.dynamical_dataset import DynamicalDataset
-from reformatters.common.kubernetes import ReformatCronJob
+from reformatters.common.kubernetes import BackfillCronJob, ReformatCronJob
 from reformatters.common.materialized_region_job import MaterializedRegionJob
 from reformatters.common.storage import DatasetFormat
 from reformatters.common.validation import CheckCurrentData
@@ -42,6 +42,10 @@ _OPERATIONAL_MATERIALIZED_DATASETS = [
     for ds in DYNAMICAL_DATASETS
     if issubclass(ds.region_job_class, MaterializedRegionJob)
     and ds.dataset_id not in _STATIC_MATERIALIZED_IDS
+    and not any(
+        isinstance(cron, BackfillCronJob)
+        for cron in ds.operational_kubernetes_resources("test")
+    )
 ]
 _DERIVED_ENDS = {
     "noaa-gfs-analysis": "2026-10-26T19:00",

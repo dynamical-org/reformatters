@@ -38,9 +38,12 @@ def roundtrip_template_path(
     dataset: DynamicalDataset[Any, Any], updated_template_path: Path
 ) -> Path:
     template_config = dataset.template_config
-    dim_coords = template_config.dimension_coordinates()
-    append_dim_coords = dim_coords[template_config.append_dim]
-    end_time = append_dim_coords[-1] + pd.Timedelta(milliseconds=1)
+    labels = template_config.dimension_coordinates()[template_config.append_dim]
+    end_time = (
+        labels[-1] + pd.Timedelta(milliseconds=1)
+        if isinstance(labels, pd.DatetimeIndex)
+        else template_config.append_dim_start  # Unused by fixed labels
+    )
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setattr(
             type(template_config), "template_path", lambda _self: updated_template_path
