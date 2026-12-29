@@ -60,10 +60,8 @@ def archive_initialization(
 ) -> bool:
     """Transfer the selections of `init_time` that are not already archived.
 
-    An initialization ECDS has not published by `publication_deadline` is skipped, so
-    a caller working backwards through recent initializations reaches the older,
-    published ones. Return whether every selection is archived, including those
-    already present.
+    Return whether every selection is archived, including those already present.
+    Skip an initialization ECDS has not published by `publication_deadline`.
 
     Args:
         init_time: The initialization to archive. ECMWF S2S initializes at 00 UTC only.
@@ -94,15 +92,14 @@ def archive_initialization(
         for selection in selections
         if selection.file_name not in archived_file_names
     ]
+    if not pending:
+        return True
     log.info(
         "%d of %d selections still to archive for %s",
         len(pending),
         len(selections),
         init_time_str,
     )
-    if not pending:
-        return True
-
     # Checked over every selection, not the pending subset: an initialization only
     # counts as unpublished when ECDS holds none of it.
     availability, seen_partial = _wait_for_publication(
