@@ -21,6 +21,7 @@ src/reformatters/
 │   ├── region_job.py        # RegionJob base class
 │   ├── materialized_region_job.py # MaterializedRegionJob base class
 │   ├── virtual_region_job.py # VirtualRegionJob base class
+│   ├── climatology/         # Statistics, TemplateConfig and RegionJob bases for climatology datasets
 │   ├── config_models.py     # DataVar, Coordinate, etc.
 │   ├── iterating.py         # Parallelization helpers (get_worker_jobs)
 │   ├── kubernetes.py        # Job/CronJob definitions
@@ -141,6 +142,8 @@ Follow [operational update timing](docs/operational_update_timing.md) when choos
 1. **Forecast dataset** Dimensions init_time, lead_time, latitude/y, longitude/x (or `cell`) [, ensemble_member].
 
 2. **Analysis dataset** Dimensions time, latitude/y, longitude/x (or `cell`) [, ensemble_member]. When creating an analysis dataset from a forecast archive we take the shortest available lead time, flattening the init_time and lead_time dims into a single time dim.
+
+3. **Climatology dataset** Dimensions statistic, day_of_year, hour, latitude/y, longitude/x (or `cell`). Statistics of a published analysis dataset, with every variable in a baseline group. Subclass the template config and region job in `src/reformatters/common/climatology/`. A baseline includes only variables its source covers for every year.
 
 **Vertical levels:** Single-level and surface variables live at the dataset root with the level encoded in the variable name (e.g. `temperature_2m`, `pressure_surface`). A variable available on a dense, comparable set of vertical levels does not have a level suffix and instead lives in a zarr group named after its vertical dimension — the group name and dimension name are the same (`pressure_level`, `model_level`, `height_above_mean_sea_level`, `depth_below_ground`; others may be added as needed), e.g. `pressure_level/temperature` is a variable with dimensions (time, latitude, longitude, pressure_level). Dimension coordinates shared with the root (time, lead time, latitude/longitude, ensemble_member, spatial_ref) are duplicated into each vertical group so a group can be opened on its own. A vertical group with no variables is omitted. A variable's group is a per-variable property (it sets the variable's zarr path and dims), not a job boundary. Both materialized and virtual datasets support vertical groups; the write paths key variables by `DataVar.path` (`group/name`, or `name` at root), which is also the variable's zarr store path.
 
