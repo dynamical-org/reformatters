@@ -501,7 +501,7 @@ class TestIcechunkParallelWrites:
         assert branches == ["main"]
 
 
-_TILED_SHAPE = (4, 4, 5, 7)  # var, time, latitude, longitude
+_TILED_SHAPE = (4, 2, 4, 5, 7)  # var, statistic, time, latitude, longitude
 _TILED_VALUES = np.arange(np.prod(_TILED_SHAPE), dtype=np.float32).reshape(_TILED_SHAPE)
 
 
@@ -514,6 +514,7 @@ class TiledRegionJob(ParallelRegionJob):
         var_index = int(data_var.name.removeprefix("var"))
         return _TILED_VALUES[
             var_index,
+            :,
             coord.time.hour,
             self.split_region["latitude"],
             self.split_region["longitude"],
@@ -525,7 +526,7 @@ class TiledDataset(ParallelDataset):
 
 
 def _tiled_template_ds() -> xr.DataTree:
-    dims = ("time", "latitude", "longitude")
+    dims = ("statistic", "time", "latitude", "longitude")
     ds = xr.Dataset(
         {
             f"var{i}": xr.Variable(
@@ -533,20 +534,22 @@ def _tiled_template_ds() -> xr.DataTree:
                 dask.array.full(_TILED_SHAPE[1:], np.nan, dtype=np.float32),
                 encoding={
                     "dtype": "float32",
-                    "chunks": (1, 1, 2),
-                    "shards": (2, 2, 2),
+                    "chunks": (1, 1, 1, 2),
+                    "shards": (1, 2, 2, 2),
                     "fill_value": np.nan,
                 },
             )
             for i in range(_TILED_SHAPE[0])
         },
         coords={
-            "time": pd.date_range("2025-01-01", freq="h", periods=_TILED_SHAPE[1]),
-            "latitude": np.arange(_TILED_SHAPE[2], dtype=np.float64),
-            "longitude": np.arange(_TILED_SHAPE[3], dtype=np.float64),
+            "statistic": np.arange(_TILED_SHAPE[1]),
+            "time": pd.date_range("2025-01-01", freq="h", periods=_TILED_SHAPE[2]),
+            "latitude": np.arange(_TILED_SHAPE[3], dtype=np.float64),
+            "longitude": np.arange(_TILED_SHAPE[4], dtype=np.float64),
         },
         attrs={"dataset_id": "test-parallel-dataset"},
     )
+    ds["statistic"].encoding["fill_value"] = -1
     ds["time"].encoding["fill_value"] = -1
     ds["latitude"].encoding["fill_value"] = np.nan
     ds["longitude"].encoding["fill_value"] = np.nan
@@ -614,7 +617,9 @@ def _run_tiled_backfill_process(
         _run_tiled_backfill_worker(dataset, worker_index, workers_total)
 
 
-def test_concurrent_workers_write_each_tile_in_its_place(tmp_path: Path) -> None:
+def test_concurrent_workers_write_each_tile_in_place_when_append_dim_is_not_first(
+    tmp_path: Path,
+) -> None:
     dataset = TiledDataset(
         primary_storage_config=StorageConfig(
             base_path=str(tmp_path), format=DatasetFormat.ICECHUNK

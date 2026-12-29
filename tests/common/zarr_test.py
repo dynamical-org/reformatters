@@ -387,10 +387,13 @@ def test_copy_data_var_copies_to_replicas_before_primary(
     assert call_order == ["replica", "primary"]
 
 
-def test_copy_data_var_leaves_other_regions_shards_alone(tmp_path: Path) -> None:
+def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
+    tmp_path: Path,
+) -> None:
     tmp_store = tmp_path / "tmp.zarr"
     all_keys = {
-        f"group/var/c/{t}/{lat}/{lon}"
+        f"group/var/c/{statistic}/{t}/{lat}/{lon}"
+        for statistic in range(3)
         for t in range(2)
         for lat in range(3)
         for lon in range(4)
@@ -402,9 +405,9 @@ def test_copy_data_var_leaves_other_regions_shards_alone(tmp_path: Path) -> None
     full_ds = xr.Dataset(
         {
             "group/var": xr.Variable(
-                ("time", "latitude", "longitude"),
-                np.zeros((4, 5, 7), dtype=np.float32),
-                encoding={"shards": (2, 2, 2), "chunks": (1, 1, 1)},
+                ("statistic", "time", "latitude", "longitude"),
+                np.zeros((3, 4, 5, 7), dtype=np.float32),
+                encoding={"shards": (1, 2, 2, 2), "chunks": (1, 1, 1, 1)},
             )
         }
     )
@@ -420,7 +423,12 @@ def test_copy_data_var_leaves_other_regions_shards_alone(tmp_path: Path) -> None
     def files(store: Path) -> set[str]:
         return {str(p.relative_to(store)) for p in store.rglob("*") if p.is_file()}
 
-    expected = {f"group/var/c/1/{lat}/{lon}" for lat in range(3) for lon in (2, 3)}
+    expected = {
+        f"group/var/c/{statistic}/1/{lat}/{lon}"
+        for statistic in range(3)
+        for lat in range(3)
+        for lon in (2, 3)
+    }
     assert files(tmp_path / "primary.zarr") == expected
     assert files(tmp_store) == all_keys - expected
 
