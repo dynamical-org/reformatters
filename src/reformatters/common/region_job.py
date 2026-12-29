@@ -441,10 +441,10 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         append_dim: AppendDim,
         kind: Literal["shards", "chunks"],
     ) -> list[dict[Dim, slice]]:
-        """Every combination of slices along split_dims."""
         dim_slices = []
         for dim, extent in cls.split_dims.items():
             assert dim != append_dim, f"split_dims cannot include {append_dim}"
+            assert extent > 0, f"split_dims {dim} extent {extent} must be positive"
             for path, da in template_arrays:
                 assert dim in da.dims, f"{path} has no {dim} dimension to split"
                 assert extent % da.encoding[kind][da.dims.index(dim)] == 0, (
@@ -481,7 +481,8 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         split = "".join(
             f", {dim}=({s.start}, {s.stop})" for dim, s in self.split_region.items()
         )
-        return f"{type(self).__name__}(region=({self.region.start}, {self.region.stop}){split}, data_vars={[v.name for v in self.data_vars]})"
+        data_vars = [v.path if self.split_region else v.name for v in self.data_vars]
+        return f"{type(self).__name__}(region=({self.region.start}, {self.region.stop}){split}, {data_vars=})"
 
 
 def _last_append_label(location: CoordinateValue | slice) -> CoordinateValue:

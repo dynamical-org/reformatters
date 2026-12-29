@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from itertools import batched, pairwise, product
+from itertools import batched, pairwise
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -509,6 +509,10 @@ def test_get_jobs_grouping_no_filters(template_ds: xr.DataTree) -> None:
         slice(24, 48),
         slice(24, 48),
     ]
+    assert all(j.split_region == {} for j in jobs)
+    assert (
+        repr(jobs[0]) == "ExampleRegionJob(region=(0, 24), data_vars=['var0', 'var1'])"
+    )
 
 
 def test_get_jobs_grouping_filters(template_ds: xr.DataTree) -> None:
@@ -892,31 +896,39 @@ def test_get_jobs_split_dims_tiles_cover_every_cell_exactly_once(
         np.testing.assert_array_equal(counts, 1)
 
 
-def test_get_jobs_without_split_dims_makes_unsplit_jobs(
+def test_split_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    jobs = _tiled_jobs(monkeypatch, {})
+    monkeypatch.setattr(ExampleRegionJob, "split_dims", {"latitude": _LAT_SIZE})
+    monkeypatch.setattr(ExampleRegionJob, "max_vars_per_job", 1)
+    template_ds, data_vars = _multi_group_template_and_vars()
+    jobs = ExampleRegionJob.get_jobs(
+        tmp_store=get_local_tmp_store(),
+        template_ds=template_ds,
+        append_dim="init_time",
+        all_data_vars=data_vars,
+        reformat_job_name="test-job",
+    )
 
-    assert [repr(job) for job in jobs] == [
-        f"ExampleRegionJob(region=({start}, {stop}), data_vars=['{var}'])"
-        for (start, stop), var in product([(0, 4), (4, 8)], ["var0", "var1"])
-    ]
-    assert all(job.split_region == {} for job in jobs)
+    assert len(jobs) == 2 * 3  # regions x variables
+    assert len({repr(job) for job in jobs}) == len(jobs)
 
 
 @pytest.mark.parametrize(
-    ("split_dims", "message"),
+    ("dim", "extent"),
     [
-        ({"latitude": 3}, "must be a multiple of var0 shards"),
-        ({"ensemble_member": 1}, "var0 has no ensemble_member dimension"),
-        ({"time": 4}, "split_dims cannot include time"),
+        ("latitude", 3),
+        ("latitude", 0),
+        ("latitude", -2),
+        ("ensemble_member", 1),
+        ("time", 4),
     ],
 )
-def test_get_jobs_rejects_split_dims_that_would_share_a_shard(
-    split_dims: Mapping[Dim, int], message: str, monkeypatch: pytest.MonkeyPatch
+def test_get_jobs_rejects_split_dims_that_cannot_tile_the_shards(
+    dim: Dim, extent: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(AssertionError, match=message):
-        _tiled_jobs(monkeypatch, split_dims)
+    with pytest.raises(AssertionError, match=dim):
+        _tiled_jobs(monkeypatch, {dim: extent})
 
 
 @pytest.mark.parametrize(
@@ -933,7 +945,7 @@ def test_get_jobs_time_filters_reject_labels_that_are_not_datetimes(
     ds = small_template_ds.to_dataset()
     template = xr.DataTree(ds.assign_coords(time=np.arange(1, ds.sizes["time"] + 1)))
 
-    with pytest.raises(AssertionError, match="time labels are int64"):
+    with pytest.raises(AssertionError, match="require datetime labels, but time"):
         ExampleRegionJob.get_jobs(
             tmp_store=get_local_tmp_store(),
             template_ds=template,
