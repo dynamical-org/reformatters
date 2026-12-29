@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from itertools import batched, pairwise, product
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 import dask
@@ -916,6 +917,31 @@ def test_get_jobs_rejects_split_dims_that_would_share_a_shard(
 ) -> None:
     with pytest.raises(AssertionError, match=message):
         _tiled_jobs(monkeypatch, split_dims)
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"filter_start": pd.Timestamp("2025-01-01")},
+        {"filter_end": pd.Timestamp("2025-01-01")},
+        {"filter_contains": [pd.Timestamp("2025-01-01")]},
+    ],
+)
+def test_get_jobs_time_filters_reject_labels_that_are_not_datetimes(
+    filters: dict[str, Any], small_template_ds: xr.DataTree
+) -> None:
+    ds = small_template_ds.to_dataset()
+    template = xr.DataTree(ds.assign_coords(time=np.arange(1, ds.sizes["time"] + 1)))
+
+    with pytest.raises(AssertionError, match="time labels are int64"):
+        ExampleRegionJob.get_jobs(
+            tmp_store=get_local_tmp_store(),
+            template_ds=template,
+            append_dim="time",
+            all_data_vars=[ExampleDataVar(name=str(name)) for name in ds.data_vars],
+            reformat_job_name="test-job",
+            **filters,
+        )
 
 
 class TestFilterStartEdgeCases:

@@ -371,6 +371,10 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
             or filter_contains is not None
         ):
             coord_values = template_ds.coords[append_dim].values
+            assert np.issubdtype(coord_values.dtype, np.datetime64), (
+                "filter_start, filter_end and filter_contains require datetime labels, "
+                f"but {append_dim} labels are {coord_values.dtype}"
+            )
             shard_size = regions[0].stop - regions[0].start
             n_shards = len(regions)
 
