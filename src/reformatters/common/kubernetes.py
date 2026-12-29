@@ -378,6 +378,8 @@ class BackfillCronJob(CronJob):
     Always suspended, so deploying it never starts a run.
     """
 
+    model_config = pydantic.ConfigDict(validate_assignment=True)
+
     name: Annotated[CronJobName, pydantic.Field(pattern=r".+-backfill$")]
     schedule: str = "0 0 * * *"
     command: Sequence[str] = ["backfill"]
@@ -385,10 +387,11 @@ class BackfillCronJob(CronJob):
     parallelism: int = 1
     suspend: bool = True
 
-    @pydantic.model_validator(mode="after")
-    def _validate_suspended(self) -> Self:
-        assert self.suspend, "BackfillCronJob must be suspended"
-        return self
+    @pydantic.field_validator("suspend")
+    @classmethod
+    def _validate_suspended(cls, suspend: bool) -> bool:
+        assert suspend, "BackfillCronJob must be suspended"
+        return suspend
 
 
 def load_secret(secret_name: str) -> dict[str, Any]:

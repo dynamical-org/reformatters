@@ -362,6 +362,9 @@ def test_backfill_cron_job_cannot_be_unsuspended() -> None:
     assert cron.as_kubernetes_object()["spec"]["suspend"] is True
     with pytest.raises(ValidationError, match="must be suspended"):
         BackfillCronJob.model_validate(cron.model_dump() | {"suspend": False})
+    with pytest.raises(ValidationError, match="must be suspended"):
+        cron.suspend = False
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
 
 
 def test_do_not_disrupt_annotation_on_every_job() -> None:
