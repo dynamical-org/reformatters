@@ -73,6 +73,7 @@ def copy_data_var(
     `data_var_path` is the variable's zarr path (`group/name`, or `name` at root),
     which is both its store-relative directory and its key in `template_ds`.
     `region` locates `template_ds` within the full array; dims it omits are whole.
+    Shards that are not in `tmp_store` are skipped.
     """
     var = template_ds[data_var_path]
     shard_ranges = []
@@ -88,6 +89,7 @@ def copy_data_var(
         for index in product(*shard_ranges)
     ]
     summary = f"{shard_keys[0]} to {shard_keys[-1]}"
+    shard_keys = [key for key in shard_keys if (tmp_store / key).exists()]
 
     for replica_store in replica_stores:
         log.info(

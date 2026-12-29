@@ -433,28 +433,32 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
     assert files(tmp_store) == all_keys - expected
 
 
-def test_copy_data_var_raises_when_a_shard_was_not_written(tmp_path: Path) -> None:
+def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> None:
     tmp_store = tmp_path / "tmp.zarr"
     (tmp_store / "var/c/0").mkdir(parents=True)
-    (tmp_store / "var/c/0/0").write_bytes(b"shard")
+    for latitude in (0, 2):
+        (tmp_store / f"var/c/0/{latitude}").write_bytes(b"shard")
     template_ds = xr.Dataset(
         {
             "var": xr.Variable(
                 ("time", "latitude"),
-                np.zeros((1, 2), dtype=np.float32),
+                np.zeros((1, 3), dtype=np.float32),
                 encoding={"shards": (1, 1), "chunks": (1, 1)},
             )
         }
     )
+    primary = tmp_path / "primary.zarr"
 
-    with pytest.raises(FileNotFoundError):
-        copy_data_var(
-            "var",
-            {"time": slice(0, 1)},
-            template_ds,
-            tmp_store,
-            zarr.storage.LocalStore(tmp_path / "primary.zarr", read_only=False),
-        )
+    copy_data_var(
+        "var",
+        {"time": slice(0, 1)},
+        template_ds,
+        tmp_store,
+        zarr.storage.LocalStore(primary, read_only=False),
+    )
+
+    assert {p.name for p in (primary / "var/c/0").iterdir()} == {"0", "2"}
+    assert not any((tmp_store / "var/c/0").iterdir())
 
 
 # --- assert_fill_values_set tests ---
