@@ -77,3 +77,13 @@ def test_cloud_ceiling_comment_names_the_masked_range(
     assert ceiling.internal_attrs.not_applicable_above == 19_000
     assert ceiling.attrs.comment is not None
     assert "19,000m" in ceiling.attrs.comment
+
+
+def test_long_tailed_variables_pool_a_wider_window(
+    template_config: NoaaGefsClimatologyTemplateConfig,
+) -> None:
+    assert {
+        var.name
+        for var in template_config.data_vars
+        if var.internal_attrs.window_half_width_days == 14
+    } == {"precipitation_surface", "geopotential_height_cloud_ceiling"}

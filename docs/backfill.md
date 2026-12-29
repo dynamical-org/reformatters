@@ -27,10 +27,10 @@ Pick the operation by what you're doing (action operation name / equivalent CLI 
 
 ## Check a dataset with no operational update
 
-Nothing validates a dataset whose only cron job is a `BackfillCronJob` on a schedule. After each backfill, run its validators, which include the check that every shard was written:
+Nothing runs validation for a dataset whose only cron job is a `BackfillCronJob`. After each backfill, run its validators, which include the check that every shard was written:
 
 ```sh
-DYNAMICAL_ENV=prod uv run main <dataset-id> validate <any run name>
+DYNAMICAL_ENV=prod uv run main <dataset-id> validate <reformat-job-name>
 ```
 
 ## Prepare a private Icechunk branch

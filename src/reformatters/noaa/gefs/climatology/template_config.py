@@ -57,7 +57,9 @@ class NoaaGefsClimatologyTemplateConfig(ClimatologyTemplateConfig):
         compressors=[BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE],
     )
 
-    long_tailed_vars: ClassVar[frozenset[str]] = frozenset({"precipitation_surface"})
+    long_tailed_vars: ClassVar[frozenset[str]] = frozenset(
+        {"precipitation_surface", "geopotential_height_cloud_ceiling"}
+    )
     not_applicable_above: ClassVar[Mapping[str, float]] = {
         "geopotential_height_cloud_ceiling": _NO_CEILING_ABOVE_M
     }

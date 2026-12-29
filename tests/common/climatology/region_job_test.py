@@ -473,7 +473,7 @@ def test_source_error_fails_the_job_and_publishes_nothing(
     assert dataset._open_existing_store() is None
 
 
-def test_validate_fails_when_a_shard_was_never_written(
+def test_validate_fails_when_the_job_writing_counts_never_ran(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     snapshot_id = _write_source(_source_ds(), tmp_path / "source.icechunk")
@@ -482,9 +482,13 @@ def test_validate_fails_when_a_shard_was_never_written(
     )
     get_jobs = SyntheticRegionJob.get_jobs
     monkeypatch.setattr(
-        SyntheticRegionJob, "get_jobs", lambda **kwargs: get_jobs(**kwargs)[:-1]
+        SyntheticRegionJob, "get_jobs", lambda **kwargs: get_jobs(**kwargs)[1:]
     )
     _backfill_locally(dataset)
+    ds = xr.open_zarr(
+        dataset.store_factory.primary_store(), group="2000-2001", chunks=None
+    )
+    assert ds["temperature_count"].isnull().all()
     monitor = Mock()
     operational.register_run_monitor(monitor)
 
