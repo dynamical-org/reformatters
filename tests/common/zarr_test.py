@@ -433,6 +433,30 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
     assert files(tmp_store) == all_keys - expected
 
 
+def test_copy_data_var_raises_when_a_shard_was_not_written(tmp_path: Path) -> None:
+    tmp_store = tmp_path / "tmp.zarr"
+    (tmp_store / "var/c/0").mkdir(parents=True)
+    (tmp_store / "var/c/0/0").write_bytes(b"shard")
+    template_ds = xr.Dataset(
+        {
+            "var": xr.Variable(
+                ("time", "latitude"),
+                np.zeros((1, 2), dtype=np.float32),
+                encoding={"shards": (1, 1), "chunks": (1, 1)},
+            )
+        }
+    )
+
+    with pytest.raises(FileNotFoundError):
+        copy_data_var(
+            "var",
+            {"time": slice(0, 1)},
+            template_ds,
+            tmp_store,
+            zarr.storage.LocalStore(tmp_path / "primary.zarr", read_only=False),
+        )
+
+
 # --- assert_fill_values_set tests ---
 
 

@@ -1391,6 +1391,13 @@ def test_rolling_positions_requires_virtual_job() -> None:
     assert ExampleVirtualDataset().rolling_positions is None
 
 
+def test_virtual_dataset_rejects_split_dims(monkeypatch: pytest.MonkeyPatch) -> None:
+    ExampleVirtualDataset()
+    monkeypatch.setattr(ExampleVirtualRegionJob, "split_dims", {"latitude": 2})
+    with pytest.raises(ValidationError, match="split_dims"):
+        ExampleVirtualDataset()
+
+
 @pytest.mark.parametrize("existing_size", [None, 0, 2])
 @pytest.mark.parametrize("overwrite", [False, True])
 def test_rolling_backfill_admission(

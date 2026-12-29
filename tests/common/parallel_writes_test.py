@@ -635,11 +635,17 @@ def test_concurrent_workers_write_each_tile_in_place_when_append_dim_is_not_firs
         )
         for i in range(workers_total)
     ]
-    for worker in workers:
-        worker.start()
-    for worker in workers:
-        worker.join(timeout=120)
-    assert [worker.exitcode for worker in workers] == [0] * workers_total
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=120)
+        assert [worker.exitcode for worker in workers] == [0] * workers_total
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
 
     result = xr.open_zarr(dataset.store_factory.primary_store())
     for i, expected in enumerate(_TILED_VALUES):
