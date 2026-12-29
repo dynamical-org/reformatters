@@ -57,7 +57,7 @@ Memory carries two further effects on top of that slope, both small: a rebasing 
 
 **The ceiling is the node, not the request.** Backfill pods set a memory request and no limit, so nothing is killed at the request; the failure is node-pressure eviction. The per-pod ceiling is `node allocatable / min(cpu_allocatable // cpu_request, mem_allocatable // mem_request)`, and `deploy/aws/nodepool.yaml` pins the instance classes, so the smallest class present is knowable before a run starts. Never express a monitoring threshold as a fixed number of gigabytes; compare a node's summed peaks against its own allocatable, across every job sharing it concurrently.
 
-A backfill does not declare its own resources: it copies cpu and memory from the dataset's update `ReformatCronJob`, so changing them is a code change merged to main, and trimming a cron job's request shrinks every future backfill of that dataset.
+A backfill does not declare its own resources: it copies its pod resources from the dataset's update `ReformatCronJob`, or from its `BackfillCronJob` if the dataset has no operational update, so changing them is a code change merged to main, and trimming a cron job's request shrinks every future backfill of that dataset. The default image is the one in that cron job's deployed copy.
 
 **The order to size in:**
 

@@ -5,7 +5,7 @@ import pytest
 
 from reformatters.__main__ import DYNAMICAL_DATASETS
 from reformatters.common.dynamical_dataset import DynamicalDataset
-from reformatters.common.kubernetes import CronJob, ReformatCronJob
+from reformatters.common.kubernetes import BackfillCronJob, CronJob, ReformatCronJob
 from reformatters.common.staging import (
     _MAX_KUBERNETES_NAME_LENGTH,
     rename_cronjob_for_staging,
@@ -104,16 +104,21 @@ def test_every_dataset_stages_within_the_kubernetes_limit(
         assert cronjob.dataset_id == dataset.dataset_id
 
     # cleanup-staging deletes the names it rebuilds from the dataset id, so they must
-    # be the names a staging deploy applies.
-    assert set(staging_cronjob_names(dataset.dataset_id, version)) <= {
-        cronjob.name for cronjob in staged
-    }
+    # include the update or backfill name a staging deploy applies.
+    assert {
+        cronjob.name
+        for cronjob in staged
+        if isinstance(cronjob, ReformatCronJob | BackfillCronJob)
+    } <= set(staging_cronjob_names(dataset.dataset_id, version))
 
 
 class TestStagingCronjobNames:
-    def test_returns_update(self) -> None:
+    def test_returns_update_and_backfill(self) -> None:
         names = staging_cronjob_names("noaa-gfs-forecast", "0.3.0")
-        assert names == ["stage-noaa-gfs-forecast-v0-3-0-update"]
+        assert names == [
+            "stage-noaa-gfs-forecast-v0-3-0-update",
+            "stage-noaa-gfs-forecast-v0-3-0-backfill",
+        ]
 
 
 class TestStagingBranchName:
