@@ -1,7 +1,6 @@
 """A small synthetic climatology run through the real materialized backfill."""
 
 import multiprocessing
-from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -459,14 +458,16 @@ def _backfill_locally(dataset: SyntheticDataset) -> None:
     dataset.backfill(UNUSED_END, "local", worker_index=0, workers_total=1)
 
 
-def test_download_reads_each_source_shard_once(
+def test_download_reads_each_source_byte_range_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = _source_ds()
+    # The tile covers two of the three latitude chunks, so every access to a shard
+    # reads its index
     snapshot_id = _write_source(
         source,
         tmp_path / "source.icechunk",
-        encoding={"temperature": {"chunks": (50, 3, 5), "shards": (100, 3, 5)}},
+        encoding={"temperature": {"chunks": (50, 1, 5), "shards": (100, 3, 5)}},
     )
     # The first label of 2001 is 64 steps into a source shard
     dataset = _dataset(tmp_path, _baseline(2001, 2003, snapshot_id, ["temperature"]))
@@ -479,7 +480,7 @@ def test_download_reads_each_source_shard_once(
     )
     [coord] = job.generate_source_file_coords(xr.Dataset(), job.data_vars)
     monkeypatch.setattr(region_job_module, "DOWNLOAD_DIR", tmp_path)
-    reads: dict[str, list[Any]] = defaultdict(list)
+    reads: list[tuple[str, Any]] = []
     get = icechunk.IcechunkStore.get
 
     async def recording_get(
@@ -489,18 +490,17 @@ def test_download_reads_each_source_shard_once(
         byte_range: Any = None,  # noqa: ANN401
     ) -> Any:  # noqa: ANN401
         if key.startswith("temperature/c/"):
-            reads[key].append(byte_range)
+            reads.append((key, byte_range))
         return await get(self, key, prototype, byte_range)
 
     monkeypatch.setattr(icechunk.IcechunkStore, "get", recording_get)
 
     path = job.download_file(coord)
 
-    shards = [f"temperature/c/{i}/0/0" for i in range(14, 59)]
-    assert set(reads) == set(shards)
-    # The baseline covers only part of the first and last shards
-    whole_shard_read = [None]
-    assert all(reads[shard] == whole_shard_read for shard in shards[1:-1])
+    assert {key for key, _ in reads} == {
+        f"temperature/c/{shard}/0/0" for shard in range(14, 59)
+    }
+    assert len(set(reads)) == len(reads)
     expected = source["temperature"].sel(time=slice("2001", "2003"))[:, :2, :3]
     with np.load(path) as downloaded:
         np.testing.assert_array_equal(downloaded["values"], expected)
