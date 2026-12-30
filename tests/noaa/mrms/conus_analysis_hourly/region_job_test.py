@@ -3,11 +3,13 @@ from typing import Self
 from unittest.mock import Mock
 
 import numpy as np
+import obstore
+import obstore.store
 import pandas as pd
 import pytest
 import xarray as xr
 
-from reformatters.common import template_utils
+from reformatters.common import download, template_utils
 from reformatters.common.pydantic import replace
 from reformatters.common.region_job import SourceFileResult, SourceFileStatus
 from reformatters.common.storage import DatasetFormat, StorageConfig, StoreFactory
@@ -20,6 +22,10 @@ from reformatters.noaa.mrms.conus_analysis_hourly.template_config import (
 )
 from tests.noaa.mrms.conus_analysis_hourly.dynamical_dataset_test import (
     _set_time_shard_size,
+)
+
+PRE_V12_PRECIPITATION_FIXTURE = (
+    Path(__file__).parent / "fixtures/GaugeCorr_QPE_01H_00.00_20190615-120000.grib2.gz"
 )
 
 
@@ -508,31 +514,73 @@ def test_update_template_with_results(
     assert len(result_ds.time) == len(template_ds.time)
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize(
-    ("time", "expected_product"),
-    [
-        pytest.param(
-            pd.Timestamp("2024-01-15T12:00"),
-            "MultiSensor_QPE_01H_Pass2",
-            id="post-v12-s3",
-        ),
-        pytest.param(
-            pd.Timestamp("2019-06-15T12:00"),
-            "GaugeCorr_QPE_01H",
-            id="pre-v12-iowa",
-            marks=pytest.mark.skip(
-                reason="Iowa State archive returns HTTP 403; see "
-                "https://github.com/dynamical-org/reformatters/issues/1493"
-            ),
-        ),
-    ],
-)
-def test_download_and_read_precipitation(
-    time: pd.Timestamp,
-    expected_product: str,
+def test_download_and_read_precipitation_pre_v12(
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    template_config: NoaaMrmsConusAnalysisHourlyTemplateConfig,
 ) -> None:
+    archive_url = "https://mtarchive.geol.iastate.edu"
+    archive_path = (
+        "/2019/06/15/mrms/ncep/GaugeCorr_QPE_01H/"
+        "GaugeCorr_QPE_01H_00.00_20190615-120000.grib2.gz"
+    )
+    archive = obstore.store.MemoryStore()
+    obstore.put(archive, archive_path, PRE_V12_PRECIPITATION_FIXTURE.read_bytes())
+
+    requested_urls: list[str] = []
+    real_get = obstore.get
+
+    def get_from_archive(
+        store: obstore.store.HTTPStore, path: str
+    ) -> obstore.GetResult:
+        requested_urls.append(f"{store.url.removesuffix('/')}{path}")
+        return real_get(archive, path)
+
+    monkeypatch.setattr(obstore, "get", get_from_archive)
+    monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
+
+    precip_var = next(
+        v for v in template_config.data_vars if v.name == "precipitation_surface"
+    )
+    mock_ds = Mock()
+    mock_ds.attrs = {"dataset_id": "noaa-mrms-conus-analysis-hourly"}
+    region_job = NoaaMrmsRegionJob.model_construct(
+        tmp_store=tmp_path,
+        template_ds=mock_ds,
+        data_vars=[precip_var],
+        append_dim=template_config.append_dim,
+        region=slice(0, 1),
+        reformat_job_name="test",
+    )
+    (coord,) = region_job.generate_source_file_coords(
+        xr.Dataset(coords={"time": [pd.Timestamp("2019-06-15T12:00")]}), [precip_var]
+    )
+
+    downloaded_path = region_job.download_file(coord)
+    assert requested_urls == [f"{archive_url}{archive_path}"]
+
+    data = region_job.read_data(
+        replace(coord, downloaded_path=downloaded_path), precip_var
+    )
+    assert data.shape == (3500, 7000)
+    np.testing.assert_array_equal(
+        data[1813:1816, 3283:3286],
+        np.array(
+            [[48.0, 51.4, 51.2], [51.4, 53.5, 50.9], [49.7, 49.9, 46.8]],
+            dtype=np.float32,
+        ),
+    )
+    assert data.max() == np.float32(53.5)
+    # -3 marks cells without radar coverage
+    assert np.count_nonzero(data == -3) == 8_751_229
+    assert np.count_nonzero(data > 0) == 1_110_742
+    np.testing.assert_allclose(
+        data[data > 0].sum(dtype=np.float64), 1_392_914.2, atol=0.05
+    )
+
+
+@pytest.mark.slow
+def test_download_and_read_precipitation_post_v12(tmp_path: Path) -> None:
     config = NoaaMrmsConusAnalysisHourlyTemplateConfig()
     precip_var = next(v for v in config.data_vars if v.name == "precipitation_surface")
 
@@ -548,8 +596,8 @@ def test_download_and_read_precipitation(
     )
 
     coord = NoaaMrmsSourceFileCoord(
-        time=time,
-        product=expected_product,
+        time=pd.Timestamp("2024-01-15T12:00"),
+        product=precip_var.internal_attrs.mrms_product,
         level=precip_var.internal_attrs.mrms_level,
         fallback_products=precip_var.internal_attrs.mrms_fallback_products,
         data_var_name=precip_var.name,
