@@ -29,7 +29,7 @@ from reformatters.common.types import (
 
 
 class Baseline(FrozenBaseModel):
-    """Whole years of one source snapshot, and the source variables covering all of them."""
+    """Whole years of one source snapshot, and the source variables to summarize over them."""
 
     start_year: int
     end_year: int
