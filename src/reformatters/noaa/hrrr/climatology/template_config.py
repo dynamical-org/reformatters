@@ -91,7 +91,7 @@ class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
     conditional_comments: ClassVar[Mapping[str, str]] = {
         "geopotential_height_cloud_ceiling": "Covers only times with a cloud ceiling: times when no cloud ceiling was detected are left out.",
         "percent_frozen_precipitation_surface": "Covers only times with precipitation: times when there is no precipitation are left out.",
-        "visible_beam_downward_solar_flux_surface": f"Direct normal irradiance, the flux perpendicular to the solar beam, so it exceeds the horizontal downward shortwave flux when the sun is low. Source values above {_SOLAR_CONSTANT_W_M2}, the solar constant, are artifacts that occur at sunrise and are left out. {_AVAILABLE_FROM.format('14:00')}",
+        "visible_beam_downward_solar_flux_surface": f"Direct normal irradiance, the flux perpendicular to the solar beam, so it exceeds the horizontal downward shortwave flux when the sun is low. Source values above {_SOLAR_CONSTANT_W_M2} W m-2, the solar constant, are artifacts that occur at sunrise and are left out. {_AVAILABLE_FROM.format('14:00')}",
     }
     additional_comments: ClassVar[Mapping[str, str]] = {
         "downward_long_wave_radiation_flux_surface": _AVAILABLE_FROM.format("14:00"),

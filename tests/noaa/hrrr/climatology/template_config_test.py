@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -27,13 +29,15 @@ def test_every_source_variable_is_included_and_late_ones_state_their_start(
     assert set(data_vars) == {
         var.name for var in NoaaHrrrAnalysisTemplateConfig().data_vars
     }
-    assert {
-        name for name, da in data_vars.items() if "2016-08-23" in da.attrs["comment"]
-    } == {
-        "downward_long_wave_radiation_flux_surface",
-        "relative_humidity_2m",
-        "snowfall_surface",
-        "visible_beam_downward_solar_flux_surface",
+    stated_times = {
+        name: re.findall(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", da.attrs["comment"])
+        for name, da in data_vars.items()
+    }
+    assert {name: times for name, times in stated_times.items() if times} == {
+        "downward_long_wave_radiation_flux_surface": ["2016-08-23 14:00 UTC"],
+        "relative_humidity_2m": ["2016-08-23 15:00 UTC"],
+        "snowfall_surface": ["2016-08-23 15:00 UTC"],
+        "visible_beam_downward_solar_flux_surface": ["2016-08-23 14:00 UTC"],
     }
 
 
@@ -92,16 +96,14 @@ def test_long_tailed_variables_pool_a_wider_window(
     }
 
 
-def test_visible_beam_leaves_out_values_the_source_says_to_mask(
+def test_only_visible_beam_leaves_out_values_above_the_solar_constant(
     template_config: NoaaHrrrClimatologyTemplateConfig,
 ) -> None:
-    name = "visible_beam_downward_solar_flux_surface"
-    [source_var] = [
-        v for v in NoaaHrrrAnalysisTemplateConfig().data_vars if v.name == name
-    ]
-    [var] = [v for v in template_config.data_vars if v.name == name]
-    threshold = var.internal_attrs.not_applicable_above
-    assert f"Mask values > {threshold:g}," in str(source_var.attrs.comment)
+    assert {
+        var.name: var.internal_attrs.not_applicable_above
+        for var in template_config.data_vars
+        if var.internal_attrs.not_applicable_above is not None
+    } == {"visible_beam_downward_solar_flux_surface": 1361}
 
 
 def test_statistics_of_flag_variables_are_not_flags(
