@@ -12,10 +12,6 @@ from reformatters.noaa.hrrr.climatology.template_config import (
 )
 
 BASELINE = BaselineGroup("2015-2025")
-CONDITIONAL_VARS = {
-    "geopotential_height_cloud_ceiling",
-    "percent_frozen_precipitation_surface",
-}
 
 
 @pytest.fixture
@@ -23,11 +19,17 @@ def template_config() -> NoaaHrrrClimatologyTemplateConfig:
     return NoaaHrrrClimatologyTemplateConfig()
 
 
-def test_variables_first_published_after_the_baseline_starts_are_left_out(
+def test_every_source_variable_is_included_and_late_ones_state_their_start(
     template_config: NoaaHrrrClimatologyTemplateConfig,
 ) -> None:
-    source_names = {var.name for var in NoaaHrrrAnalysisTemplateConfig().data_vars}
-    assert source_names - {var.name for var in template_config.data_vars} == {
+    template = template_config.get_template(pd.Timestamp("2026-01-01"))
+    data_vars = template[BASELINE].data_vars
+    assert set(data_vars) == {
+        var.name for var in NoaaHrrrAnalysisTemplateConfig().data_vars
+    }
+    assert {
+        name for name, da in data_vars.items() if "2016-08-23" in da.attrs["comment"]
+    } == {
         "downward_long_wave_radiation_flux_surface",
         "relative_humidity_2m",
         "snowfall_surface",
@@ -83,9 +85,23 @@ def test_long_tailed_variables_pool_a_wider_window(
         "categorical_rain_surface",
         "categorical_snow_surface",
         "composite_reflectivity",
+        "geopotential_height_cloud_ceiling",
+        "percent_frozen_precipitation_surface",
         "precipitation_surface",
-        *CONDITIONAL_VARS,
+        "snowfall_surface",
     }
+
+
+def test_visible_beam_leaves_out_values_the_source_says_to_mask(
+    template_config: NoaaHrrrClimatologyTemplateConfig,
+) -> None:
+    name = "visible_beam_downward_solar_flux_surface"
+    [source_var] = [
+        v for v in NoaaHrrrAnalysisTemplateConfig().data_vars if v.name == name
+    ]
+    [var] = [v for v in template_config.data_vars if v.name == name]
+    threshold = var.internal_attrs.not_applicable_above
+    assert f"Mask values > {threshold:g}," in str(source_var.attrs.comment)
 
 
 def test_statistics_of_flag_variables_are_not_flags(

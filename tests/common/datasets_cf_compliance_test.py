@@ -1819,6 +1819,11 @@ CROSS_DATASET_CONSISTENCY_EXCEPTIONS: set[tuple[str, str, str]] = {
     (
         "downward_long_wave_radiation_flux_surface",
         "step_type",
+        "noaa-hrrr-climatology",
+    ),
+    (
+        "downward_long_wave_radiation_flux_surface",
+        "step_type",
         "noaa-hrrr-analysis-virtual",
     ),
     (

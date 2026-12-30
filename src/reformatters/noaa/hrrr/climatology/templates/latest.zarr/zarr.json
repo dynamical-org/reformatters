@@ -121,7 +121,7 @@
           "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_freezing_rain_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
           "step_type": "instant",
           "ancillary_variables": "categorical_freezing_rain_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -265,7 +265,7 @@
           "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_ice_pellets_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
           "step_type": "instant",
           "ancillary_variables": "categorical_ice_pellets_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -409,7 +409,7 @@
           "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_rain_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
           "step_type": "instant",
           "ancillary_variables": "categorical_rain_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -553,7 +553,7 @@
           "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_snow_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
           "step_type": "instant",
           "ancillary_variables": "categorical_snow_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -698,7 +698,7 @@
           "comment": "Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. composite_reflectivity_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "composite_reflectivity_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -894,7 +894,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. dew_point_temperature_2m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "dew_point_temperature_2m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -947,6 +947,151 @@
         ],
         "attributes": {
           "long_name": "Number of times pooled for dew_point_temperature_2m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_long_wave_radiation_flux_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Surface downward long-wave radiation flux",
+          "short_name": "sdlwrf",
+          "standard_name": "surface_downwelling_longwave_flux_in_air",
+          "units": "W m-2",
+          "comment": "Available from 2016-08-23 14:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_long_wave_radiation_flux_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "downward_long_wave_radiation_flux_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_long_wave_radiation_flux_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for downward_long_wave_radiation_flux_surface",
           "standard_name": "number_of_observations",
           "units": "1",
           "_FillValue": "AAAAAAAA+H8="
@@ -1039,7 +1184,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_short_wave_radiation_flux_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "downward_short_wave_radiation_flux_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -1184,7 +1329,7 @@
           "comment": "Covers only times with a cloud ceiling: times when no cloud ceiling was detected are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. geopotential_height_cloud_ceiling_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
           "step_type": "instant",
           "ancillary_variables": "geopotential_height_cloud_ceiling_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -1493,7 +1638,7 @@
           "comment": "Covers only times with precipitation: times when there is no precipitation are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. percent_frozen_precipitation_surface_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
           "step_type": "instant",
           "ancillary_variables": "percent_frozen_precipitation_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -1637,7 +1782,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. precipitable_water_atmosphere_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "precipitable_water_atmosphere_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -1782,7 +1927,7 @@
           "comment": "Average precipitation rate since the previous forecast step. Units equivalent to mm/s. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. precipitation_surface_count is the number of times pooled.",
           "step_type": "avg",
           "ancillary_variables": "precipitation_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -1927,7 +2072,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_reduced_to_mean_sea_level_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "pressure_reduced_to_mean_sea_level_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2072,7 +2217,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "pressure_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2125,6 +2270,151 @@
         ],
         "attributes": {
           "long_name": "Number of times pooled for pressure_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/relative_humidity_2m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "2 metre relative humidity",
+          "short_name": "2r",
+          "standard_name": "relative_humidity",
+          "units": "percent",
+          "comment": "Available from 2016-08-23 15:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. relative_humidity_2m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "relative_humidity_2m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/relative_humidity_2m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for relative_humidity_2m",
           "standard_name": "number_of_observations",
           "units": "1",
           "_FillValue": "AAAAAAAA+H8="
@@ -2217,7 +2507,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_area_fraction_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "snow_area_fraction_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2362,7 +2652,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_thickness_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "snow_thickness_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2507,7 +2797,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_water_equivalent_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "snow_water_equivalent_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2560,6 +2850,150 @@
         ],
         "attributes": {
           "long_name": "Number of times pooled for snow_water_equivalent_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snowfall_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Total snowfall rate",
+          "short_name": "tsrate",
+          "units": "m s-1",
+          "comment": "Average snowfall rate since the previous forecast step. Available from 2016-08-23 15:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. snowfall_surface_count is the number of times pooled.",
+          "step_type": "avg",
+          "ancillary_variables": "snowfall_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snowfall_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for snowfall_surface",
           "standard_name": "number_of_observations",
           "units": "1",
           "_FillValue": "AAAAAAAA+H8="
@@ -2755,7 +3189,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. temperature_2m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "temperature_2m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2900,7 +3334,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. total_cloud_cover_atmosphere_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "total_cloud_cover_atmosphere_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -2954,6 +3388,149 @@
         "attributes": {
           "long_name": "Number of times pooled for total_cloud_cover_atmosphere",
           "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/visible_beam_downward_solar_flux_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Visible Beam Downward Solar Flux",
+          "short_name": "vbdsf",
+          "units": "W m-2",
+          "comment": "Direct normal irradiance, the flux perpendicular to the solar beam, so it exceeds the horizontal downward shortwave flux when the sun is low. Source values above 1361, the solar constant, are artifacts that occur at sunrise and are left out. Available from 2016-08-23 14:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. visible_beam_downward_solar_flux_surface_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
+          "step_type": "instant",
+          "ancillary_variables": "visible_beam_downward_solar_flux_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/visible_beam_downward_solar_flux_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for visible_beam_downward_solar_flux_surface",
           "units": "1",
           "_FillValue": "AAAAAAAA+H8="
         },
@@ -3045,7 +3622,7 @@
           "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_gust_surface_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "wind_gust_surface_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -3190,7 +3767,7 @@
           "comment": "Velocity along the model grid's x dimension, not eastward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_10m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "wind_u_10m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -3335,7 +3912,7 @@
           "comment": "Velocity along the model grid's x dimension, not eastward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_80m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "wind_u_80m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -3480,7 +4057,7 @@
           "comment": "Velocity along the model grid's y dimension, not northward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_10m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "wind_v_10m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [
@@ -3625,7 +4202,7 @@
           "comment": "Velocity along the model grid's y dimension, not northward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_80m_count is the number of times pooled.",
           "step_type": "instant",
           "ancillary_variables": "wind_v_80m_count",
-          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
           "_FillValue": "AAAAAAAA+H8="
         },
         "dimension_names": [

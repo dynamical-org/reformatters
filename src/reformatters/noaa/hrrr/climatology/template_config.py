@@ -18,6 +18,9 @@ from reformatters.noaa.hrrr.analysis.template_config import (
 
 _DIMS: tuple[Dim, ...] = ("statistic", "day_of_year", "hour", "y", "x")
 
+_SOLAR_CONSTANT_W_M2 = 1361
+_AVAILABLE_FROM = "Available from 2016-08-23 {} UTC, so statistics cover only the part of the baseline from then on."
+
 
 class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
     dims: Dims = {ROOT: _DIMS, BaselineGroup("2015-2025"): _DIMS}
@@ -36,6 +39,8 @@ class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
                 "precipitable_water_atmosphere",
                 "total_cloud_cover_atmosphere",
                 "downward_short_wave_radiation_flux_surface",
+                "visible_beam_downward_solar_flux_surface",
+                "downward_long_wave_radiation_flux_surface",
                 "pressure_reduced_to_mean_sea_level",
                 "percent_frozen_precipitation_surface",
                 "pressure_surface",
@@ -43,6 +48,7 @@ class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
                 "categorical_snow_surface",
                 "categorical_freezing_rain_surface",
                 "categorical_rain_surface",
+                "relative_humidity_2m",
                 "geopotential_height_cloud_ceiling",
                 "wind_u_80m",
                 "wind_v_80m",
@@ -51,6 +57,7 @@ class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
                 "snow_thickness_surface",
                 "snow_area_fraction_surface",
                 "snow_water_equivalent_surface",
+                "snowfall_surface",
             ),
         ),
     )
@@ -75,11 +82,21 @@ class NoaaHrrrClimatologyTemplateConfig(ClimatologyTemplateConfig):
             "categorical_freezing_rain_surface",
             "categorical_rain_surface",
             "geopotential_height_cloud_ceiling",
+            "snowfall_surface",
         }
     )
+    not_applicable_above: ClassVar[Mapping[str, float]] = {
+        "visible_beam_downward_solar_flux_surface": _SOLAR_CONSTANT_W_M2
+    }
     conditional_comments: ClassVar[Mapping[str, str]] = {
         "geopotential_height_cloud_ceiling": "Covers only times with a cloud ceiling: times when no cloud ceiling was detected are left out.",
         "percent_frozen_precipitation_surface": "Covers only times with precipitation: times when there is no precipitation are left out.",
+        "visible_beam_downward_solar_flux_surface": f"Direct normal irradiance, the flux perpendicular to the solar beam, so it exceeds the horizontal downward shortwave flux when the sun is low. Source values above {_SOLAR_CONSTANT_W_M2}, the solar constant, are artifacts that occur at sunrise and are left out. {_AVAILABLE_FROM.format('14:00')}",
+    }
+    additional_comments: ClassVar[Mapping[str, str]] = {
+        "downward_long_wave_radiation_flux_surface": _AVAILABLE_FROM.format("14:00"),
+        "relative_humidity_2m": _AVAILABLE_FROM.format("15:00"),
+        "snowfall_surface": _AVAILABLE_FROM.format("15:00"),
     }
 
     @computed_field
