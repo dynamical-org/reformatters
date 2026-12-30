@@ -1,6 +1,7 @@
 """A small synthetic climatology run through the real materialized backfill."""
 
 import multiprocessing
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -21,6 +22,7 @@ from reformatters.common import (
     materialized_region_job as materialized_region_job_module,
 )
 from reformatters.common import operational, storage, validation
+from reformatters.common.climatology import region_job as region_job_module
 from reformatters.common.climatology.region_job import (
     ClimatologyRegionJob,
     ClimatologySourceFileCoord,
@@ -237,11 +239,13 @@ def _source_ds() -> xr.Dataset:
     )
 
 
-def _write_source(ds: xr.Dataset, path: Path) -> str:
+def _write_source(
+    ds: xr.Dataset, path: Path, encoding: Mapping[str, Any] | None = None
+) -> str:
     """Publish `ds` and point region jobs at it. Returns its snapshot id."""
     repo = icechunk.Repository.create(icechunk.local_filesystem_storage(str(path)))
     session = repo.writable_session("main")
-    to_icechunk(ds, session)
+    to_icechunk(ds, session, encoding=encoding)
     SyntheticRegionJob.source_path = path
     return session.commit("Source")
 
@@ -453,6 +457,53 @@ def test_backfill_then_add_second_baseline(tmp_path: Path) -> None:
 
 def _backfill_locally(dataset: SyntheticDataset) -> None:
     dataset.backfill(UNUSED_END, "local", worker_index=0, workers_total=1)
+
+
+def test_download_reads_each_source_shard_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _source_ds()
+    snapshot_id = _write_source(
+        source,
+        tmp_path / "source.icechunk",
+        encoding={"temperature": {"chunks": (50, 3, 5), "shards": (100, 3, 5)}},
+    )
+    # The first label of 2001 is 64 steps into a source shard
+    dataset = _dataset(tmp_path, _baseline(2001, 2003, snapshot_id, ["temperature"]))
+    [job, *_] = SyntheticRegionJob.get_jobs(
+        tmp_store=tmp_path / "tmp.zarr",
+        template_ds=dataset.template_config.get_template(UNUSED_END),
+        append_dim=dataset.template_config.append_dim,
+        all_data_vars=dataset.template_config.data_vars,
+        reformat_job_name="test",
+    )
+    [coord] = job.generate_source_file_coords(xr.Dataset(), job.data_vars)
+    monkeypatch.setattr(region_job_module, "DOWNLOAD_DIR", tmp_path)
+    reads: dict[str, list[Any]] = defaultdict(list)
+    get = icechunk.IcechunkStore.get
+
+    async def recording_get(
+        self: icechunk.IcechunkStore,
+        key: str,
+        prototype: Any,  # noqa: ANN401
+        byte_range: Any = None,  # noqa: ANN401
+    ) -> Any:  # noqa: ANN401
+        if key.startswith("temperature/c/"):
+            reads[key].append(byte_range)
+        return await get(self, key, prototype, byte_range)
+
+    monkeypatch.setattr(icechunk.IcechunkStore, "get", recording_get)
+
+    path = job.download_file(coord)
+
+    shards = [f"temperature/c/{i}/0/0" for i in range(14, 59)]
+    assert set(reads) == set(shards)
+    # The baseline covers only part of the first and last shards
+    whole_shard_read = [None]
+    assert all(reads[shard] == whole_shard_read for shard in shards[1:-1])
+    expected = source["temperature"].sel(time=slice("2001", "2003"))[:, :2, :3]
+    with np.load(path) as downloaded:
+        np.testing.assert_array_equal(downloaded["values"], expected)
 
 
 @pytest.mark.parametrize(
