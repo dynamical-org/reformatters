@@ -17,7 +17,7 @@ def template_config() -> NoaaGefsClimatologyTemplateConfig:
     return NoaaGefsClimatologyTemplateConfig()
 
 
-def test_variables_first_published_after_the_baseline_starts_are_left_out(
+def test_variables_provided_for_less_than_half_of_the_baseline_are_left_out(
     template_config: NoaaGefsClimatologyTemplateConfig,
 ) -> None:
     source_names = {var.name for var in GefsAnalysisTemplateConfig().data_vars}
