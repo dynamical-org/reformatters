@@ -95,9 +95,13 @@ class ClimatologyRegionJob(
 
         # Reading every source shard at once would hold several copies of the tile
         source_shards = source_da.encoding["shards"] or source_da.encoding["chunks"]
+        shard_offset = (
+            source_ds.indexes["time"].searchsorted(times[0]) % source_shards[0]
+        )
         values = np.empty(source_da.shape, dtype=np.float32)
-        for shard in chunk_slices(len(values), source_shards[0]):
-            values[shard] = source_da[shard].values
+        for shard in chunk_slices(shard_offset + len(values), source_shards[0]):
+            batch = slice(max(shard.start - shard_offset, 0), shard.stop - shard_offset)
+            values[batch] = source_da[batch].values
 
         path = DOWNLOAD_DIR.absolute() / self.dataset_id / f"{uuid4()}.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
