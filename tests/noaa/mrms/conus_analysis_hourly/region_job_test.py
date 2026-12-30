@@ -573,9 +573,10 @@ def test_download_and_read_precipitation_pre_v12(
     assert data.max() == np.float32(53.5)
     # -3 marks cells without radar coverage
     assert np.count_nonzero(data == -3) == 8_751_229
+    assert np.count_nonzero(data == 0) == 14_638_029
     assert np.count_nonzero(data > 0) == 1_110_742
     np.testing.assert_allclose(
-        data[data > 0].sum(dtype=np.float64), 1_392_914.2, atol=0.05
+        data[data > 0].sum(dtype=np.float64), 1_392_914.2, rtol=0, atol=0.05
     )
 
 
