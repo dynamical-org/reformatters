@@ -175,7 +175,7 @@ class EcmwfIfsEnsForecast15Day025DegreeRegionJob(
         is_mars = isinstance(coord, MarsSourceFileCoord)
         with (
             rasterio.Env(GRIB_NORMALIZE_UNITS="NO") if is_mars else nullcontext(),
-            rasterio.open(coord.downloaded_path) as reader,
+            rasterio.open(coord.downloaded_path, driver="GRIB") as reader,
         ):
             assert reader.count == 1, f"Expected 1 band, found {reader.count}"
             _validate_grib_metadata(

@@ -76,7 +76,7 @@ def read_rasterio(
         warnings.filterwarnings(
             "ignore", category=rasterio.errors.NotGeoreferencedWarning
         )
-        with rasterio.open(path) as reader:
+        with rasterio.open(path, driver="GRIB") as reader:
             matching_bands: list[int] = []
             for band_i in range(reader.count):
                 rasterio_band_i = band_i + 1

@@ -384,7 +384,7 @@ def test_region_job_read_data(
     t_2m_data_var: DwdIconEuDataVar,
     tmp_path: Path,
 ) -> None:
-    height, width = 657, 1377
+    height, width = 40, 40
     # from_bounds(west, south, east, north, ...) produces a north-up transform
     # (row 0 at north, matching the ICON-EU GRIB row order and our descending
     # template latitude coord).
@@ -394,9 +394,17 @@ def test_region_job_read_data(
         np.arange(height, dtype=np.float32)[:, np.newaxis], (height, width)
     ).copy()
 
+    # With one byte per value, this row makes GDAL mistake the GRIB for a BSB chart.
+    header = b"BSB/NA=TEST,NU=1,RA=40,40,DU=72\r\n"
+    data[-1, 2 : 2 + len(header)] = np.frombuffer(header, dtype=np.uint8)
+    data[-1, -1] = 255
+
     with MemoryFile() as memfile:
         with memfile.open(
-            driver="GTiff",
+            driver="GRIB",
+            DATA_ENCODING="SIMPLE_PACKING",
+            NBITS=8,
+            crs="EPSG:4326",
             height=height,
             width=width,
             count=1,
@@ -404,10 +412,10 @@ def test_region_job_read_data(
             transform=transform,
         ) as dst:
             dst.write(data, 1)
-        tiff_bytes = memfile.read()
+        grib_bytes = memfile.read()
 
     bz2_path = tmp_path / "test.grib2.bz2"
-    bz2_path.write_bytes(bz2.compress(tiff_bytes))
+    bz2_path.write_bytes(bz2.compress(grib_bytes))
 
     coord = DwdIconEuForecast5DaySourceFileCoord(
         init_time=pd.Timestamp("2000-01-01T00:00"),
@@ -437,7 +445,8 @@ def test_region_job_read_data_multi_band_raises(
 
     with MemoryFile() as memfile:
         with memfile.open(
-            driver="GTiff",
+            driver="GRIB",
+            crs="EPSG:4326",
             height=height,
             width=width,
             count=2,  # Two bands — should trigger assertion
@@ -445,10 +454,10 @@ def test_region_job_read_data_multi_band_raises(
             transform=transform,
         ) as dst:
             dst.write(np.ones((2, height, width), dtype=np.float32))
-        tiff_bytes = memfile.read()
+        grib_bytes = memfile.read()
 
     bz2_path = tmp_path / "test_multi.grib2.bz2"
-    bz2_path.write_bytes(bz2.compress(tiff_bytes))
+    bz2_path.write_bytes(bz2.compress(grib_bytes))
 
     coord = DwdIconEuForecast5DaySourceFileCoord(
         init_time=pd.Timestamp("2000-01-01T00:00"),

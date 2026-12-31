@@ -128,7 +128,7 @@ class EcccHrdpsForecastRegionJob(
         data_var: EcccHrdpsDataVar,
     ) -> ArrayFloat32:
         assert coord.downloaded_path is not None  # for type check, system guarantees it
-        with rasterio.open(coord.downloaded_path) as reader:
+        with rasterio.open(coord.downloaded_path, driver="GRIB") as reader:
             assert reader.count == 1, (
                 f"Expected exactly 1 message in each HRDPS grib file, found {reader.count}. "
                 f"{data_var.name=}, {coord.downloaded_path=}"

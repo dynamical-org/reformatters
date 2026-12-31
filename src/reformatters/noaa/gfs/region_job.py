@@ -136,7 +136,10 @@ class NoaaGfsCommonRegionJob(
 
         grib_description = data_var.internal_attrs.grib_description
 
-        with warnings.catch_warnings(), rasterio.open(coord.downloaded_path) as reader:
+        with (
+            warnings.catch_warnings(),
+            rasterio.open(coord.downloaded_path, driver="GRIB") as reader,
+        ):
             matching_bands: list[int] = []
             for band_i in range(reader.count):
                 rasterio_band_i = band_i + 1
