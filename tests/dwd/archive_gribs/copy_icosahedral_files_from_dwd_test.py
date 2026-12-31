@@ -1,4 +1,6 @@
-from collections.abc import Sequence
+import logging
+import subprocess
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import PurePosixPath
 from unittest.mock import MagicMock, patch
@@ -6,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from reformatters.common.rclone import list_files
 from reformatters.dwd.archive_gribs.copy_icosahedral_files_from_dwd import (
     copy_icosahedral_files_from_dwd_https,
     icosahedral_dst_path,
@@ -109,7 +112,7 @@ def _fake_list_files(files_by_path: dict[str, list[list[str]]]) -> MagicMock:
 
 
 def _copy(
-    mock_list_files: MagicMock,
+    mock_list_files: Callable[..., list[PurePosixPath]],
     nwp_init_hours: Sequence[int] = (0, 3),
     level_types: Sequence[int] = (100,),
     time_budget: timedelta = timedelta(hours=1),
@@ -217,6 +220,52 @@ def test_copy_icosahedral_files_is_a_no_op_when_dst_is_complete(
 
     mock_copy_urls.assert_not_called()
     assert mock_list_files.call_count == 2
+
+
+def _failed_rclone(stderr: str) -> subprocess.CalledProcessError:
+    return subprocess.CalledProcessError(
+        returncode=1, cmd="rclone", output="", stderr=stderr
+    )
+
+
+def _copy_with_rclone_results(
+    results: Sequence[subprocess.CalledProcessError | MagicMock],
+) -> None:
+    with (
+        patch("subprocess.run", side_effect=results),
+        patch("reformatters.common.retry.time.sleep"),
+    ):
+        _copy(list_files, nwp_init_hours=[0], level_types=[])
+
+
+def test_source_listing_failure_recovered_by_retry_logs_below_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _copy_with_rclone_results(
+        [
+            _failed_rclone("TLS handshake timeout"),
+            MagicMock(stdout="T_2M/r/2026-09-15T00:00/s/PT000H00M.grib2\n", stderr=""),
+            MagicMock(stdout="T_2M/PT000H00M.grib2\n", stderr=""),
+        ]
+    )
+
+    [record] = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert record.levelno == logging.WARNING
+    assert "TLS handshake timeout" in record.getMessage()
+    assert record.exc_info
+
+
+def test_source_listing_failure_on_last_attempt_logs_error_and_raises(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        _copy_with_rclone_results(
+            [_failed_rclone("first failure"), _failed_rclone("second failure")]
+        )
+
+    [error_record] = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert "second failure" in error_record.getMessage()
+    assert error_record.exc_info
 
 
 @patch(f"{MODULE}.copy_urls")
