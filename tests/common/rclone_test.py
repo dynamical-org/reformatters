@@ -1,3 +1,4 @@
+import logging
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
@@ -109,13 +110,19 @@ def test_list_files_partial_listing_is_retried(mock_run: MagicMock) -> None:
 
 
 @patch("subprocess.run")
-def test_list_files_other_error(mock_run: MagicMock) -> None:
+def test_list_files_other_error(
+    mock_run: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
     mock_run.side_effect = subprocess.CalledProcessError(
         returncode=1, cmd="rclone", stderr="some other error"
     )
 
     with pytest.raises(subprocess.CalledProcessError):
         list_files(path="/error/path", checkers=4)
+
+    [error_record] = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert "some other error" in error_record.getMessage()
+    assert error_record.exc_info
 
 
 @patch("reformatters.common.rclone.run_command_with_concurrent_logging")
