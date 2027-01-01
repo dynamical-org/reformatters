@@ -147,7 +147,7 @@ def copy_icosahedral_files_from_dwd_https(
                 stats_logging_freq=stats_logging_freq,
                 env_vars=env_vars,
             ),
-            max_attempts=3,
+            max_attempts=4,
         )
         archived_runs.append(archived_paths)
 

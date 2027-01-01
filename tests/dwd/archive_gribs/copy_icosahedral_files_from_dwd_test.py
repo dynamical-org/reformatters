@@ -498,8 +498,8 @@ def test_copy_icosahedral_files_verifies_successful_copies_and_retries_only_miss
 ) -> None:
     partial = ["T_2M/PT000H00M.grib2"]
     complete = [*partial, "T_2M/PT001H00M.grib2"]
-    dst_listings = [[], partial, partial]
-    dst_listings += [complete] if eventually_complete else [partial] * 3
+    # Each attempt lists the destination before and after copying.
+    dst_listings = [[], *[partial] * 6, complete if eventually_complete else partial]
     mock_list_files = _fake_list_files(
         {
             SRC_ROOT: [
@@ -529,9 +529,9 @@ def test_copy_icosahedral_files_verifies_successful_copies_and_retries_only_miss
     assert copied_paths[0] == [
         PurePosixPath("2026-09-15T00", path) for path in complete
     ]
-    assert copied_paths[1:] == [
-        [PurePosixPath("2026-09-15T00/T_2M/PT001H00M.grib2")]
-    ] * (1 if eventually_complete else 2)
+    assert (
+        copied_paths[1:] == [[PurePosixPath("2026-09-15T00/T_2M/PT001H00M.grib2")]] * 3
+    )
 
 
 @pytest.mark.parametrize("params", [[], ["T_2M", "T", "T_SO"]])
