@@ -17,6 +17,7 @@ from reformatters.common.config import Config, Env
 from reformatters.common.kubernetes import (
     SERVICE_ACCOUNT,
     VALIDATION_FAILURE_EXIT_CODE,
+    BackfillCronJob,
     CronJob,
     Job,
     ReformatCronJob,
@@ -340,6 +341,7 @@ def test_allow_requires_job_deadline(
     [
         (CronJob, "-update"),
         (ReformatCronJob, "-update"),
+        (BackfillCronJob, "-backfill"),
     ],
 )
 def test_cron_job_name_respects_kubernetes_length_limit(
@@ -353,6 +355,16 @@ def test_cron_job_name_respects_kubernetes_length_limit(
     _cron_job_with_name("a" * (52 - len(suffix)) + suffix, cron_job_class)
     with pytest.raises(ValidationError, match="at most 52 characters"):
         _cron_job_with_name("a" * (53 - len(suffix)) + suffix, cron_job_class)
+
+
+def test_backfill_cron_job_cannot_be_unsuspended() -> None:
+    cron = _cron_job_with_name("archive-backfill", BackfillCronJob)
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
+    with pytest.raises(ValidationError, match="must be suspended"):
+        BackfillCronJob.model_validate(cron.model_dump() | {"suspend": False})
+    with pytest.raises(ValidationError, match="must be suspended"):
+        cron.suspend = False
+    assert cron.as_kubernetes_object()["spec"]["suspend"] is True
 
 
 def test_do_not_disrupt_annotation_on_every_job() -> None:

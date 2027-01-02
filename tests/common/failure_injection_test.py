@@ -28,6 +28,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import ClassVar
 
+import dask.array
 import numpy as np
 import pandas as pd
 import pytest
@@ -158,7 +159,7 @@ class FailRegionJob(MaterializedRegionJob[FailDataVar, FailSourceFileCoord]):
         # Mirror the standard resume pattern: reprocess from the latest time already
         # in the store through the reference time.
         existing_ds = xr.open_zarr(primary_store, decode_timedelta=True, chunks=None)
-        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().values)
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         template_ds = get_template_fn(job_reference_time)
         jobs = cls.get_jobs(
             tmp_store=tmp_store,
@@ -222,8 +223,11 @@ def _make_template_ds(end_time: DatetimeLike) -> xr.DataTree:
     ds = xr.Dataset(
         {
             name: xr.Variable(
-                data=np.full(
-                    (len(times), _LAT_SIZE, _LON_SIZE), np.nan, dtype=np.float32
+                data=dask.array.full(
+                    (len(times), _LAT_SIZE, _LON_SIZE),
+                    np.nan,
+                    dtype=np.float32,
+                    chunks=-1,
                 ),
                 dims=["time", "latitude", "longitude"],
                 encoding={
@@ -348,6 +352,30 @@ def test_transient_mid_region_failure_leaves_permanent_hole(tmp_path: Path) -> N
 
     # A NaN-fraction validator, by contrast, would catch it.
     assert float(resumed["var0"].isnull().mean()) > 0.0
+
+
+def test_update_publishes_every_shard_when_a_whole_job_has_no_source_files(
+    tmp_path: Path,
+) -> None:
+    dataset = _make_dataset(tmp_path)
+    _backfill_through(dataset, 4)
+
+    # Steps 4 and 5 are one job's whole region, so everything it writes is fill.
+    FailRegionJob.fail_download_times = frozenset({_time(4), _time(5)})
+    _run_update(dataset, 8, "update1")
+
+    store = dataset.store_factory.primary_store()
+    updated = xr.open_zarr(store)
+    assert updated.sizes["time"] == 8
+    for var in ("var0", "var1"):
+        np.testing.assert_array_equal(
+            updated[var].isnull().all(["latitude", "longitude"]),
+            [False] * 4 + [True] * 2 + [False] * 2,
+        )
+    shard_result = validation.CheckExpectedShards().check(
+        validation.ValidationContext(store=store, ds=updated, append_dim="time")
+    )
+    assert shard_result.passed, shard_result.message
 
 
 def test_lagging_variable_publishes_ragged_nan_hole(tmp_path: Path) -> None:

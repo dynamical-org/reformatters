@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from reformatters.__main__ import DYNAMICAL_DATASETS, OPERATIONAL_ARCHIVERS
-from reformatters.common.kubernetes import CronJob, ReformatCronJob
+from reformatters.common.kubernetes import BackfillCronJob, CronJob, ReformatCronJob
 from reformatters.common.logging import get_logger
 from reformatters.deployments.targets import clusters
 
@@ -21,7 +21,11 @@ def get_all_cronjob_names() -> list[str]:
                 "placeholder-image-tag"
             )
             cronjob_names.extend(
-                resource.name for resource in resources if isinstance(resource, CronJob)
+                resource.name
+                for resource in resources
+                if isinstance(resource, CronJob)
+                # kubectl create job --from runs a suspended cron job
+                and not isinstance(resource, BackfillCronJob)
             )
         except NotImplementedError:
             continue
@@ -38,7 +42,10 @@ def get_backfill_dataset_ids() -> list[str]:
             )
         except NotImplementedError:
             continue
-        if any(isinstance(resource, ReformatCronJob) for resource in resources):
+        if any(
+            isinstance(resource, ReformatCronJob | BackfillCronJob)
+            for resource in resources
+        ):
             dataset_ids.append(dataset.dataset_id)
     return sorted(dataset_ids)
 

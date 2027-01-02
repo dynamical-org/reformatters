@@ -131,7 +131,7 @@ Reformatting locally can be slow. Choosing an `<append_dim_end>` not long after 
 
 ### 5. Implement `DynamicalDataset` subclass
 
-To operationalize your dataset and have its update Kubernetes cron job deployed automatically by GitHub CI, implement `operational_kubernetes_resources()` and `validators()` in `src/reformatters/$DATASET_PATH/dynamical_dataset.py`. The final update pod runs the configured validators.
+To operationalize your dataset and have its update Kubernetes cron job deployed automatically by GitHub CI, implement `operational_kubernetes_resources()` and `validators()` in `src/reformatters/$DATASET_PATH/dynamical_dataset.py`. The final update pod runs the configured validators. A dataset with no operational update returns a single `BackfillCronJob` instead: it is always suspended and only supplies the pod resources and image for backfills.
 
 The scaffold sets `suspend=True` on the update cron job so updates stay off until the store is backfilled. Leave it set through this PR; a follow-up PR removes it once the backfill is complete (the Backfill stage of the [dataset development guide](dataset_development_guide.md)).
 

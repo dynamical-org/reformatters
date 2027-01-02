@@ -1,6 +1,6 @@
 from collections.abc import Mapping, Sequence
 from enum import Enum, auto
-from itertools import chain, pairwise
+from itertools import chain, pairwise, product
 from pathlib import Path
 from typing import (
     Annotated,
@@ -149,6 +149,14 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
     # integer slice along append_dim
     region: Annotated[slice, AfterValidator(region_slice)]
     reformat_job_name: str
+    # integer slices along each of subregion_sizes' dims
+    subregion: Mapping[Dim, Annotated[slice, AfterValidator(region_slice)]] = Field(
+        default_factory=dict
+    )
+
+    # Cells per job along non-append dims; each must be a multiple of the shard size.
+    # Jobs span the full length of dims not listed.
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {}
 
     # Limit the number of variables processed in each job if set.
     # Rule of thumb: leave unset unless a job takes > 15 minutes.
@@ -363,6 +371,10 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
             or filter_contains is not None
         ):
             coord_values = template_ds.coords[append_dim].values
+            assert np.issubdtype(coord_values.dtype, np.datetime64), (
+                "filter_start, filter_end and filter_contains require datetime labels, "
+                f"but {append_dim} labels are {coord_values.dtype}"
+            )
             shard_size = regions[0].stop - regions[0].start
             n_shards = len(regions)
 
@@ -404,6 +416,8 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
                     if i in shard_indices
                 ]
 
+        subregions = cls._subregions(template_arrays, append_dim, kind)
+
         all_jobs = [
             cls(
                 tmp_store=tmp_store,
@@ -412,11 +426,37 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
                 append_dim=append_dim,
                 region=region,
                 reformat_job_name=reformat_job_name,
+                subregion=subregion,
             )
             for region in regions
+            for subregion in subregions
             for data_var_group in data_var_groups
         ]
         return all_jobs
+
+    @classmethod
+    def _subregions(
+        cls,
+        template_arrays: Sequence[tuple[str, xr.DataArray]],
+        append_dim: AppendDim,
+        kind: Literal["shards", "chunks"],
+    ) -> list[dict[Dim, slice]]:
+        dim_slices = []
+        for dim, size in cls.subregion_sizes.items():
+            assert dim != append_dim, f"subregion_sizes cannot include {append_dim}"
+            assert size > 0, f"subregion_sizes {dim} size {size} must be positive"
+            for path, da in template_arrays:
+                assert dim in da.dims, f"subregion_sizes {dim} is not a dim of {path}"
+                assert size % da.encoding[kind][da.dims.index(dim)] == 0, (
+                    f"subregion_sizes {dim} size {size} must be a multiple of {path} {kind}"
+                )
+            dim_lengths = {da.sizes[dim] for _, da in template_arrays}
+            assert len(dim_lengths) == 1, f"Inconsistent {dim} lengths: {dim_lengths}"
+            dim_slices.append(chunk_slices(dim_lengths.pop(), size))
+        return [
+            dict(zip(cls.subregion_sizes, slices, strict=True))
+            for slices in product(*dim_slices)
+        ]
 
     @classmethod
     def process_worker_jobs(
@@ -440,7 +480,10 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         )
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(region=({self.region.start}, {self.region.stop}), data_vars={[v.name for v in self.data_vars]})"
+        subregion = {dim: (s.start, s.stop) for dim, s in self.subregion.items()}
+        subregion_repr = f", {subregion=}" if subregion else ""
+        data_vars = [v.path if subregion else v.name for v in self.data_vars]
+        return f"{type(self).__name__}(region=({self.region.start}, {self.region.stop}){subregion_repr}, {data_vars=})"
 
 
 def _last_append_label(location: CoordinateValue | slice) -> CoordinateValue:

@@ -203,7 +203,7 @@ class NoaaGfsCommonRegionJob(
         """
         existing_ds = xr.open_zarr(primary_store, decode_timedelta=True, chunks=None)
         # Start by reprocessing the most recent forecast already in the dataset; it may be incomplete.
-        append_dim_start = existing_ds[append_dim].max()
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         template_ds = get_template_fn(cls._update_append_dim_end(job_reference_time))
 
         jobs = cls.get_jobs(
