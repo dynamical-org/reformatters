@@ -396,6 +396,9 @@ DIM_EXPECTED_AXIS: dict[str, str | None] = {
     "y": "Y",
     "cell": None,
     "statistic": None,
+    # Lookup keys into a yearly cycle, not a point in time.
+    "day_of_year": None,
+    "hour": None,
     "pressure_level": "Z",
     "model_level": "Z",
     "height_above_mean_sea_level": "Z",

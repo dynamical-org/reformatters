@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum, auto
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal, NewType, TypeIs, get_args
 
 import numpy as np
 import pandas as pd
@@ -31,23 +31,29 @@ type TimedeltaUnits = Literal["seconds since 1970-01-01 00:00:00"]
 
 
 type Dim = Literal[
+    # Temporal
     "time",
     "init_time",
-    "ensemble_member",
     "lead_time",
+    # Ensemble
+    "ensemble_member",
+    "statistic",
+    # Spatial
     "latitude",
     "longitude",
     "x",
     "y",
     "cell",
-    "statistic",
-    # Vertical group dimensions (a group's name equals its dimension name, see VerticalGroup).
+    # Climatology
+    "day_of_year",
+    "hour",
+    # Vertical (a vertical group's name equals its dimension name, see VerticalGroup).
     "pressure_level",
     "model_level",
     "height_above_mean_sea_level",
     "depth_below_ground",
 ]
-type AppendDim = Literal["init_time", "time"]
+type AppendDim = Literal["init_time", "time", "day_of_year"]
 assert set(get_args(AppendDim.__value__)) <= set(get_args(Dim.__value__))
 
 
@@ -62,9 +68,23 @@ ROOT = RootGroup.ROOT
 type VerticalGroup = Literal[
     "pressure_level", "model_level", "height_above_mean_sea_level", "depth_below_ground"
 ]
-# A variable's group: ROOT (single-level, lives at the dataset root) or a vertical group.
-type Group = VerticalGroup | RootGroup
-assert set(get_args(VerticalGroup.__value__)) <= set(get_args(Dim.__value__))
+# A baseline period named by its first and last years, e.g. "2000-2019".
+# A baseline group adds no dimension to the root's dims.
+BaselineGroup = NewType("BaselineGroup", str)
+# A variable's group: ROOT (single-level, lives at the dataset root), a vertical group
+# or a baseline group.
+type Group = (
+    VerticalGroup
+    | Annotated[BaselineGroup, pydantic.StringConstraints(pattern=r"^\d{4}-\d{4}$")]
+    | RootGroup
+)
+_VERTICAL_GROUPS = frozenset(get_args(VerticalGroup.__value__))
+assert set(get_args(Dim.__value__)) >= _VERTICAL_GROUPS
+
+
+def is_vertical_group(group: object) -> TypeIs[VerticalGroup]:
+    return group in _VERTICAL_GROUPS
+
 
 # Each group's dims, as declared by a TemplateConfig subclass.
 type Dims = Mapping[Group, tuple[Dim, ...]]

@@ -34,6 +34,7 @@ from reformatters.common.types import (
     Timedelta,
     Timestamp,
     VerticalGroup,
+    is_vertical_group,
 )
 from reformatters.common.zarr import BLOSC_8BYTE_ZSTD_LEVEL3_SHUFFLE
 from reformatters.noaa.gefs.common_gefs_template_config import (
@@ -215,11 +216,13 @@ class NoaaGefsVirtualTemplateConfig(TemplateConfig[NoaaGefsVirtualDataVar]):
         return {
             group: np.array(_VERTICAL_LEVELS[group])
             for group in self.dims
-            if group is not ROOT
+            if is_vertical_group(group)
         }
 
     def _vertical_coords(self) -> Sequence[Coordinate]:
-        return [_VERTICAL_COORDS[group] for group in self.dims if group is not ROOT]
+        return [
+            _VERTICAL_COORDS[group] for group in self.dims if is_vertical_group(group)
+        ]
 
     def _dataset_attributes(
         self, *, dataset_id: str, dataset_version: str, name: str, description: str

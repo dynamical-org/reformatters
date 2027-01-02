@@ -6,7 +6,7 @@ import icechunk
 
 from reformatters.common.config_models import ROOT, DataVar
 from reformatters.common.region_job import CoordinateValue
-from reformatters.common.types import Dim, VerticalGroup
+from reformatters.common.types import Dim, VerticalGroup, is_vertical_group
 from reformatters.noaa.gfs.region_job import (
     NODD_BUCKET,
     NODD_BUCKET_REGION,
@@ -134,6 +134,7 @@ class NoaaGfsVirtualSourceFileCoord(
         if var.group is ROOT:
             return self.out_loc()
         assert isinstance(var, NoaaDataVar)
+        assert is_vertical_group(var.group)
         return {
             **self.out_loc(),
             var.group: _vertical_levels(

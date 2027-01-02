@@ -112,7 +112,7 @@ def test_backfill_rejects_store_with_shifted_labels() -> None:
     dataset = _registered(EcmwfIfsEnsForecast15Day025DegreeDeprecatedZarrV3Dataset)
     existing_ds = _shifted_store("2024-04-04")
 
-    with pytest.raises(AssertionError, match="do not match the template"):
+    with pytest.raises(ValueError, match="relabel"):
         dataset._resolve_backfill_template(
             existing_ds,
             datetime(2024, 4, 3),

@@ -9,7 +9,7 @@ import xarray as xr
 from reformatters.common.config_models import ROOT, DataVar
 from reformatters.common.region_job import CoordinateValue
 from reformatters.common.time_utils import whole_hours
-from reformatters.common.types import Dim, VerticalGroup
+from reformatters.common.types import Dim, VerticalGroup, is_vertical_group
 from reformatters.noaa.gefs.gefs_config_models import (
     FILE_RESOLUTIONS,
     GEFSSourceFileType,
@@ -142,6 +142,7 @@ class NoaaGefsForecastVirtualSourceFileCoord(NoaaGefsVirtualSourceFileCoord):
         if var.group is ROOT or self.source_file_type == "s":
             return self.out_loc()
         assert isinstance(var, NoaaGefsVirtualDataVar)
+        assert is_vertical_group(var.group)
         return {
             **self.out_loc(),
             var.group: _vertical_levels(

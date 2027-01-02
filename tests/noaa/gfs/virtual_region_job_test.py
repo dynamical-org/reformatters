@@ -6,8 +6,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from reformatters.common.config_models import ROOT
-from reformatters.common.types import Dim
+from reformatters.common.types import Dim, is_vertical_group
 from reformatters.noaa import noaa_virtual_region_job as shared_region_job_module
 from reformatters.noaa.gfs.analysis_virtual.region_job import (
     NoaaGfsAnalysisVirtualRegionJob,
@@ -190,7 +189,7 @@ def _index_levels(var: NoaaDataVar) -> list[str]:
     pressure levels, so filling in the wrong group's coordinate would let it pass
     against levels it is never published at.
     """
-    if var.group is ROOT:
+    if not is_vertical_group(var.group):
         return [var.internal_attrs.grib_index_level]
     level_format = var.internal_attrs.grib_index_level
     return [level_format.format(level=level) for level in _GROUP_LEVELS[var.group]]
@@ -460,7 +459,7 @@ def test_every_source_message_reaches_an_array(
     }
     assert len(positions) == len(refs)
     for var in coord.data_vars:
-        if var.group is ROOT:
+        if not is_vertical_group(var.group):
             continue
         declared = coord.variable_out_loc(var)[var.group]
         assert isinstance(declared, tuple)
