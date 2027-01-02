@@ -360,6 +360,10 @@ class MaterializedRegionJob(
 
                 return updated_coord
 
+            assert isinstance(path, Path), (
+                f"{self.dataset_id}: download_file returned {path!r}, expected a Path, "
+                f"for {coord.out_loc()}"
+            )
             return replace(coord, downloaded_path=path)
 
         log.info(f"Downloading {data_var_names} in {len(source_file_coords)} files...")
