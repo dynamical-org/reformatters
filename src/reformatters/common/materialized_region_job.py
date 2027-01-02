@@ -94,8 +94,10 @@ class MaterializedRegionJob(
         Read and return the data chunk for the given variable and source file coordinate.
 
         Subclasses must implement this to load the data (e.g., from a file or remote source)
-        for the specified coord and data_var. The returned array will be written into the shared
-        output array by the base class.
+        for the specified coord and data_var. The returned array must have exactly the shape of
+        the region `coord.out_loc()` selects, where scalar labels drop their dimension. Any other
+        shape fails the job, even when `raise_source_errors` is False. Raise here for a source
+        file whose shape is wrong.
 
         Parameters
         ----------
@@ -411,10 +413,7 @@ class MaterializedRegionJob(
             for future in concurrent.futures.as_completed(futures):
                 index, coord = futures[future]
                 try:
-                    out.loc[coord.out_loc()] = future.result()
-                    updated_coords[index] = replace(
-                        coord, status=SourceFileStatus.Succeeded
-                    )
+                    data = future.result()
                 except SourceAccessError:
                     raise
                 except Exception:
@@ -424,9 +423,22 @@ class MaterializedRegionJob(
                     updated_coords[index] = replace(
                         coord, status=SourceFileStatus.ReadFailed
                     )
+                    continue
                 finally:
                     # as_completed retains futures and results; clear to avoid ~2x peak memory
                     future._result = None  # noqa: SLF001
+
+                out_loc = coord.out_loc()
+                expected_shape = out.loc[out_loc].shape
+                assert data.shape == expected_shape, (
+                    f"{self.dataset_id} {data_var.path}: read_data returned shape "
+                    f"{data.shape}, expected {expected_shape} for {out_loc} "
+                    f"from {coord.get_url()}"
+                )
+                out.loc[out_loc] = data
+                updated_coords[index] = replace(
+                    coord, status=SourceFileStatus.Succeeded
+                )
 
         sorted_updated_coords = [updated_coords[i] for i in sorted(updated_coords)]
         return sorted_updated_coords
