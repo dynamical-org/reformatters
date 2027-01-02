@@ -312,6 +312,21 @@ class StoreFactory(FrozenBaseModel):
         fs.mkdirs(parent, exist_ok=True)
         fs.pipe_file(path, data)
 
+    def create_coordination_file(self, job_name: str, key: str, data: bytes) -> bytes:
+        """Write a file unless it exists, and return its contents.
+
+        Of several concurrent callers, one creates the file and all get its data.
+        """
+        path = f"{self._coordination_base_path()}/{job_name}/{key}"
+        fs = self._coordination_fs()
+        fs.mkdirs(path.rsplit("/", 1)[0], exist_ok=True)
+        try:
+            with fs.open(path, "xb") as f:
+                f.write(data)
+        except FileExistsError:
+            return fs.cat_file(path)
+        return data
+
     def read_all_coordination_files(self, job_name: str, prefix: str) -> list[bytes]:
         base = f"{self._coordination_base_path()}/{job_name}/{prefix}"
         fs = self._coordination_fs()

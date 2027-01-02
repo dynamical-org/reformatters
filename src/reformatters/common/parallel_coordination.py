@@ -85,6 +85,16 @@ def write_job_state(
     )
 
 
+def choose_source_snapshot(
+    store_factory: StoreFactory, job_name: str, job_uid: str, candidate_id: str
+) -> str:
+    """The Job's source snapshot ID: the candidate of whichever pod calls this first."""
+    chosen_id = store_factory.create_coordination_file(
+        job_name, f"source_snapshot/{job_uid}", candidate_id.encode()
+    )
+    return chosen_id.decode()
+
+
 def job_is_writing(store_factory: StoreFactory, job: client.V1Job) -> bool:
     return not kubernetes.job_is_terminal(job) and read_job_state(
         store_factory, job

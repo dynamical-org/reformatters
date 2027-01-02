@@ -298,6 +298,11 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 source_snapshot_id = self._resolve_source_snapshot(
                     pd.Timestamp(kubernetes.job_order(job)[0]).tz_convert(None)
                 )
+                if source_snapshot_id is not None:
+                    # Kubernetes can run two pods for index 0 at once
+                    source_snapshot_id = parallel_coordination.choose_source_snapshot(
+                        factory, name, uid, source_snapshot_id
+                    )
             parallel_coordination.write_job_state(
                 factory, name, uid, state, source_snapshot_id
             )

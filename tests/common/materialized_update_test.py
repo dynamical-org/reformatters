@@ -1301,6 +1301,46 @@ def test_pod_0_resolves_the_source_snapshot_once_for_every_pod(
     assert used == ["first"] * 4
 
 
+def test_overlapping_pod_0s_agree_on_one_source_snapshot(
+    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _job("job")
+    pilot.jobs[:] = [job]
+
+    def resolve_while_another_pod_0_decides(_time: pd.Timestamp) -> str:
+        resolve.side_effect = ["second pod"]
+        pilot.dataset.update("job", worker_index=0, workers_total=3)
+        pilot.dataset.update("job", worker_index=1, workers_total=3)
+        return "first pod"
+
+    resolve = Mock(side_effect=resolve_while_another_pod_0_decides)
+    monkeypatch.setattr(
+        pilot.dataset.region_job_class, "resolve_source_snapshot", resolve
+    )
+    pilot.dataset.update("job", worker_index=0, workers_total=3)
+    pilot.dataset.update("job", worker_index=2, workers_total=3)
+
+    used = [call.kwargs["source_snapshot_id"] for call in pilot.compute.mock_calls]
+    assert used == ["second pod"] * 4
+
+
+def test_pod_0_replaced_before_recording_run_reuses_the_chosen_snapshot(
+    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        pilot.dataset.region_job_class,
+        "resolve_source_snapshot",
+        Mock(side_effect=["chosen", "later"]),
+    )
+    pilot.jobs[:] = [_job("job")]
+    with monkeypatch.context() as context:
+        context.setattr(pc, "write_job_state", Mock(side_effect=OSError("pod died")))
+        with pytest.raises(OSError, match="pod died"):
+            pilot.dataset.update("job")
+    pilot.dataset.update("job")
+    assert pilot.compute.call_args.kwargs["source_snapshot_id"] == "chosen"
+
+
 def test_workers_without_shared_job_state_cannot_resolve_a_source_snapshot(
     pilot: Pilot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1327,6 +1367,7 @@ def test_source_snapshot_of_another_job_uid_is_not_reused(
     job = _job("job")
     pilot.jobs[:] = [job]
     pc.write_job_state(pilot.dataset.store_factory, "job", "stale-uid", "run", "stale")
+    pc.choose_source_snapshot(pilot.dataset.store_factory, "job", "stale-uid", "stale")
     pilot.dataset.update("job")
     assert pilot.compute.call_args.kwargs["source_snapshot_id"] == "current"
 
