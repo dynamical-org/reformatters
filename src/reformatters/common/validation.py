@@ -37,7 +37,7 @@ from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import retry
 from reformatters.common.types import Dim, Timestamp
-from reformatters.common.zarr import virtual_reference_shape
+from reformatters.common.zarr import chunk_key_encoder, virtual_reference_shape
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
@@ -877,12 +877,14 @@ class CheckExpectedShards(Validator):
                 )
             ]
             ranges = [range(shard_count) for shard_count in shard_counts_per_dim]
-            expected_shard_indexes = {
-                "/".join(map(str, index)) for index in itertools.product(*ranges)
+            encode_key = chunk_key_encoder(zarr.open_array(store, path=var, mode="r"))
+            expected_shard_keys = {
+                encode_key(index): "/".join(map(str, index))
+                for index in itertools.product(*ranges)
             }
 
-            actual_var_shard_indexes = retry(
-                partial(_sync_list_shards, store, var),
+            actual_var_keys = retry(
+                partial(_sync_list_keys, store, var),
                 max_attempts=3,
             )
 
@@ -890,8 +892,12 @@ class CheckExpectedShards(Validator):
             # data that was fully processed. This means there may be some extra shards present
             # in the store, but the metadata has been trimmed such that they are not exposed.
             # As such, we don't expect these two sets to necessarily be equal, but we do expect
-            # that expected_shard_indexes should be a proper subset of actual_var_shard_indexes.
-            missing_shard_indexes = expected_shard_indexes - actual_var_shard_indexes
+            # that expected_shard_keys should be a proper subset of actual_var_keys.
+            missing_shard_indexes = {
+                shard_index
+                for key, shard_index in expected_shard_keys.items()
+                if key not in actual_var_keys
+            }
             if len(missing_shard_indexes) > 0:
                 problem_vars.append(var)
                 var_missing_shard_indexes[var] = sorted(missing_shard_indexes)
@@ -932,12 +938,12 @@ def _truncate_shards(shards: Sequence[str], keep: int = 3) -> str:
     return f"[{head}, ..., {tail}]"
 
 
-def _sync_list_shards(store: Store, var: str) -> set[str]:
-    return zarr.core.sync.sync(_list_shards(store, var))
+def _sync_list_keys(store: Store, prefix: str) -> set[str]:
+    return zarr.core.sync.sync(_list_keys(store, prefix))
 
 
-async def _list_shards(store: Store, var: str) -> set[str]:
-    return {key.split(f"{var}/c/")[-1] async for key in store.list_prefix(f"{var}")}
+async def _list_keys(store: Store, prefix: str) -> set[str]:
+    return {key async for key in store.list_prefix(prefix)}
 
 
 class CheckVirtualManifestCompleteness(VariableSelection, Validator):

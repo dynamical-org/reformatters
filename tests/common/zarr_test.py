@@ -7,6 +7,7 @@ import xarray as xr
 import zarr.storage
 from icechunk.store import IcechunkStore
 from zarr.abc.store import Store
+from zarr.core.chunk_key_encodings import ChunkKeyEncodingParams
 
 from reformatters.common import zarr as zarr_module
 from reformatters.common.zarr import (
@@ -23,7 +24,7 @@ def template_ds() -> xr.DataTree:
         {
             "/": xr.Dataset(
                 coords={
-                    "time": ["2000-01-01", "2000-01-02"],
+                    "time": [1, 2],
                     "lat": [10, 20, 30],
                     "lon": [100, 110, 120],
                 }
@@ -33,35 +34,23 @@ def template_ds() -> xr.DataTree:
 
 
 @pytest.fixture
-def tmp_store_and_metadata_files(tmp_path: Path) -> tuple[Path, list[Path]]:
+def tmp_store_and_metadata_files(
+    tmp_path: Path, template_ds: xr.DataTree
+) -> tuple[Path, list[Path]]:
     store_path = tmp_path / "tmp_store"
-    store_path.mkdir()
-
-    # Create coordinate directories first
-    for coord in ["time", "lat", "lon"]:
-        (store_path / coord).mkdir()
-
-    # Create mock metadata files structure
-    (store_path / "zarr.json").touch()
-    (store_path / "time" / "zarr.json").touch()
-    (store_path / "lat" / "zarr.json").touch()
-    (store_path / "lon" / "zarr.json").touch()
-
-    # Create coordinate chunk files
-    for coord in ["time", "lat", "lon"]:
-        coord_dir = store_path / coord / "c"
-        coord_dir.mkdir(parents=True)
-        (coord_dir / "0").touch()
-
-    # Coordinate label arrays should be copied before metadata
-    metadata_files: list[Path] = []
-    for coord in ["time", "lat", "lon"]:
-        metadata_files.extend(
-            f for f in store_path.glob(f"{coord}/c/**/*") if f.is_file()
+    template_ds.to_zarr(store_path, consolidated=False)
+    metadata_files = [
+        store_path / file
+        for file in (
+            "time/c/0",
+            "lat/c/0",
+            "lon/c/0",
+            "zarr.json",
+            "time/zarr.json",
+            "lat/zarr.json",
+            "lon/zarr.json",
         )
-    metadata_files.append(store_path / "zarr.json")
-    metadata_files.extend(store_path.glob("*/zarr.json"))
-
+    ]
     return store_path, metadata_files
 
 
@@ -167,12 +156,10 @@ def test_copy_zarr_metadata_noops_when_icechunk_only_and_no_icechunk_store(
 
 @pytest.fixture
 def multi_group_template_ds() -> xr.DataTree:
-    root = xr.Dataset(
-        coords={"time": ["2000-01-01", "2000-01-02"], "lat": [10, 20, 30]}
-    )
+    root = xr.Dataset(coords={"time": [1, 2], "lat": [10, 20, 30]})
     pressure = xr.Dataset(
         coords={
-            "time": ["2000-01-01", "2000-01-02"],
+            "time": [1, 2],
             "lat": [10, 20, 30],
             "pressure_level": [1000.0, 850.0],
         }
@@ -181,32 +168,17 @@ def multi_group_template_ds() -> xr.DataTree:
 
 
 @pytest.fixture
-def multi_group_store(tmp_path: Path) -> Path:
+def multi_group_store(tmp_path: Path, multi_group_template_ds: xr.DataTree) -> Path:
     """A tmp store with a root node and a pressure_level child group, each carrying
-    coord chunks and a zarr.json (mirrors what to_zarr writes for a DataTree)."""
+    coord chunks and a zarr.json."""
     store_path = tmp_path / "tmp_store"
-
-    (store_path / "zarr.json").parent.mkdir(parents=True)
-    (store_path / "zarr.json").touch()
-    for coord in ("time", "lat"):
-        chunk_dir = store_path / coord / "c"
-        chunk_dir.mkdir(parents=True)
-        (chunk_dir / "0").touch()
-        (store_path / coord / "zarr.json").touch()
-
-    group = store_path / "pressure_level"
-    (group / "zarr.json").parent.mkdir(parents=True)
-    (group / "zarr.json").touch()
-    for coord in ("time", "lat", "pressure_level"):
-        chunk_dir = group / coord / "c"
-        chunk_dir.mkdir(parents=True)
-        (chunk_dir / "0").touch()
-        (group / coord / "zarr.json").touch()
-
+    multi_group_template_ds.to_zarr(
+        store_path, write_inherited_coords=True, consolidated=False
+    )
     return store_path
 
 
-def test_coord_chunk_globs_collects_group_nested_coord_chunk(
+def test_copy_zarr_metadata_copies_group_nested_coord_chunk(
     monkeypatch: pytest.MonkeyPatch,
     multi_group_template_ds: xr.DataTree,
     multi_group_store: Path,
@@ -227,35 +199,53 @@ def test_coord_chunk_globs_collects_group_nested_coord_chunk(
     assert "pressure_level/pressure_level/c/0" in relative
 
 
-def test_coord_chunk_globs_collects_scalar_coord_chunk(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    # A scalar coord (e.g. spatial_ref) stores its single chunk as the file
-    # `spatial_ref/c`, not `spatial_ref/c/0`; the `c/**/*` glob alone would miss it.
-    template = xr.DataTree.from_dict(
-        {"/": xr.Dataset(coords={"lat": [10, 20], "spatial_ref": ((), np.array(0))})}
-    )
-    store = tmp_path / "store"
-    (store / "zarr.json").parent.mkdir(parents=True)
-    (store / "zarr.json").touch()
-    (store / "lat" / "c").mkdir(parents=True)
-    (store / "lat" / "c" / "0").touch()
-    (store / "spatial_ref").mkdir()
-    (store / "spatial_ref" / "c").touch()  # scalar chunk is a file named "c"
-
-    captured: dict[str, list[Path]] = {}
-    monkeypatch.setattr(
-        zarr_module,
-        "_copy_metadata_files",
-        lambda files, _store_path, _store, _skip=False: captured.__setitem__(
-            "files", files
+@pytest.mark.parametrize(
+    ("chunk_key_encoding", "expected_chunks"),
+    [
+        (
+            {"name": "default", "separator": "/"},
+            ["latitude/c/0/0", "latitude/c/0/1", "spatial_ref/c"],
         ),
+        (
+            {"name": "v2", "separator": "."},
+            ["latitude/0.0", "latitude/0.1", "spatial_ref/0"],
+        ),
+    ],
+)
+def test_copy_zarr_metadata_copies_chunks_named_by_the_array_key_encoding(
+    chunk_key_encoding: ChunkKeyEncodingParams,
+    expected_chunks: list[str],
+    tmp_path: Path,
+) -> None:
+    coords = xr.Dataset(
+        coords={
+            "latitude": (("y", "x"), np.ones((2, 4))),
+            "spatial_ref": ((), np.array(1)),
+        }
     )
-    copy_zarr_metadata(template, store, Mock(spec=Store))
+    tmp_store = tmp_path / "tmp.zarr"
+    zarr.create_group(tmp_store)
+    for name, chunks in {"latitude": (2, 2), "spatial_ref": ()}.items():
+        zarr.create_array(
+            tmp_store,
+            name=name,
+            data=coords[name].values,
+            chunks=chunks,
+            chunk_key_encoding=chunk_key_encoding,
+        )
+    primary = tmp_path / "primary.zarr"
 
-    relative = {f.relative_to(store).as_posix() for f in captured["files"]}
-    assert "spatial_ref/c" in relative  # the scalar chunk file is collected
-    assert "lat/c/0" in relative  # and chunked coords still are
+    copy_zarr_metadata(
+        xr.DataTree(coords),
+        tmp_store,
+        zarr.storage.LocalStore(primary, read_only=False),
+    )
+
+    assert {
+        p.relative_to(primary).as_posix()
+        for p in primary.rglob("*")
+        if p.is_file() and p.name != "zarr.json"
+    } == set(expected_chunks)
 
 
 def test_copy_zarr_metadata_icechunk_writes_root_zarr_json_before_group(

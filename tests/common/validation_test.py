@@ -1324,6 +1324,30 @@ def test_check_expected_shards_fails_missing_shards(
     )
 
 
+def test_check_expected_shards_uses_the_array_key_encoding(
+    rng: np.random.Generator,
+) -> None:
+    ds = _sharded_dataset(rng)
+    store = zarr.storage.MemoryStore()
+    for name, var in ds.data_vars.items():
+        zarr.create_array(
+            store,
+            name=str(name),
+            data=var.values,
+            chunks=var.encoding["chunks"],
+            shards=var.encoding["shards"],
+            chunk_key_encoding={"name": "default", "separator": "."},
+        )
+    check = validation.CheckExpectedShards()
+    assert check.check(_context(ds, "time", store=store)).passed
+
+    zarr.core.sync.sync(store.delete("humidity/c.1.0.0"))
+    result = check.check(_context(ds, "time", store=store))
+
+    assert not result.passed
+    assert "humidity: [1/0/0]" in result.message
+
+
 def test_check_expected_shards_fails_same_missing_shards_across_vars(
     rng: np.random.Generator,
 ) -> None:

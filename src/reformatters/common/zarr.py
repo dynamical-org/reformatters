@@ -1,4 +1,6 @@
-from collections.abc import Collection, Iterable, Mapping
+import math
+from collections.abc import Callable, Collection, Iterable, Mapping
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -116,16 +118,19 @@ def _copy_data_var_chunks(
         sync_to_store(store, key, file.read_bytes())
 
 
-def _coord_chunk_globs(
-    template_ds: xr.DataTree, exclude_coords: Collection[str] = ()
-) -> list[str]:
-    """Glob patterns for coordinate and static-array chunks, group-prefixed. The `c/**/*`
-    pattern catches chunked coords (`<coord>/c/0`, `<coord>/c/0/0`); the bare `c` catches
-    a scalar coord whose single chunk is the file `<coord>/c` (the caller's is_file filter
-    drops the `c/` directory matched by the bare pattern for non-scalar coords).
+def chunk_key_encoder(array: zarr.Array) -> Callable[[tuple[int, ...]], str]:
+    """Map a chunk index of `array` (a shard index if it is sharded) to its store key."""
+    return lambda index: f"{array.path}/{array.metadata.encode_chunk_key(index)}"
+
+
+def _coord_chunk_files(
+    template_ds: xr.DataTree, tmp_store: Path, exclude_coords: Collection[str] = ()
+) -> list[Path]:
+    """Chunk files of the coordinates and static arrays in `tmp_store`.
+
     `exclude_coords` protects store-written coordinates in data groups from a template
     metadata refresh; static-array value chunks are always included."""
-    globs = []
+    files: list[Path] = []
     for node in template_ds.subtree:
         prefix = node_path_prefix(node)
         ds = (
@@ -137,9 +142,18 @@ def _coord_chunk_globs(
         for coord in names:
             if not is_static_group(node) and coord in exclude_coords:
                 continue
-            globs.append(f"{prefix}{coord}/c/**/*")
-            globs.append(f"{prefix}{coord}/c")
-    return globs
+            array = zarr.open_array(tmp_store, path=f"{prefix}{coord}", mode="r")
+            encode_key = chunk_key_encoder(array)
+            chunk_ranges = [
+                range(math.ceil(size / chunk_size))
+                for size, chunk_size in zip(
+                    array.shape, array.shards or array.chunks, strict=True
+                )
+            ]
+            files.extend(
+                tmp_store / encode_key(index) for index in product(*chunk_ranges)
+            )
+    return [file for file in files if file.exists()]
 
 
 def copy_zarr_metadata(
@@ -164,9 +178,9 @@ def copy_zarr_metadata(
     """
     assert not (icechunk_only and zarr3_only)
 
-    coord_chunk_files: list[Path] = []
-    for coord_glob in _coord_chunk_globs(template_ds, exclude_coord_value_chunks):
-        coord_chunk_files.extend(f for f in tmp_store.glob(coord_glob) if f.is_file())
+    coord_chunk_files = _coord_chunk_files(
+        template_ds, tmp_store, exclude_coord_value_chunks
+    )
     # Shallowest first so a parent group's metadata is written before its children's
     # (icechunk rejects a child array whose parent group does not yet exist).
     zarr_json_files = sorted(
