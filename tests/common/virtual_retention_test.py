@@ -88,7 +88,7 @@ def _setup(
 
 def _open(repo: icechunk.Repository) -> xr.DataTree:
     return xr.open_datatree(
-        repo.readonly_session("main").store,  # ty: ignore[invalid-argument-type]
+        repo.readonly_session("main").store,
         engine="zarr",
         chunks=None,
         decode_timedelta=True,

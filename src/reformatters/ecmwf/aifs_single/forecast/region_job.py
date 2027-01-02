@@ -230,7 +230,7 @@ class EcmwfAifsSingleForecastRegionJob(
         xr.DataTree,
     ]:
         existing_ds = xr.open_zarr(primary_store, chunks=None)
-        append_dim_start = existing_ds[append_dim].max()
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         append_dim_end = job_reference_time
         template_ds = get_template_fn(append_dim_end)
 

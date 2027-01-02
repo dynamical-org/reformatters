@@ -134,7 +134,7 @@ def _factory(
 
 def _assert_contents(store: Store, size: int, *, fixed: bool = True) -> None:
     tree = xr.open_datatree(
-        store,  # ty: ignore[invalid-argument-type]
+        store,
         engine="zarr",
         chunks=None,
         consolidated=False,
@@ -272,7 +272,7 @@ def test_refresh_new_array_retries_after_concurrent_append(
     store = repo.readonly_session("main").store
     _assert_contents(store, 4, fixed=False)
     tree = xr.open_datatree(
-        store,  # ty: ignore[invalid-argument-type]
+        store,
         engine="zarr",
         chunks=None,
         consolidated=False,
@@ -394,7 +394,7 @@ def test_refresh_zarr3_replica_uses_its_own_extent(
         consolidated=consolidated,
     )
     tree = xr.open_datatree(
-        replica,  # ty: ignore[invalid-argument-type]
+        replica,
         engine="zarr",
         chunks=None,
         consolidated=consolidated,

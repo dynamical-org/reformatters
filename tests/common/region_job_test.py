@@ -246,17 +246,21 @@ def test_region_job_empty_chunk_writing(
     # so we don't write to this region in the shared array. Therefore we expect the
     # values in this region to be NaN (the initialized value for float shared arrays)
     first_hour = (
-        ds.sel(time=slice("2025-01-01T00:00", "2025-01-01T00:00")).to_array().to_numpy()
+        ds.sel(time=slice("2025-01-01T00:00", "2025-01-01T00:00"))
+        .to_dataarray()
+        .to_numpy()
     )
     assert np.isnan(first_hour).all()
 
     middle_hours = (
-        ds.sel(time=slice("2025-01-01T01:00", "2025-01-01T23:00")).to_array().to_numpy()
+        ds.sel(time=slice("2025-01-01T01:00", "2025-01-01T23:00"))
+        .to_dataarray()
+        .to_numpy()
     )
     np.testing.assert_array_equal(middle_hours, np.full_like(middle_hours, 1.0))
 
     # read_data returns var_fill_value for times >= 2025-01-02
-    second_day = ds.sel(time=slice("2025-01-02", None)).to_array().to_numpy()
+    second_day = ds.sel(time=slice("2025-01-02", None)).to_dataarray().to_numpy()
     np.testing.assert_array_equal(second_day, np.full_like(second_day, var_fill_value))
 
 

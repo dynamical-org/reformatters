@@ -163,6 +163,7 @@ def test_spatial_info_matches_file(
     assert shape == ds.rio.shape
     assert np.allclose(bounds, ds.rio.bounds())
     assert resolution == ds.rio.resolution()
+    assert ds.rio.crs is not None
     assert crs == ds.rio.crs.to_proj4()
 
     # Test that the attributes stored in the template match the file

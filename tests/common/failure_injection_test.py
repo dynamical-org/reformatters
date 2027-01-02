@@ -158,7 +158,7 @@ class FailRegionJob(MaterializedRegionJob[FailDataVar, FailSourceFileCoord]):
         # Mirror the standard resume pattern: reprocess from the latest time already
         # in the store through the reference time.
         existing_ds = xr.open_zarr(primary_store, decode_timedelta=True, chunks=None)
-        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().values)
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         template_ds = get_template_fn(job_reference_time)
         jobs = cls.get_jobs(
             tmp_store=tmp_store,

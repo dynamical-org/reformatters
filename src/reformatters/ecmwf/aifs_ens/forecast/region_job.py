@@ -324,7 +324,7 @@ class EcmwfAifsEnsForecastRegionJob(
         xr.DataTree,
     ]:
         existing_ds = xr.open_zarr(primary_store, chunks=None)
-        append_dim_start = existing_ds[append_dim].max()
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         # Subtracting 5.5h here keeps a not-yet-published
         # cycle out of scope so pods don't waste time trying files that won't exist.
         append_dim_end = job_reference_time - pd.Timedelta(hours=5.5)
