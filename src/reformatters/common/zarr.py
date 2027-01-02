@@ -73,7 +73,7 @@ def copy_data_var(
     `data_var_path` is the variable's zarr path (`group/name`, or `name` at root),
     which is both its store-relative directory and its key in `template_ds`.
     `region` locates `template_ds` within the full array; dims it omits are whole.
-    Shards that are not in `tmp_store` are skipped.
+    Raises before copying anything if any of the region's shards is not in `tmp_store`.
     """
     var = template_ds[data_var_path]
     tmp_array = zarr.open_array(tmp_store, path=data_var_path, mode="r")
@@ -92,8 +92,12 @@ def copy_data_var(
         f"{data_var_path}/{tmp_array.metadata.encode_chunk_key(index)}"
         for index in product(*shard_ranges)
     ]
+    missing_keys = [key for key in shard_keys if not (tmp_store / key).exists()]
+    assert not missing_keys, (
+        f"{len(missing_keys)} of {len(shard_keys)} shards were not written to the "
+        f"temporary store, including {missing_keys[0]}"
+    )
     summary = f"{shard_keys[0]} to {shard_keys[-1]}"
-    shard_keys = [key for key in shard_keys if (tmp_store / key).exists()]
 
     for replica_store in replica_stores:
         log.info(

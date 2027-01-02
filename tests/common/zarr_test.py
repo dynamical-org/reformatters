@@ -393,6 +393,8 @@ def test_copy_data_var_copies_to_replicas_before_primary(
     _create_tmp_array(
         tmp_store, "temperature_2m", template_ds["temperature_2m"].variable
     )
+    (tmp_store / "temperature_2m/c/0").mkdir(parents=True)
+    (tmp_store / "temperature_2m/c/0/0").write_bytes(b"shard")
 
     copy_data_var(
         "temperature_2m",
@@ -461,7 +463,9 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
     assert files(tmp_store) == all_keys - expected
 
 
-def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> None:
+def test_copy_data_var_copies_nothing_when_a_shard_was_not_written(
+    tmp_path: Path,
+) -> None:
     tmp_store = tmp_path / "tmp.zarr"
     (tmp_store / "var/c/0").mkdir(parents=True)
     for latitude in (0, 2):
@@ -477,17 +481,20 @@ def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> Non
     )
     _create_tmp_array(tmp_store, "var", template_ds["var"].variable)
     primary = tmp_path / "primary.zarr"
+    replica = tmp_path / "replica.zarr"
 
-    copy_data_var(
-        "var",
-        {"time": slice(0, 1)},
-        template_ds,
-        tmp_store,
-        zarr.storage.LocalStore(primary, read_only=False),
-    )
+    with pytest.raises(AssertionError, match=r"1 of 3 shards .* var/c/0/1"):
+        copy_data_var(
+            "var",
+            {"time": slice(0, 1)},
+            template_ds,
+            tmp_store,
+            zarr.storage.LocalStore(primary, read_only=False),
+            [zarr.storage.LocalStore(replica, read_only=False)],
+        )
 
-    assert {p.name for p in (primary / "var/c/0").iterdir()} == {"0", "2"}
-    assert not any((tmp_store / "var/c/0").iterdir())
+    assert not [p for s in (primary, replica) for p in s.rglob("*") if p.is_file()]
+    assert {p.name for p in (tmp_store / "var/c/0").iterdir()} == {"0", "2"}
 
 
 # --- assert_fill_values_set tests ---
