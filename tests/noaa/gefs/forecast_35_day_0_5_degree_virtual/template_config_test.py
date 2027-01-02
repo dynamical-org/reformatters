@@ -19,7 +19,7 @@ def test_only_the_00z_cycle_reaches_this_forecast_length() -> None:
     assert CONFIG.append_dim_start == pd.Timestamp("2020-10-01T00:00")
 
     init_times = CONFIG.append_dim_coordinates(pd.Timestamp("2020-10-05T00:00"))
-    assert set(init_times.hour) == {0}
+    assert set(pd.DatetimeIndex(init_times).hour) == {0}
 
 
 def test_lead_times_reach_the_end_of_the_00z_extension() -> None:
