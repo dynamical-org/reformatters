@@ -1391,10 +1391,12 @@ def test_rolling_positions_requires_virtual_job() -> None:
     assert ExampleVirtualDataset().rolling_positions is None
 
 
-def test_virtual_dataset_rejects_split_dims(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_virtual_dataset_rejects_subregion_sizes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ExampleVirtualDataset()
-    monkeypatch.setattr(ExampleVirtualRegionJob, "split_dims", {"latitude": 2})
-    with pytest.raises(ValidationError, match="split_dims"):
+    monkeypatch.setattr(ExampleVirtualRegionJob, "subregion_sizes", {"latitude": 2})
+    with pytest.raises(ValidationError, match="subregion_sizes"):
         ExampleVirtualDataset()
 
 

@@ -1235,8 +1235,8 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             assert not self.template_config.static_groups(), (
                 "Static groups are not yet implemented for virtual datasets"
             )
-            assert not self.region_job_class.split_dims, (
-                "split_dims is not implemented for virtual datasets"
+            assert not self.region_job_class.subregion_sizes, (
+                "subregion_sizes is not implemented for virtual datasets"
             )
         if self.rolling_positions is not None and not issubclass(
             self.region_job_class, VirtualRegionJob

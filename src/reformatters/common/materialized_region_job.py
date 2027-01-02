@@ -282,7 +282,7 @@ class MaterializedRegionJob(
                         upload_executor.submit(
                             copy_data_var,
                             data_var.path,
-                            {self.append_dim: self.region, **self.split_region},
+                            {self.append_dim: self.region, **self.subregion},
                             output_region_ds,
                             self.tmp_store,
                             primary_store,
@@ -305,7 +305,7 @@ class MaterializedRegionJob(
         var_paths = [v.path for v in self.data_vars]
         ds: xr.Dataset = flatten_groups(self.template_ds, include_static=False)[
             var_paths
-        ].isel(self.split_region)
+        ].isel(self.subregion)
         processing_region = self.get_processing_region()
         processing_region_ds = ds.isel({self.append_dim: processing_region})
         output_region_ds = ds.isel({self.append_dim: self.region})

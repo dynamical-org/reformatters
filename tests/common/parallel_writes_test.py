@@ -506,7 +506,7 @@ _TILED_VALUES = np.arange(np.prod(_TILED_SHAPE), dtype=np.float32).reshape(_TILE
 
 
 class TiledRegionJob(ParallelRegionJob):
-    split_dims: ClassVar[Mapping[Dim, int]] = {"latitude": 4, "longitude": 4}
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {"latitude": 4, "longitude": 4}
 
     def read_data(
         self, coord: ParallelSourceFileCoord, data_var: ParallelDataVar
@@ -516,8 +516,8 @@ class TiledRegionJob(ParallelRegionJob):
             var_index,
             :,
             coord.time.hour,
-            self.split_region["latitude"],
-            self.split_region["longitude"],
+            self.subregion["latitude"],
+            self.subregion["longitude"],
         ]
 
 
@@ -568,7 +568,7 @@ def _run_tiled_backfill_worker(
         all_data_vars=dataset.template_config.data_vars,
         reformat_job_name="test",
     )
-    assert len(all_jobs) == 2 * 4 * 2  # regions x tiles x variable groups
+    assert len(all_jobs) == 2 * 4 * 2  # regions x subregions x variable groups
     dataset._process_region_jobs(
         all_jobs=all_jobs,
         worker_index=worker_index,
@@ -617,7 +617,7 @@ def _run_tiled_backfill_process(
         _run_tiled_backfill_worker(dataset, worker_index, workers_total)
 
 
-def test_concurrent_workers_write_each_tile_in_place_when_append_dim_is_not_first(
+def test_concurrent_workers_write_each_subregion_in_place_when_append_dim_is_not_first(
     tmp_path: Path,
 ) -> None:
     dataset = TiledDataset(
