@@ -1,5 +1,5 @@
 import math
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -133,16 +133,36 @@ def _copy_data_var_chunks(
         sync_to_store(store, key, (tmp_store / key).read_bytes())
 
 
-def _coord_chunk_globs(
-    template_ds: xr.DataTree, exclude_coords: Collection[str] = ()
-) -> list[str]:
-    """Glob patterns for coordinate and static-array chunks, group-prefixed. The `c/**/*`
-    pattern catches chunked coords (`<coord>/c/0`, `<coord>/c/0/0`); the bare `c` catches
-    a scalar coord whose single chunk is the file `<coord>/c` (the caller's is_file filter
-    drops the `c/` directory matched by the bare pattern for non-scalar coords).
+def chunk_key_encoder(array: zarr.Array) -> Callable[[tuple[int, ...]], str]:
+    """Map a chunk index of `array` (a shard index if it is sharded) to its store key."""
+    prefix = f"{array.path}/" if array.path else ""
+    return lambda index: f"{prefix}{array.metadata.encode_chunk_key(index)}"
+
+
+def _assert_array_metadata_written(template_ds: xr.DataTree, tmp_store: Path) -> None:
+    missing_files = [
+        file
+        for node in template_ds.subtree
+        for name in node.to_dataset(inherit=not is_static_group(node)).variables
+        if not (
+            file := tmp_store / f"{node_path_prefix(node)}{name}" / "zarr.json"
+        ).is_file()
+    ]
+    assert not missing_files, (
+        f"Metadata of {len(missing_files)} arrays was not written to the temporary "
+        f"store, including {missing_files[0]}"
+    )
+
+
+def _coord_chunk_files(
+    template_ds: xr.DataTree, tmp_store: Path, exclude_coords: Collection[str] = ()
+) -> list[Path]:
+    """Chunk files of the coordinates and static arrays in `tmp_store`, all of which
+    must exist.
+
     `exclude_coords` protects store-written coordinates in data groups from a template
     metadata refresh; static-array value chunks are always included."""
-    globs = []
+    files: list[Path] = []
     for node in template_ds.subtree:
         prefix = node_path_prefix(node)
         ds = (
@@ -154,9 +174,23 @@ def _coord_chunk_globs(
         for coord in names:
             if not is_static_group(node) and coord in exclude_coords:
                 continue
-            globs.append(f"{prefix}{coord}/c/**/*")
-            globs.append(f"{prefix}{coord}/c")
-    return globs
+            array = zarr.open_array(tmp_store, path=f"{prefix}{coord}", mode="r")
+            encode_key = chunk_key_encoder(array)
+            chunk_ranges = [
+                range(math.ceil(size / chunk_size))
+                for size, chunk_size in zip(
+                    array.shape, array.shards or array.chunks, strict=True
+                )
+            ]
+            files.extend(
+                tmp_store / encode_key(index) for index in product(*chunk_ranges)
+            )
+    missing_files = [file for file in files if not file.is_file()]
+    assert not missing_files, (
+        f"{len(missing_files)} of {len(files)} coordinate and static array chunks were "
+        f"not written to the temporary store, including {missing_files[0]}"
+    )
+    return files
 
 
 def copy_zarr_metadata(
@@ -181,9 +215,10 @@ def copy_zarr_metadata(
     """
     assert not (icechunk_only and zarr3_only)
 
-    coord_chunk_files: list[Path] = []
-    for coord_glob in _coord_chunk_globs(template_ds, exclude_coord_value_chunks):
-        coord_chunk_files.extend(f for f in tmp_store.glob(coord_glob) if f.is_file())
+    _assert_array_metadata_written(template_ds, tmp_store)
+    coord_chunk_files = _coord_chunk_files(
+        template_ds, tmp_store, exclude_coord_value_chunks
+    )
     # Shallowest first so a parent group's metadata is written before its children's
     # (icechunk rejects a child array whose parent group does not yet exist).
     zarr_json_files = sorted(

@@ -1,5 +1,7 @@
 import logging
 from datetime import timedelta
+from typing import Any
+from unittest.mock import Mock
 
 import icechunk
 import numpy as np
@@ -10,6 +12,7 @@ import sentry_sdk
 import xarray as xr
 import zarr.core.sync
 import zarr.storage
+from zarr.core.buffer import Buffer
 
 from reformatters.common import validation
 from reformatters.common.config_models import (
@@ -1320,30 +1323,80 @@ def test_check_expected_shards_fails_missing_shards(
     assert not result.passed
     assert result.message == (
         "Missing shards: temperature (1 missing), humidity (2 missing). "
-        "temperature: [0/0/0], humidity: [1/0/0, 2/0/0]"
+        "[humidity/c/1/0/0, humidity/c/2/0/0, temperature/c/0/0/0]"
     )
 
 
-def test_check_expected_shards_fails_same_missing_shards_across_vars(
+def test_check_expected_shards_uses_the_array_key_encoding(
     rng: np.random.Generator,
 ) -> None:
-    """When all problem vars are missing the same shards the message is collapsed."""
+    ds = _sharded_dataset(rng)
+    store = zarr.storage.MemoryStore()
+    for name, var in ds.data_vars.items():
+        zarr.create_array(
+            store,
+            name=str(name),
+            data=var.values,
+            chunks=var.encoding["chunks"],
+            shards=var.encoding["shards"],
+            chunk_key_encoding={"name": "default", "separator": "."},
+        )
+    check = validation.CheckExpectedShards()
+    assert check.check(_context(ds, "time", store=store)).passed
+
+    zarr.core.sync.sync(store.delete("humidity/c.1.0.0"))
+    result = check.check(_context(ds, "time", store=store))
+
+    assert not result.passed
+    assert "[humidity/c.1.0.0]" in result.message
+
+
+def test_check_expected_shards_passes_after_a_transient_metadata_read_error(
+    rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = _sharded_dataset(rng)
+    store = zarr.storage.MemoryStore()
+    ds.to_zarr(store, mode="w", consolidated=False)
+    store_get = zarr.storage.MemoryStore.get
+    errors = iter([OSError("transient")])
+
+    async def get_failing_once(*args: Any, **kwargs: Any) -> Buffer | None:  # noqa: ANN401
+        if error := next(errors, None):
+            raise error
+        return await store_get(*args, **kwargs)
+
+    monkeypatch.setattr(zarr.storage.MemoryStore, "get", get_failing_once)
+    monkeypatch.setattr("time.sleep", Mock())
+
+    context = _context(ds[["temperature"]], "time", store=store)
+    assert validation.CheckExpectedShards().check(context).passed
+    assert next(errors, None) is None
+
+
+def test_check_expected_shards_truncates_many_missing_shards(
+    rng: np.random.Generator,
+) -> None:
     ds = _sharded_dataset(rng)
     store = zarr.storage.MemoryStore()
     ds.to_zarr(store, mode="w", consolidated=False)
 
-    # Delete the same shards for both variables
-    for var in ("temperature", "humidity"):
-        zarr.core.sync.sync(store.delete(f"{var}/c/0/0/0"))
-        zarr.core.sync.sync(store.delete(f"{var}/c/1/0/0"))
+    deleted = sorted(
+        key
+        for key in zarr.core.sync.sync(validation._list_keys(store, ""))
+        if "/c/" in key and key.split("/")[0] in ds.data_vars
+    )
+    assert len(deleted) > 6
+    for key in deleted:
+        zarr.core.sync.sync(store.delete(key))
 
     result = validation.CheckExpectedShards().check(_context(ds, "time", store=store))
 
     assert not result.passed
-    assert result.message == (
-        "Missing shards: temperature (2 missing), humidity (2 missing). "
-        "all missing the same shards: [0/0/0, 1/0/0]"
-    )
+    for var in ds.data_vars:
+        count = sum(key.startswith(f"{var}/") for key in deleted)
+        assert f"{var} ({count} missing)" in result.message
+    shown = ", ".join([*deleted[:3], "...", *deleted[-3:]])
+    assert result.message.endswith(f"[{shown}]")
 
 
 def test_check_expected_shards_passes_with_extra_shards(
@@ -1485,7 +1538,7 @@ def test_check_expected_shards_fails_missing_group_shards(
     assert not result.passed
     assert result.message == (
         "Missing shards: pressure_level/temperature (1 missing). "
-        "pressure_level/temperature: [0/1/0/0]"
+        "[pressure_level/temperature/c/0/1/0/0]"
     )
 
 

@@ -37,7 +37,7 @@ from reformatters.common.logging import get_logger
 from reformatters.common.pydantic import FrozenBaseModel
 from reformatters.common.retry import retry
 from reformatters.common.types import Dim, Timestamp
-from reformatters.common.zarr import virtual_reference_shape
+from reformatters.common.zarr import chunk_key_encoder, virtual_reference_shape
 
 if TYPE_CHECKING:
     from reformatters.common.config_models import DataVar
@@ -866,8 +866,8 @@ class CheckExpectedShards(Validator):
         )
         log.info(f"Checking for expected shards in {store}")
 
-        problem_vars = []
-        var_missing_shard_indexes = {}
+        missing_counts: dict[str, int] = {}
+        missing_shard_keys: set[str] = set()
 
         for var in map(str, ds.data_vars):  # our keys are strs, xr types as Hashable
             shard_counts_per_dim = [
@@ -877,45 +877,32 @@ class CheckExpectedShards(Validator):
                 )
             ]
             ranges = [range(shard_count) for shard_count in shard_counts_per_dim]
-            expected_shard_indexes = {
-                "/".join(map(str, index)) for index in itertools.product(*ranges)
-            }
-
-            actual_var_shard_indexes = retry(
-                partial(_sync_list_shards, store, var),
+            array, actual_var_keys = retry(
+                partial(_open_array_and_list_keys, store, var),
                 max_attempts=3,
             )
+            encode_key = chunk_key_encoder(array)
+            expected_shard_keys = {
+                encode_key(index) for index in itertools.product(*ranges)
+            }
 
             # During operational updates we trim down the dataset to only include
             # data that was fully processed. This means there may be some extra shards present
             # in the store, but the metadata has been trimmed such that they are not exposed.
             # As such, we don't expect these two sets to necessarily be equal, but we do expect
-            # that expected_shard_indexes should be a proper subset of actual_var_shard_indexes.
-            missing_shard_indexes = expected_shard_indexes - actual_var_shard_indexes
-            if len(missing_shard_indexes) > 0:
-                problem_vars.append(var)
-                var_missing_shard_indexes[var] = sorted(missing_shard_indexes)
+            # that expected_shard_keys should be a proper subset of actual_var_keys.
+            var_missing_keys = expected_shard_keys - actual_var_keys
+            if var_missing_keys:
+                missing_counts[var] = len(var_missing_keys)
+                missing_shard_keys |= var_missing_keys
 
-        if len(problem_vars) > 0:
+        if missing_shard_keys:
             summary = ", ".join(
-                f"{var} ({len(var_missing_shard_indexes[var])} missing)"
-                for var in problem_vars
+                f"{var} ({count} missing)" for var, count in missing_counts.items()
             )
-            shard_lists = [var_missing_shard_indexes[var] for var in problem_vars]
-            if len(problem_vars) > 1 and all(
-                s == shard_lists[0] for s in shard_lists[1:]
-            ):
-                details = (
-                    f"all missing the same shards: {_truncate_shards(shard_lists[0])}"
-                )
-            else:
-                details = ", ".join(
-                    f"{var}: {_truncate_shards(var_missing_shard_indexes[var])}"
-                    for var in problem_vars
-                )
             return ValidationResult(
                 passed=False,
-                message=f"Missing shards: {summary}. {details}",
+                message=f"Missing shards: {summary}. {_truncate_shards(sorted(missing_shard_keys))}",
             )
 
         return ValidationResult(
@@ -932,12 +919,13 @@ def _truncate_shards(shards: Sequence[str], keep: int = 3) -> str:
     return f"[{head}, ..., {tail}]"
 
 
-def _sync_list_shards(store: Store, var: str) -> set[str]:
-    return zarr.core.sync.sync(_list_shards(store, var))
+def _open_array_and_list_keys(store: Store, var: str) -> tuple[zarr.Array, set[str]]:
+    array = zarr.open_array(store, path=var, mode="r")
+    return array, zarr.core.sync.sync(_list_keys(store, var))
 
 
-async def _list_shards(store: Store, var: str) -> set[str]:
-    return {key.split(f"{var}/c/")[-1] async for key in store.list_prefix(f"{var}")}
+async def _list_keys(store: Store, prefix: str) -> set[str]:
+    return {key async for key in store.list_prefix(prefix)}
 
 
 class CheckVirtualManifestCompleteness(VariableSelection, Validator):
