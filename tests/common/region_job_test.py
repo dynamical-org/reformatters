@@ -931,6 +931,31 @@ def test_get_jobs_rejects_invalid_subregion_sizes(
         _tiled_jobs(monkeypatch, {dim: size})
 
 
+def test_get_jobs_rejects_a_subregion_dim_whose_length_differs_between_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", {"latitude": 2})
+    full = _tiled_template_ds().to_dataset()
+    template_ds = xr.DataTree.from_dict(
+        {
+            "/": full[["time"]].assign_attrs(full.attrs),
+            "/pressure_level": full[["var0"]],
+            "/model_level": full[["var1"]].isel(latitude=slice(0, 3)),
+        }
+    )
+    with pytest.raises(AssertionError, match="Inconsistent latitude lengths"):
+        ExampleRegionJob.get_jobs(
+            tmp_store=get_local_tmp_store(),
+            template_ds=template_ds,
+            append_dim="time",
+            all_data_vars=[
+                ExampleDataVar(name="var0", group="pressure_level"),
+                ExampleDataVar(name="var1", group="model_level"),
+            ],
+            reformat_job_name="test-job",
+        )
+
+
 @pytest.mark.parametrize(
     "filters",
     [

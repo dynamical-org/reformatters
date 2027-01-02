@@ -154,7 +154,7 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
         default_factory=dict
     )
 
-    # Size of each job along non-append dims, in multiples of the shard size.
+    # Cells per job along non-append dims; each must be a multiple of the shard size.
     # Jobs span the full length of dims not listed.
     subregion_sizes: ClassVar[Mapping[Dim, int]] = {}
 
@@ -450,7 +450,9 @@ class RegionJob(pydantic.BaseModel, Generic[DATA_VAR, SOURCE_FILE_COORD]):
                 assert size % da.encoding[kind][da.dims.index(dim)] == 0, (
                     f"subregion_sizes {dim} size {size} must be a multiple of {path} {kind}"
                 )
-            dim_slices.append(chunk_slices(template_arrays[0][1].sizes[dim], size))
+            dim_lengths = {da.sizes[dim] for _, da in template_arrays}
+            assert len(dim_lengths) == 1, f"Inconsistent {dim} lengths: {dim_lengths}"
+            dim_slices.append(chunk_slices(dim_lengths.pop(), size))
         return [
             dict(zip(cls.subregion_sizes, slices, strict=True))
             for slices in product(*dim_slices)

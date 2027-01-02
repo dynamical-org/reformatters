@@ -164,7 +164,7 @@ Run via `uv run main`.
 
 Both backfills and operational updates distribute work across Kubernetes indexed jobs. Every worker independently computes the same ordered list of all jobs, then deterministically selects its subset. No coordinator or job queue is needed.
 
-1. **Job generation**: `RegionJob.get_jobs()` creates all jobs by combining regions (shard slices along append dim) × subregions (slices along the non-append dims in the materialized-only `subregion_sizes`, none by default) × variable groups (controlled by `max_vars_per_job`), with optional filters.
+1. **Job generation**: `RegionJob.get_jobs()` creates all jobs by combining regions (shard slices along append dim) × subregions (slices along the non-append dims in the materialized-only `subregion_sizes`, in cells and a multiple of the shard size; none by default) × variable groups (controlled by `max_vars_per_job`), with optional filters.
 
 2. **Worker assignment**: `get_worker_jobs(all_jobs, worker_index, workers_total, worker_assignment=...)` distributes the append-dim-ordered jobs per the region job class's `worker_assignment` classvar — `"spread"` (bit-reversal permute then round-robin, the default) or `"contiguous"` (append-dim blocks, used by virtual region jobs to bound icechunk manifest rewrites).
 
