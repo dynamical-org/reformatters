@@ -68,7 +68,7 @@ class DwdIconEuForecast5DayRegionJob(
         with bz2.open(coord.downloaded_path, "rb") as f:
             grib_data = f.read()
 
-        with MemoryFile(grib_data) as memfile, memfile.open() as reader:
+        with MemoryFile(grib_data) as memfile, memfile.open(driver="GRIB") as reader:
             assert reader.count == 1, (
                 f"Expected exactly 1 element in each ICON-EU grib file, found {reader.count=}. "
                 f"{data_var.internal_attrs.variable_name_in_filename=}, "

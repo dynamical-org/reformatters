@@ -232,7 +232,7 @@ class EcmwfAifsEnsForecastRegionJob(
             allowed_comments.add(alt_metadata[0])
             allowed_descriptions.add(alt_metadata[1])
 
-        with rasterio.open(coord.downloaded_path) as reader:
+        with rasterio.open(coord.downloaded_path, driver="GRIB") as reader:
             matching_bands: list[int] = []
             for band_i in range(reader.count):
                 rasterio_band_i = band_i + 1
