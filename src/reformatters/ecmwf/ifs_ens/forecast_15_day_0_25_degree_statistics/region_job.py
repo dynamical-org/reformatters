@@ -2,7 +2,6 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property
 from itertools import product
 from pathlib import Path
-from typing import cast
 
 import icechunk
 import numpy as np
@@ -190,19 +189,26 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
     def update_template_with_results(
         self, process_results: Mapping[str, Sequence[SourceFileResult]]
     ) -> xr.DataTree:
-        """Trim to the last init that has every variable.
+        """Trim to end before the first processed init that lacks any variable.
 
-        The member dataset can gain an init between the starts of two variables' jobs.
+        The member dataset can gain inits while an update runs, so a job can find its init
+        missing while jobs for other variables or later inits succeed.
         """
-        last_init = min(
-            max(
-                cast(pd.Timestamp, result.out_loc[self.append_dim])
-                for result in process_results[str(var_name)]
-                if result.status == SourceFileStatus.Succeeded
+        complete_inits = set.intersection(
+            *(
+                {
+                    result.out_loc[self.append_dim]
+                    for result in process_results[str(var_name)]
+                    if result.status == SourceFileStatus.Succeeded
+                }
+                for var_name in self.template_ds.to_dataset().data_vars
             )
-            for var_name in self.template_ds.to_dataset().data_vars
         )
-        return self.template_ds.sel({self.append_dim: slice(None, last_init)})
+        inits = self.template_ds.to_dataset().get_index(self.append_dim)
+        end = self.region.start
+        while end < len(inits) and inits[end] in complete_inits:
+            end += 1
+        return self.template_ds.isel({self.append_dim: slice(None, end)})
 
     @classmethod
     def operational_update_jobs(
@@ -218,18 +224,18 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
     ) -> tuple[Sequence[RegionJob[EcmwfDataVar, MemberShardCoord]], xr.DataTree]:
         """Jobs for the two newest inits at `job_reference_time`, and any older ones not yet stored."""
         frequency = MEMBER_TEMPLATE_CONFIG.append_dim_frequency
-        previous_init = job_reference_time.floor(frequency) - frequency
+        newest_init = job_reference_time.floor(frequency)
         newest_stored_init = pd.Timestamp(
             xr.open_zarr(primary_store, chunks=None).get_index(append_dim)[-1]
         )
-        template_ds = get_template_fn(job_reference_time)
+        template_ds = get_template_fn(newest_init + frequency)
         jobs = cls.get_jobs(
             tmp_store=tmp_store,
             template_ds=template_ds,
             append_dim=append_dim,
             all_data_vars=all_data_vars,
             reformat_job_name=reformat_job_name,
-            filter_start=min(newest_stored_init, previous_init),
+            filter_start=min(newest_stored_init, newest_init - frequency),
         )
         return [
             job.model_copy(update={"allow_missing_inits": True}) for job in jobs

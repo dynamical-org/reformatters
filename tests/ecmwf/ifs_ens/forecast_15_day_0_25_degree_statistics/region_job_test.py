@@ -75,17 +75,15 @@ def test_member_shard_statistics(
     member_ds = _member_ds()
     monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
     monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
+    monkeypatch.chdir(tmp_path)
     job = _job(tmp_path)
     _, region_ds = job._get_region_datasets()
     coord = job.generate_source_file_coords(region_ds, job.data_vars)[-1]
 
     path = job.download_file(coord)
-    try:
-        statistics = job.read_data(
-            coord.model_copy(update={"downloaded_path": path}), job.data_vars[0]
-        )
-    finally:
-        path.unlink()
+    statistics = job.read_data(
+        coord.model_copy(update={"downloaded_path": path}), job.data_vars[0]
+    )
 
     assert statistics.shape == region_ds["temperature_2m"].sel(coord.out_loc()).shape
     members = member_ds["temperature_2m"].sel(init_time=INIT).astype(np.float64)
@@ -161,6 +159,7 @@ def test_mean_keeps_member_precision_and_standard_deviation_is_coarser(
         assert (steps % 2 == 1).any()
 
 
+@pytest.mark.parametrize("reference_time", ["2021-01-10T00:00", "2021-01-10T08:50"])
 @pytest.mark.parametrize(
     ("newest_stored", "expected"),
     [
@@ -172,6 +171,7 @@ def test_mean_keeps_member_precision_and_standard_deviation_is_coarser(
 def test_operational_update_window_does_not_depend_on_the_member_dataset(
     newest_stored: str,
     expected: list[str],
+    reference_time: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -194,7 +194,7 @@ def test_operational_update_window_does_not_depend_on_the_member_dataset(
         append_dim="init_time",
         all_data_vars=CONFIG.data_vars,
         reformat_job_name="test",
-        job_reference_time=pd.Timestamp("2021-01-10T08:50"),
+        job_reference_time=pd.Timestamp(reference_time),
     )
 
     template_inits = template_ds.to_dataset().get_index("init_time")
@@ -216,27 +216,36 @@ def test_only_updates_skip_an_init_the_member_dataset_does_not_have(
         backfill_job.process(primary_store=MemoryStore(), replica_stores=[])
 
 
-def test_an_init_is_published_only_once_every_variable_has_it(tmp_path: Path) -> None:
-    job = _job(tmp_path)
-    previous_init = INIT - pd.Timedelta("1D")
-
-    def results(*inits: pd.Timestamp) -> list[SourceFileResult]:
+@pytest.mark.parametrize(
+    ("wind_inits", "last_published"),
+    [
+        pytest.param([16, 17, 18], 18, id="complete"),
+        pytest.param([16, 17], 17, id="newest_missing"),
+        pytest.param([16, 18], 16, id="gap_before_a_later_success"),
+        pytest.param([17, 18], 15, id="first_missing"),
+        pytest.param([], 15, id="none"),
+    ],
+)
+def test_published_range_ends_before_the_first_init_missing_a_variable(
+    wind_inits: list[int], last_published: int, tmp_path: Path
+) -> None:
+    def results(days: list[int]) -> list[SourceFileResult]:
         return [
             SourceFileResult(
-                status=SourceFileStatus.Succeeded, out_loc={"init_time": init}, url=""
+                status=SourceFileStatus.Succeeded,
+                out_loc={"init_time": pd.Timestamp(2020, 10, day)},
+                url="",
             )
-            for init in inits
+            for day in days
         ]
 
-    process_results = {
-        var.path: results(previous_init, INIT) for var in CONFIG.data_vars
-    }
-    trimmed = job.update_template_with_results(process_results)
-    assert trimmed.to_dataset().get_index("init_time")[-1] == INIT
-
-    process_results["wind_u_10m"] = results(previous_init)
-    trimmed = job.update_template_with_results(process_results)
-    assert trimmed.to_dataset().get_index("init_time")[-1] == previous_init
+    process_results = {var.path: results([16, 17, 18]) for var in CONFIG.data_vars}
+    process_results["wind_u_10m"] = results(wind_inits)
+    job = _job(tmp_path).model_copy(
+        update={"template_ds": CONFIG.get_template(pd.Timestamp("2020-10-19"))}
+    )
+    trimmed = job.update_template_with_results(process_results).to_dataset()
+    assert trimmed.get_index("init_time")[-1] == pd.Timestamp(2020, 10, last_published)
 
 
 @pytest.mark.slow
