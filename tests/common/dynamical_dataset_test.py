@@ -90,6 +90,19 @@ def assert_update_succeeds_validation_fails(
     assert expected_check in str(cause)
 
 
+def assert_update_passes_expected_shards(
+    monkeypatch: pytest.MonkeyPatch, dataset: DynamicalDataset, job_name: str
+) -> None:
+    """Run an update validated by CheckExpectedShards alone.
+
+    For fixtures whose shards all exist but are mostly fill, where a NaN check's
+    result depends on which points it samples.
+    """
+    with monkeypatch.context() as context:
+        context.setattr(type(dataset), "validators", lambda self: ())
+        dataset.update(job_name)
+
+
 def set_local_update_reference_time(
     monkeypatch: pytest.MonkeyPatch, reference: pd.Timestamp
 ) -> None:
