@@ -1,7 +1,11 @@
 import numpy as np
 import pytest
 
-from reformatters.common.ensemble_statistics import STATISTICS, ensemble_statistics
+from reformatters.common.ensemble_statistics import (
+    STATISTICS,
+    ensemble_statistics,
+    minimum_members,
+)
 from reformatters.common.types import ArrayFloat32
 
 MEAN = STATISTICS.index("mean")
@@ -39,6 +43,7 @@ def test_matches_numpy_population_statistics(offset: float, scale: float) -> Non
 def test_requires_two_thirds_of_members_in_each_cell(
     n_members: int, n_required: int
 ) -> None:
+    assert minimum_members(n_members) == n_required
     values = _member_values(n_members)
     values[1, n_required:, 7, 8] = np.nan
     values[1, n_required - 1 :, 20, 30] = np.nan

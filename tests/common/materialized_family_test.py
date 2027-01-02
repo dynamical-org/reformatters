@@ -1,5 +1,5 @@
 import inspect
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -118,7 +118,11 @@ def test_materialized_builders_use_reference_not_wall_clock(
     reference = pd.Timestamp("2026-10-26T14:20")
     template = Mock(return_value=xr.DataTree(existing))
     monkeypatch.setattr(xr, "open_zarr", Mock(return_value=existing))
-    monkeypatch.setattr(icechunk.Repository, "open", Mock())
+    source_repo = Mock()
+    source_repo.ops_log.return_value = [
+        Mock(updated_at=datetime(2026, 1, 1, tzinfo=UTC))
+    ]
+    monkeypatch.setattr(icechunk.Repository, "open", Mock(return_value=source_repo))
     monkeypatch.setattr(job_class, "get_jobs", Mock(return_value=[]))
     monkeypatch.setattr(
         pd.Timestamp,

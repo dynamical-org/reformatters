@@ -12,7 +12,7 @@ from reformatters.common.config_models import (
     DatasetAttributes,
     Encoding,
 )
-from reformatters.common.ensemble_statistics import STATISTICS
+from reformatters.common.ensemble_statistics import STATISTICS, minimum_members
 from reformatters.common.pydantic import replace
 from reformatters.common.template_config import TemplateConfig
 from reformatters.common.types import AppendDim, Dim, Dims, Timedelta, Timestamp
@@ -23,6 +23,7 @@ from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree.template_config impo
 )
 
 MEMBER_TEMPLATE_CONFIG = EcmwfIfsEnsForecast15Day025DegreeTemplateConfig()
+ELIGIBLE_MEMBERS = MEMBER_TEMPLATE_CONFIG.dimension_coordinates()["ensemble_member"]
 
 # A mean or standard deviation of category codes has no meaning
 _EXCLUDED_VARS = frozenset({"categorical_precipitation_type_surface"})
@@ -117,13 +118,11 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsTemplateConfig(
             shards=tuple(var_shards[d] for d in self.dims[ROOT]),
             compressors=[BLOSC_4BYTE_ZSTD_LEVEL3_SHUFFLE],
         )
-        n_members = len(
-            MEMBER_TEMPLATE_CONFIG.dimension_coordinates()["ensemble_member"]
-        )
         statistics_comment = (
-            f"Statistics are across the {n_members} ensemble members, control included: "
+            f"Statistics are across the {len(ELIGIBLE_MEMBERS)} ensemble members, control included: "
             "mean = sum(x) / n and standard_deviation = sqrt(sum((x - mean)^2) / n), "
-            "where n is the number of members with a value. NaN where fewer than 2/3 of the members have one."
+            "where n is the number of members with a value. "
+            f"NaN where fewer than {minimum_members(len(ELIGIBLE_MEMBERS))} of the {len(ELIGIBLE_MEMBERS)} members have one."
         )
         return [
             replace(

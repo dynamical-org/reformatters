@@ -1,12 +1,11 @@
-from datetime import timedelta
 from pathlib import Path
-from unittest.mock import Mock
 
 import icechunk
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from zarr.storage import MemoryStore
 
 from reformatters.common import validation
 from reformatters.common.binary_rounding import round_float32_inplace
@@ -42,16 +41,35 @@ def test_operational_resources(
     assert cron_job.workers_total == 2 * len(dataset.template_config.data_vars)
 
 
-def test_validators_cover_both_inits_of_an_update(
-    dataset: EcmwfIfsEnsForecast15Day025DegreeStatisticsDataset,
+@pytest.mark.parametrize("init_index", [-1, -2])
+def test_validation_fails_when_a_lead_is_missing_from_an_updated_init(
+    init_index: int, dataset: EcmwfIfsEnsForecast15Day025DegreeStatisticsDataset
 ) -> None:
-    (cron_job,) = dataset.operational_kubernetes_resources("test-image-tag")
-    current_data, recent_nans = dataset.validators()
-    assert isinstance(current_data, validation.CheckCurrentData)
-    minute, hour, *_ = cron_job.schedule.split()
-    assert current_data.max_delay == timedelta(hours=int(hour), minutes=int(minute))
-    assert isinstance(recent_nans, validation.CheckRecentNans)
-    assert recent_nans.append_dim_window == 2
+    config = dataset.template_config
+    data_vars = [var for var in config.data_vars if var.name in VAR_NAMES]
+    template_ds = config.get_template(pd.Timestamp("2020-10-18")).to_dataset()
+    ds = template_ds[VAR_NAMES].isel(
+        latitude=slice(None, None, 180), longitude=slice(None, None, 360)
+    )
+    ds = xr.ones_like(ds).compute()
+    (check,) = [
+        v for v in dataset.validators() if isinstance(v, validation.CheckRecentNans)
+    ]
+
+    def result() -> validation.ValidationResult:
+        return check.check(
+            validation.ValidationContext(
+                store=MemoryStore(), ds=ds, append_dim="init_time", data_vars=data_vars
+            )
+        )
+
+    assert result().passed
+    ds["precipitation_surface"][init_index, :, 40] = np.nan
+    failed = result()
+    assert not failed.passed
+    init = str(ds["init_time"].values[init_index])[:10]
+    assert f"init_time={init}" in failed.message
+    assert "precipitation_surface" in failed.message
 
 
 def _member_ds(template_ds: xr.Dataset, n_inits: int) -> xr.Dataset:
@@ -115,6 +133,14 @@ def test_backfill_local_and_operational_update(
         lambda: icechunk.local_filesystem_storage(member_path),
     )
 
+    monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
+    # The inits are years older than the snapshots that hold them
+    monkeypatch.setattr(
+        validation.CheckCurrentData,
+        "check",
+        lambda _self, _context: validation.ValidationResult(passed=True, message=""),
+    )
+
     def publish_members(member_ds: xr.Dataset) -> None:
         session = member_repo.writable_session("main")
         member_ds.to_zarr(session.store, mode="w", consolidated=False)
@@ -137,9 +163,6 @@ def test_backfill_local_and_operational_update(
     assert ds["temperature_2m"][0].notnull().all()
 
     publish_members(member_ds)
-    monkeypatch.setattr(
-        pd.Timestamp, "now", Mock(return_value=pd.Timestamp("2020-10-17T08:50"))
-    )
     dataset.update("test-update")
 
     updated_ds = xr.open_zarr(dataset.store_factory.primary_store(), chunks=None)

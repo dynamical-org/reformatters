@@ -1338,3 +1338,41 @@ def test_factory_secret_names_union_preserves_order_and_sentinel() -> None:
         ),
     )
     assert factory.k8s_secret_names() == ["no-secret", "shared-ref", "source-ref"]
+
+
+def test_branch_tip_at_returns_what_readers_of_the_branch_saw() -> None:
+    repo = icechunk.Repository.create(icechunk.in_memory_storage())
+
+    def commit(branch: str, value: int, *, amend: bool = False) -> str:
+        session = repo.writable_session(branch)
+        zarr.create_group(session.store, overwrite=True, attributes={"value": value})
+        if amend:
+            return session.amend("Amend")
+        return session.commit("Commit")
+
+    seen: list[tuple[datetime, str]] = []
+
+    def record(expected_tip: str) -> None:
+        seen.append((datetime.now(UTC), expected_tip))
+
+    record(repo.lookup_branch("main"))
+    first = commit("main", 1)
+    record(first)
+    repo.create_branch("job", first)
+    commit("job", 2)
+    record(first)
+    last_on_job = commit("job", 3)
+    record(first)
+    repo.reset_branch("main", last_on_job)
+    record(last_on_job)
+    repo.delete_branch("job")
+    record(last_on_job)
+    second = commit("main", 4)
+    record(second)
+    record(commit("main", 5, amend=True))
+
+    for time, expected_tip in seen:
+        assert storage.branch_tip_at(repo, "main", time) == expected_tip
+
+    with pytest.raises(ValueError, match="no history"):
+        storage.branch_tip_at(repo, "main", seen[0][0] - timedelta(days=1))

@@ -22,6 +22,7 @@ from reformatters.common.region_job import (
     RegionJob,
     SourceFileCoord,
 )
+from reformatters.common.storage import branch_tip_at
 from reformatters.common.types import (
     AppendDim,
     ArrayFloat32,
@@ -31,7 +32,7 @@ from reformatters.common.types import (
 )
 from reformatters.ecmwf.ecmwf_config_models import EcmwfDataVar
 
-from .template_config import MEMBER_TEMPLATE_CONFIG
+from .template_config import ELIGIBLE_MEMBERS, MEMBER_TEMPLATE_CONFIG
 
 _MEMBER_BUCKET = "dynamical-ecmwf-ifs-ens"
 _MEMBER_PREFIX = (
@@ -48,11 +49,15 @@ def member_storage() -> icechunk.Storage:
     )
 
 
-def open_member_dataset() -> xr.Dataset:
+def open_member_dataset(snapshot_id: str | None = None) -> xr.Dataset:
+    """The member dataset at a snapshot, by default the latest published one."""
     repo = icechunk.Repository.open(member_storage())
-    return xr.open_zarr(
-        repo.readonly_session("main").store, chunks=None, decode_timedelta=True
+    session = (
+        repo.readonly_session("main")
+        if snapshot_id is None
+        else repo.readonly_session(snapshot_id=snapshot_id)
     )
+    return xr.open_zarr(session.store, chunks=None, decode_timedelta=True)
 
 
 class MemberShardCoord(SourceFileCoord[CoordinateValue | slice]):
@@ -84,10 +89,12 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
     # Each member shard is ~1.8GB in memory
     download_parallelism: int = 1
 
+    # None reads the snapshot that is the latest when the job starts reading
+    member_snapshot_id: str | None = None
+
     @cached_property
     def _member_ds(self) -> xr.Dataset:
-        """One snapshot of the member dataset for the whole job."""
-        return open_member_dataset()
+        return open_member_dataset(self.member_snapshot_id)
 
     def generate_source_file_coords(
         self,
@@ -133,9 +140,13 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
         loc = coord.out_loc()
         members = self._member_ds[coord.var_name].sel(loc)
         template = self.template_ds.to_dataset().sel(loc)
-        for dim in ("lead_time", "latitude", "longitude"):
-            assert np.array_equal(members[dim], template[dim]), (
-                f"Member dataset {dim} labels do not match the template's"
+        expected_labels = {
+            "ensemble_member": ELIGIBLE_MEMBERS,
+            **{dim: template[dim] for dim in ("lead_time", "latitude", "longitude")},
+        }
+        for dim, labels in expected_labels.items():
+            assert np.array_equal(members[dim], labels), (
+                f"Unexpected {dim} labels in the member dataset"
             )
 
         statistics = ensemble_statistics(
@@ -184,12 +195,20 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
         all_data_vars: Sequence[EcmwfDataVar],
         reformat_job_name: str,
         *,
-        job_reference_time: Timestamp,  # noqa: ARG003
+        job_reference_time: Timestamp,
     ) -> tuple[Sequence[RegionJob[EcmwfDataVar, MemberShardCoord]], xr.DataTree]:
-        """Jobs for the member dataset's two newest inits, and any older ones not yet stored."""
+        """Jobs for the member dataset's two newest inits, and any older ones not yet stored.
+
+        Every job reads the member dataset as it was published at `job_reference_time`.
+        """
+        member_snapshot_id = branch_tip_at(
+            icechunk.Repository.open(member_storage()),
+            "main",
+            job_reference_time.tz_localize("UTC"),
+        )
         frequency = MEMBER_TEMPLATE_CONFIG.append_dim_frequency
         newest_member_init = pd.Timestamp(
-            open_member_dataset().get_index(append_dim)[-1]
+            open_member_dataset(member_snapshot_id).get_index(append_dim)[-1]
         )
         newest_stored_init = pd.Timestamp(
             xr.open_zarr(primary_store, chunks=None).get_index(append_dim)[-1]
@@ -203,4 +222,7 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
             reformat_job_name=reformat_job_name,
             filter_start=min(newest_stored_init, newest_member_init - frequency),
         )
-        return jobs, template_ds
+        return [
+            job.model_copy(update={"member_snapshot_id": member_snapshot_id})
+            for job in jobs
+        ], template_ds

@@ -75,7 +75,7 @@
     "short_name": "2d",
     "standard_name": "dew_point_temperature",
     "units": "degree_Celsius",
-    "comment": "Statistics are across the 51 ensemble members, control included: mean = sum(x) / n and standard_deviation = sqrt(sum((x - mean)^2) / n), where n is the number of members with a value. NaN where fewer than 2/3 of the members have one.",
+    "comment": "Statistics are across the 51 ensemble members, control included: mean = sum(x) / n and standard_deviation = sqrt(sum((x - mean)^2) / n), where n is the number of members with a value. NaN where fewer than 34 of the 51 members have one.",
     "step_type": "instant",
     "coordinates": "expected_forecast_length spatial_ref valid_time",
     "_FillValue": "AAAAAAAA+H8="

@@ -27,8 +27,6 @@ def test_variable_differs_from_the_member_variable_only_in_comment_and_layout(
     member_var = MEMBER_VARS[var.name]
     comment = var.attrs.comment
     assert comment is not None
-    assert comment.startswith(member_var.attrs.comment or "Statistics are across")
-    assert "51 ensemble members" in comment
     assert (
         replace(
             var,
@@ -37,6 +35,24 @@ def test_variable_differs_from_the_member_variable_only_in_comment_and_layout(
         )
         == member_var
     )
+
+
+def test_published_comments_state_the_formulas_and_missing_member_rule() -> None:
+    ds = CONFIG.get_template(pd.Timestamp("2020-10-16")).to_dataset()
+    member_ds = MEMBER_TEMPLATE_CONFIG.get_template(
+        pd.Timestamp("2020-10-16")
+    ).to_dataset()
+    for name in map(str, ds.data_vars):
+        comment = ds[name].attrs["comment"]
+        for statement in (
+            member_ds[name].attrs.get("comment", ""),
+            "51 ensemble members, control included",
+            "mean = sum(x) / n",
+            "standard_deviation = sqrt(sum((x - mean)^2) / n)",
+            "n is the number of members with a value",
+            "NaN where fewer than 34 of the 51 members have one",
+        ):
+            assert statement in comment, name
 
 
 def test_one_shard_holds_one_init() -> None:

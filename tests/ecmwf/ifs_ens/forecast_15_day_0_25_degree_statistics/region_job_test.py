@@ -72,7 +72,8 @@ def test_member_shard_statistics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     member_ds = _member_ds()
-    monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
+    monkeypatch.setattr(region_job, "open_member_dataset", lambda _: member_ds)
+    monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
     job = _job(tmp_path)
     _, region_ds = job._get_region_datasets()
     coord = job.generate_source_file_coords(region_ds, job.data_vars)[-1]
@@ -109,6 +110,7 @@ def test_member_shard_statistics(
             AssertionError,
             id="different_grid",
         ),
+        pytest.param(_member_ds({"ensemble_member": [0, 2]}), AssertionError, id="missing_member"),
     ],
 )  # fmt: skip
 def test_unexpected_member_labels_raise(
@@ -117,7 +119,8 @@ def test_unexpected_member_labels_raise(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
+    monkeypatch.setattr(region_job, "open_member_dataset", lambda _: member_ds)
+    monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
     job = _job(tmp_path)
     _, region_ds = job._get_region_datasets()
     coord = job.generate_source_file_coords(region_ds, job.data_vars)[-1]
@@ -157,6 +160,56 @@ def test_mean_keeps_member_precision_and_standard_deviation_is_coarser(
         assert (steps % 2 == 1).any()
 
 
+def _inits(end: str) -> xr.Dataset:
+    return xr.Dataset(coords={"init_time": pd.date_range("2020-10-15", end)})
+
+
+def _commit_inits(repo: icechunk.Repository, branch: str, end: str) -> str:
+    session = repo.writable_session(branch)
+    _inits(end).to_zarr(session.store, mode="w", consolidated=False)
+    return session.commit("Update")
+
+
+@pytest.fixture
+def member_repo(monkeypatch: pytest.MonkeyPatch) -> icechunk.Repository:
+    member_storage = icechunk.in_memory_storage()
+    monkeypatch.setattr(region_job, "member_storage", lambda: member_storage)
+    return icechunk.Repository.create(member_storage)
+
+
+def _update_inits_and_snapshot(
+    newest_stored: str, job_reference_time: pd.Timestamp, tmp_path: Path
+) -> tuple[list[str], str]:
+    """Each job's init and the member snapshot every job reads."""
+    stats_repo = icechunk.Repository.create(icechunk.in_memory_storage())
+    primary_store = stats_repo.writable_session("main").store
+    _inits(newest_stored).to_zarr(primary_store, consolidated=False)
+    jobs, template_ds = RegionJob.operational_update_jobs(
+        primary_store=primary_store,
+        tmp_store=tmp_path,
+        get_template_fn=CONFIG.get_template,
+        append_dim="init_time",
+        all_data_vars=CONFIG.data_vars,
+        reformat_job_name="test",
+        job_reference_time=job_reference_time,
+    )
+    template_inits = template_ds.to_dataset().get_index("init_time")
+    newest_read = {
+        job._member_ds.get_index("init_time")[-1]
+        for job in jobs
+        if isinstance(job, RegionJob)
+    }
+    assert newest_read == {template_inits[-1]}
+    assert all(len(job.data_vars) == 1 for job in jobs)
+    snapshot = item({j.member_snapshot_id for j in jobs if isinstance(j, RegionJob)})
+    assert snapshot is not None
+    return [str(template_inits[job.region][0].date()) for job in jobs], snapshot
+
+
+def _utc_now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC").tz_localize(None)
+
+
 @pytest.mark.parametrize(
     ("newest_stored", "newest_member", "expected"),
     [
@@ -169,33 +222,42 @@ def test_operational_update_window(
     newest_stored: str,
     newest_member: str,
     expected: list[str],
+    member_repo: icechunk.Repository,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def inits(end: str) -> xr.Dataset:
-        return xr.Dataset(coords={"init_time": pd.date_range("2020-10-15", end)})
+    _commit_inits(member_repo, "main", newest_member)
+    inits, _ = _update_inits_and_snapshot(newest_stored, _utc_now(), tmp_path)
+    assert inits == [init for init in expected for _ in CONFIG.data_vars]
 
-    monkeypatch.setattr(region_job, "open_member_dataset", lambda: inits(newest_member))
-    repo = icechunk.Repository.create(icechunk.in_memory_storage())
-    primary_store = repo.writable_session("main").store
-    inits(newest_stored).to_zarr(primary_store, consolidated=False)
 
-    jobs, template_ds = RegionJob.operational_update_jobs(
-        primary_store=primary_store,
-        tmp_store=tmp_path,
-        get_template_fn=CONFIG.get_template,
-        append_dim="init_time",
-        all_data_vars=CONFIG.data_vars,
-        reformat_job_name="test",
-        # Later than the newest member init, as when the member update is late
-        job_reference_time=pd.Timestamp("2021-01-11T08:50"),
+def test_workers_agree_when_the_member_dataset_is_published_between_their_starts(
+    member_repo: icechunk.Repository, tmp_path: Path
+) -> None:
+    published = _commit_inits(member_repo, "main", "2021-01-09")
+    # A member update in progress, whose commits join main's history once published
+    member_repo.create_branch("job", published)
+    _commit_inits(member_repo, "job", "2021-01-10")
+    job_reference_time = _utc_now()
+
+    first_worker = _update_inits_and_snapshot(
+        "2021-01-09", job_reference_time, tmp_path
+    )
+    newly_published = _commit_inits(member_repo, "job", "2021-01-10")
+    member_repo.reset_branch("main", newly_published)
+    second_worker = _update_inits_and_snapshot(
+        "2021-01-09", job_reference_time, tmp_path
     )
 
-    template_inits = template_ds.to_dataset().get_index("init_time")
-    assert template_inits[-1] == pd.Timestamp(newest_member)
-    job_inits = [str(template_inits[job.region][0].date()) for job in jobs]
-    assert all(len(job.data_vars) == 1 for job in jobs)
-    assert job_inits == [init for init in expected for _ in CONFIG.data_vars]
+    inits, snapshot = first_worker
+    assert snapshot == published
+    assert set(inits) == {"2021-01-08", "2021-01-09"}
+    assert second_worker == first_worker
+
+    next_inits, next_snapshot = _update_inits_and_snapshot(
+        "2021-01-09", _utc_now(), tmp_path
+    )
+    assert next_snapshot == newly_published
+    assert set(next_inits) == {"2021-01-09", "2021-01-10"}
 
 
 @pytest.mark.slow

@@ -12,11 +12,16 @@ STANDARD_DEVIATION_KEEP_MANTISSA_BITS = 5
 _CELLS_PER_BLOCK = 2048
 
 
+def minimum_members(n_eligible: int) -> int:
+    """The fewest members with a value that statistics are calculated from, 2/3 of those eligible."""
+    return -(-2 * n_eligible // 3)
+
+
 def ensemble_statistics(values: ArrayFloat32) -> ArrayFloat32:
     """STATISTICS (statistic, lead, *cells) across the members of `values` (lead, member, *cells).
 
     `values` holds every eligible member, with NaN where a member has no value. Each cell's
-    statistics cover the members present, and are NaN where fewer than 2/3 are. The standard
+    statistics cover the members present, and are NaN where fewer than `minimum_members` are. The standard
     deviation is the population standard deviation.
     """
     n_leads, n_members, *cells_shape = values.shape
@@ -37,7 +42,7 @@ def ensemble_statistics(values: ArrayFloat32) -> ArrayFloat32:
                     np.square(members - mean).sum(axis=0, where=present) / n_present
                 )
             block = np.stack([mean, np.sqrt(variance)])
-            block[:, 3 * n_present < 2 * n_members] = np.nan
+            block[:, n_present < minimum_members(n_members)] = np.nan
             statistics[:, lead, cells] = block
 
     return statistics.reshape(len(STATISTICS), n_leads, *cells_shape)

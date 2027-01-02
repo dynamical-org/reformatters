@@ -548,6 +548,30 @@ def _get_icechunk_store(
         return session.store
 
 
+def branch_tip_at(repo: icechunk.Repository, branch: str, time: datetime) -> str:
+    """ID of the snapshot a reader of `branch` saw at `time`.
+
+    A session opened with `as_of` can instead return a snapshot that was still
+    unpublished on another branch at `time` and was merged into this one later.
+    """
+    # Read before the log, so that the log has every update made since
+    tip = repo.lookup_branch(branch)
+    update_type = icechunk.ops.UpdateType
+    for update in repo.ops_log():
+        if update.updated_at <= time:
+            return tip
+        kind = update.kind
+        if (isinstance(kind, update_type.BranchReset) and kind.name == branch) or (
+            isinstance(kind, update_type.CommitAmended) and kind.branch == branch
+        ):
+            tip = kind.previous_snap_id
+        elif isinstance(kind, update_type.NewCommit) and kind.branch == branch:
+            parent = repo.lookup_snapshot(kind.new_snap_id).parent_id
+            assert parent is not None
+            tip = parent
+    raise ValueError(f"The repository has no history as old as {time}")
+
+
 def commit_if_icechunk(
     message: str,
     primary_store: zarr.storage.StoreLike,
