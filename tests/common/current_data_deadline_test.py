@@ -49,6 +49,11 @@ _FRESHNESS_DEADLINES = [
         "9m",
     ),
     ("ecmwf-ifs-ens-forecast-15-day-0-25-degree", "2026-09-27 00:00", "8h40m"),
+    (
+        "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics",
+        "2026-09-27 00:00",
+        "8h50m",
+    ),
     ("ecmwf-ifs-ens-15-day-deprecated-zarr-v3", "2026-09-27 00:00", "9h20m"),
     ("ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", "2026-09-23 00:00", "58h05m"),
     ("ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", "2026-09-23 00:00", "58h05m"),

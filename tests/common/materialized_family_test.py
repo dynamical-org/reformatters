@@ -18,6 +18,11 @@ from tests.common.current_data_deadline_test import _check_at_time
 
 _ADOPTIONS = {
     "ecmwf-ifs-ens-forecast-15-day-0-25-degree": ("5 8 * * *", "8h40m", 24),
+    "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics": (
+        "50 8 * * *",
+        "8h50m",
+        24,
+    ),
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": ("5 10 * * *", "58h5m", 24),
@@ -51,6 +56,7 @@ _DERIVED_ENDS = {
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-aifs-ens-forecast": "2026-10-26T08:50",
+    "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics": "2026-10-27",
 }
 
 
