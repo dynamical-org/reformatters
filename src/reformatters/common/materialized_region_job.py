@@ -334,7 +334,6 @@ class MaterializedRegionJob(
             nonlocal missing_count, example
             try:
                 path = self.download_file(coord)
-                return replace(coord, downloaded_path=path)
             except SourceAccessError:
                 raise
             except Exception as e:
@@ -360,6 +359,8 @@ class MaterializedRegionJob(
                     log.exception(f"Download failed {coord.get_url()}")
 
                 return updated_coord
+
+            return replace(coord, downloaded_path=path)
 
         log.info(f"Downloading {data_var_names} in {len(source_file_coords)} files...")
         with ThreadPoolExecutor(
@@ -433,9 +434,10 @@ class MaterializedRegionJob(
                 assert data.shape == expected_shape, (
                     f"{self.dataset_id} {data_var.path}: read_data returned shape "
                     f"{data.shape}, expected {expected_shape} for {out_loc} "
-                    f"from {coord.get_url()}"
+                    f"from {coord.downloaded_path}"
                 )
                 out.loc[out_loc] = data
+                del data  # free it before waiting for the next read
                 updated_coords[index] = replace(
                     coord, status=SourceFileStatus.Succeeded
                 )
