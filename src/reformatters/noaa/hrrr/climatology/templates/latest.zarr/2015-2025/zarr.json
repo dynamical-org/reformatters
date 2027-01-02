@@ -1,0 +1,20 @@
+{
+  "attributes": {
+    "dataset_id": "noaa-hrrr-climatology",
+    "dataset_version": "0.1.0",
+    "name": "NOAA HRRR climatology",
+    "description": "Statistics by day of year and hour of the weather analysis from the High-Resolution Rapid Refresh (HRRR) model operated by NOAA NWS NCEP.",
+    "attribution": "NOAA NWS NCEP HRRR data processed by dynamical.org from NOAA Open Data Dissemination archives.",
+    "license": "CC-BY-4.0",
+    "spatial_domain": "Continental United States",
+    "spatial_resolution": "3 km",
+    "time_domain": "Baseline years 2015-2025",
+    "time_resolution": "Day of year and hour, hourly",
+    "baseline_start_year": 2015,
+    "baseline_end_year": 2025,
+    "source_dataset_id": "noaa-hrrr-analysis",
+    "source_snapshot_id": "6BFRTWMM5NSF1E7S6R50"
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

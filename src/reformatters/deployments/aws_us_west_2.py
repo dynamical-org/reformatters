@@ -120,6 +120,9 @@ from reformatters.noaa.hrrr.analysis.dynamical_dataset import (
 from reformatters.noaa.hrrr.analysis_virtual.dynamical_dataset import (
     NoaaHrrrAnalysisVirtualDataset,
 )
+from reformatters.noaa.hrrr.climatology.dynamical_dataset import (
+    NoaaHrrrClimatologyDataset,
+)
 from reformatters.noaa.hrrr.forecast_18_hour_virtual.dynamical_dataset import (
     NoaaHrrrForecast18HourVirtualDataset,
 )
@@ -397,6 +400,9 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
         replica_storage_configs=[SourceCoopZarrDatasetStorageConfig()],
     ),
     NoaaHrrrAnalysisVirtualDataset(
+        primary_storage_config=NoaaHrrrIcechunkAwsOpenDataDatasetStorageConfig(),
+    ),
+    NoaaHrrrClimatologyDataset(
         primary_storage_config=NoaaHrrrIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     NoaaRtmaAnalysisVirtualDataset(

@@ -69,6 +69,8 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
     not_applicable_above: ClassVar[Mapping[str, float]] = {}
     # Replaces the source comment of each variable that has not applicable values
     conditional_comments: ClassVar[Mapping[str, str]] = {}
+    # Follows the source comment
+    additional_comments: ClassVar[Mapping[str, str]] = {}
 
     def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
         return pd.Index(DAYS_OF_YEAR, name=self.append_dim)
@@ -193,10 +195,18 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
             or internal_attrs.not_applicable_above is not None
         ), f"{name} needs a conditional comment only if it has not applicable values"
 
+        source_comment = self.conditional_comments.get(name, source_var.attrs.comment)
         comment = [
-            self.conditional_comments.get(name, source_var.attrs.comment),
+            source_comment and f"{source_comment.removesuffix('.')}.",
+            self.additional_comments.get(name),
             f"Statistics pool the source values at the same hour within {window_half_width_days} days of each day of year, across all baseline years. {name}_count is the number of times pooled.",
         ]
+        flag_values = source_var.attrs.flag_values
+        if flag_values is not None:
+            assert flag_values == (0, 1), f"{name} statistics need 0 and 1 flags"
+            comment.append(
+                "The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each."
+            )
         if is_conditional:
             comment.append(
                 "The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none."
@@ -209,6 +219,9 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
                 source_var.attrs,
                 comment=" ".join(filter(None, comment)),
                 ancillary_variables=f"{name}_count",
+                # Statistics of 0 and 1 flags can be fractions, which these would mislabel
+                flag_values=None,
+                flag_meanings=None,
             ),
             internal_attrs=internal_attrs,
         )

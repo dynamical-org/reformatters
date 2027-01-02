@@ -1,0 +1,4817 @@
+{
+  "attributes": {
+    "dataset_id": "noaa-hrrr-climatology",
+    "dataset_version": "0.1.0",
+    "name": "NOAA HRRR climatology",
+    "description": "Statistics by day of year and hour of the weather analysis from the High-Resolution Rapid Refresh (HRRR) model operated by NOAA NWS NCEP.",
+    "attribution": "NOAA NWS NCEP HRRR data processed by dynamical.org from NOAA Open Data Dissemination archives.",
+    "license": "CC-BY-4.0",
+    "spatial_domain": "Continental United States",
+    "spatial_resolution": "3 km",
+    "time_domain": "Baseline years 2015-2025",
+    "time_resolution": "Day of year and hour, hourly",
+    "coordinates": "latitude longitude spatial_ref"
+  },
+  "zarr_format": 3,
+  "consolidated_metadata": {
+    "kind": "inline",
+    "must_understand": false,
+    "metadata": {
+      "2015-2025": {
+        "attributes": {
+          "dataset_id": "noaa-hrrr-climatology",
+          "dataset_version": "0.1.0",
+          "name": "NOAA HRRR climatology",
+          "description": "Statistics by day of year and hour of the weather analysis from the High-Resolution Rapid Refresh (HRRR) model operated by NOAA NWS NCEP.",
+          "attribution": "NOAA NWS NCEP HRRR data processed by dynamical.org from NOAA Open Data Dissemination archives.",
+          "license": "CC-BY-4.0",
+          "spatial_domain": "Continental United States",
+          "spatial_resolution": "3 km",
+          "time_domain": "Baseline years 2015-2025",
+          "time_resolution": "Day of year and hour, hourly",
+          "baseline_start_year": 2015,
+          "baseline_end_year": 2025,
+          "source_dataset_id": "noaa-hrrr-analysis",
+          "source_snapshot_id": "6BFRTWMM5NSF1E7S6R50"
+        },
+        "zarr_format": 3,
+        "consolidated_metadata": {
+          "kind": "inline",
+          "must_understand": false,
+          "metadata": {}
+        },
+        "node_type": "group"
+      },
+      "2015-2025/categorical_freezing_rain_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Categorical freezing rain",
+          "short_name": "cfrzr",
+          "units": "1",
+          "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_freezing_rain_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
+          "step_type": "instant",
+          "ancillary_variables": "categorical_freezing_rain_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_freezing_rain_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for categorical_freezing_rain_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_ice_pellets_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Categorical ice pellets",
+          "short_name": "cicep",
+          "units": "1",
+          "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_ice_pellets_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
+          "step_type": "instant",
+          "ancillary_variables": "categorical_ice_pellets_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_ice_pellets_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for categorical_ice_pellets_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_rain_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Categorical rain",
+          "short_name": "crain",
+          "units": "1",
+          "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_rain_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
+          "step_type": "instant",
+          "ancillary_variables": "categorical_rain_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_rain_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for categorical_rain_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_snow_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Categorical snow",
+          "short_name": "csnow",
+          "units": "1",
+          "comment": "0=no; 1=yes. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. categorical_snow_surface_count is the number of times pooled. The mean is the fraction of pooled times that are 1. Percentiles are 0 or 1, or in between where interpolated from one of each.",
+          "step_type": "instant",
+          "ancillary_variables": "categorical_snow_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/categorical_snow_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for categorical_snow_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/composite_reflectivity": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Maximum/Composite radar reflectivity",
+          "short_name": "refc",
+          "standard_name": "equivalent_reflectivity_factor",
+          "units": "dBZ",
+          "comment": "Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. composite_reflectivity_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "composite_reflectivity_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/composite_reflectivity_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for composite_reflectivity",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/day_of_year": {
+        "shape": [
+          366
+        ],
+        "data_type": "int16",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Day of year",
+          "units": "1",
+          "statistics_approximate": {
+            "min": 1,
+            "max": 366
+          },
+          "comment": "Ordinal day within the calendar year, so days after February are numbered one higher in leap years. Day 366 repeats day 365."
+        },
+        "dimension_names": [
+          "day_of_year"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/dew_point_temperature_2m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "2 metre dewpoint temperature",
+          "short_name": "2d",
+          "standard_name": "dew_point_temperature",
+          "units": "degree_Celsius",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. dew_point_temperature_2m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "dew_point_temperature_2m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/dew_point_temperature_2m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for dew_point_temperature_2m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_long_wave_radiation_flux_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Surface downward long-wave radiation flux",
+          "short_name": "sdlwrf",
+          "standard_name": "surface_downwelling_longwave_flux_in_air",
+          "units": "W m-2",
+          "comment": "Available from 2016-08-23 14:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_long_wave_radiation_flux_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "downward_long_wave_radiation_flux_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_long_wave_radiation_flux_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for downward_long_wave_radiation_flux_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_short_wave_radiation_flux_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Surface downward short-wave radiation flux",
+          "short_name": "sdswrf",
+          "standard_name": "surface_downwelling_shortwave_flux_in_air",
+          "units": "W m-2",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. downward_short_wave_radiation_flux_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "downward_short_wave_radiation_flux_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/downward_short_wave_radiation_flux_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for downward_short_wave_radiation_flux_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/geopotential_height_cloud_ceiling": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Geopotential height",
+          "short_name": "gh",
+          "standard_name": "geopotential_height",
+          "units": "m",
+          "comment": "Covers only times with a cloud ceiling: times when no cloud ceiling was detected are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. geopotential_height_cloud_ceiling_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
+          "step_type": "instant",
+          "ancillary_variables": "geopotential_height_cloud_ceiling_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/geopotential_height_cloud_ceiling_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for geopotential_height_cloud_ceiling",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/hour": {
+        "shape": [
+          24
+        ],
+        "data_type": "int16",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -1,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Hour of day (UTC)",
+          "units": "hour",
+          "statistics_approximate": {
+            "min": 0,
+            "max": 23
+          }
+        },
+        "dimension_names": [
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/latitude": {
+        "shape": [
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059,
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Latitude",
+          "standard_name": "latitude",
+          "units": "degree_north",
+          "statistics_approximate": {
+            "min": 21.138123,
+            "max": 52.615653
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/longitude": {
+        "shape": [
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059,
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Longitude",
+          "standard_name": "longitude",
+          "units": "degree_east",
+          "statistics_approximate": {
+            "min": -134.09548,
+            "max": -60.917192
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/percent_frozen_precipitation_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Percent frozen precipitation",
+          "short_name": "cpofp",
+          "units": "percent",
+          "comment": "Covers only times with precipitation: times when there is no precipitation are left out. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. percent_frozen_precipitation_surface_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
+          "step_type": "instant",
+          "ancillary_variables": "percent_frozen_precipitation_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/percent_frozen_precipitation_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for percent_frozen_precipitation_surface",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/precipitable_water_atmosphere": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Precipitable water",
+          "short_name": "pwat",
+          "standard_name": "atmosphere_mass_content_of_water_vapor",
+          "units": "kg m-2",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. precipitable_water_atmosphere_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "precipitable_water_atmosphere_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/precipitable_water_atmosphere_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for precipitable_water_atmosphere",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/precipitation_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Precipitation rate",
+          "short_name": "prate",
+          "standard_name": "precipitation_flux",
+          "units": "kg m-2 s-1",
+          "comment": "Average precipitation rate since the previous forecast step. Units equivalent to mm/s. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. precipitation_surface_count is the number of times pooled.",
+          "step_type": "avg",
+          "ancillary_variables": "precipitation_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/precipitation_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for precipitation_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/pressure_reduced_to_mean_sea_level": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Pressure reduced to MSL",
+          "short_name": "prmsl",
+          "standard_name": "air_pressure_at_mean_sea_level",
+          "units": "Pa",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_reduced_to_mean_sea_level_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "pressure_reduced_to_mean_sea_level_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/pressure_reduced_to_mean_sea_level_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for pressure_reduced_to_mean_sea_level",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/pressure_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Surface pressure",
+          "short_name": "sp",
+          "standard_name": "surface_air_pressure",
+          "units": "Pa",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "pressure_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/pressure_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for pressure_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/relative_humidity_2m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "2 metre relative humidity",
+          "short_name": "2r",
+          "standard_name": "relative_humidity",
+          "units": "percent",
+          "comment": "Available from 2016-08-23 15:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. relative_humidity_2m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "relative_humidity_2m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/relative_humidity_2m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for relative_humidity_2m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_area_fraction_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Snow cover",
+          "short_name": "snowc",
+          "standard_name": "surface_snow_area_fraction",
+          "units": "1",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_area_fraction_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "snow_area_fraction_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_area_fraction_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for snow_area_fraction_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_thickness_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Snow depth",
+          "short_name": "sde",
+          "standard_name": "surface_snow_thickness",
+          "units": "m",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_thickness_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "snow_thickness_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_thickness_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for snow_thickness_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_water_equivalent_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Snow depth water equivalent",
+          "short_name": "sd",
+          "standard_name": "lwe_thickness_of_surface_snow_amount",
+          "units": "m",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. snow_water_equivalent_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "snow_water_equivalent_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snow_water_equivalent_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for snow_water_equivalent_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snowfall_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Total snowfall rate",
+          "short_name": "tsrate",
+          "units": "m s-1",
+          "comment": "Average snowfall rate since the previous forecast step. Available from 2016-08-23 15:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 14 days of each day of year, across all baseline years. snowfall_surface_count is the number of times pooled.",
+          "step_type": "avg",
+          "ancillary_variables": "snowfall_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/snowfall_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for snowfall_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/spatial_ref": {
+        "shape": [],
+        "data_type": "int64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": []
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "crs_wkt": "PROJCS[\"unnamed\",GEOGCS[\"Coordinate System imported from GRIB file\",DATUM[\"unnamed\",SPHEROID[\"Sphere\",6371229,0]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]],PROJECTION[\"Lambert_Conformal_Conic_2SP\"],PARAMETER[\"latitude_of_origin\",38.5],PARAMETER[\"central_meridian\",-97.5],PARAMETER[\"standard_parallel_1\",38.5],PARAMETER[\"standard_parallel_2\",38.5],PARAMETER[\"false_easting\",0],PARAMETER[\"false_northing\",0],UNIT[\"Metre\",1],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH]]",
+          "semi_major_axis": 6371229.0,
+          "semi_minor_axis": 6371229.0,
+          "inverse_flattening": 0.0,
+          "reference_ellipsoid_name": "Sphere",
+          "longitude_of_prime_meridian": 0.0,
+          "prime_meridian_name": "Greenwich",
+          "geographic_crs_name": "Coordinate System imported from GRIB file",
+          "horizontal_datum_name": "unnamed",
+          "grid_mapping_name": "lambert_conformal_conic",
+          "spatial_ref": "PROJCS[\"unnamed\",GEOGCS[\"Coordinate System imported from GRIB file\",DATUM[\"unnamed\",SPHEROID[\"Sphere\",6371229,0]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]],PROJECTION[\"Lambert_Conformal_Conic_2SP\"],PARAMETER[\"latitude_of_origin\",38.5],PARAMETER[\"central_meridian\",-97.5],PARAMETER[\"standard_parallel_1\",38.5],PARAMETER[\"standard_parallel_2\",38.5],PARAMETER[\"false_easting\",0],PARAMETER[\"false_northing\",0],UNIT[\"Metre\",1],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH]]",
+          "GeoTransform": "-2699020.142521929 3000.0 0.0 1588193.847443335 0.0 -3000.0",
+          "false_easting": 0.0,
+          "false_northing": 0.0,
+          "latitude_of_projection_origin": 38.5,
+          "longitude_of_central_meridian": -97.5,
+          "projected_crs_name": "unnamed",
+          "standard_parallel": [
+            38.5,
+            38.5
+          ]
+        },
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/statistic": {
+        "shape": [
+          9
+        ],
+        "data_type": "string",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "",
+        "codecs": [
+          {
+            "name": "vlen-utf8",
+            "configuration": {}
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Statistic of the pooled samples",
+          "units": "1",
+          "comment": "Percentiles are linearly interpolated between samples. standard_deviation is the population standard deviation."
+        },
+        "dimension_names": [
+          "statistic"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/temperature_2m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "2 metre temperature",
+          "short_name": "2t",
+          "standard_name": "air_temperature",
+          "units": "degree_Celsius",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. temperature_2m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "temperature_2m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/temperature_2m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for temperature_2m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/total_cloud_cover_atmosphere": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Total cloud cover",
+          "short_name": "tcc",
+          "standard_name": "cloud_area_fraction",
+          "units": "percent",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. total_cloud_cover_atmosphere_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "total_cloud_cover_atmosphere_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/total_cloud_cover_atmosphere_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for total_cloud_cover_atmosphere",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/visible_beam_downward_solar_flux_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Visible Beam Downward Solar Flux",
+          "short_name": "vbdsf",
+          "units": "W m-2",
+          "comment": "Direct normal irradiance, the flux perpendicular to the solar beam, so it exceeds the horizontal downward shortwave flux when the sun is low. Source values above 1361 W m-2, the solar constant, are artifacts that occur at sunrise and are left out. Available from 2016-08-23 14:00 UTC, so statistics cover only the part of the baseline from then on. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. visible_beam_downward_solar_flux_surface_count is the number of times pooled. The times that apply to a cell number at most the count, vary across the grid and can be few. NaN where there are none.",
+          "step_type": "instant",
+          "ancillary_variables": "visible_beam_downward_solar_flux_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/visible_beam_downward_solar_flux_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for visible_beam_downward_solar_flux_surface",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_gust_surface": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Wind speed (gust)",
+          "short_name": "gust",
+          "standard_name": "wind_speed_of_gust",
+          "units": "m s-1",
+          "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_gust_surface_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "wind_gust_surface_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_gust_surface_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for wind_gust_surface",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_u_10m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "10 metre U wind component",
+          "short_name": "10u",
+          "standard_name": "x_wind",
+          "units": "m s-1",
+          "comment": "Velocity along the model grid's x dimension, not eastward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_10m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "wind_u_10m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_u_10m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for wind_u_10m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_u_80m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "80 metre U wind component",
+          "short_name": "80u",
+          "standard_name": "x_wind",
+          "units": "m s-1",
+          "comment": "Velocity along the model grid's x dimension, not eastward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_u_80m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "wind_u_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_u_80m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for wind_u_80m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_v_10m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "10 metre V wind component",
+          "short_name": "10v",
+          "standard_name": "y_wind",
+          "units": "m s-1",
+          "comment": "Velocity along the model grid's y dimension, not northward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_10m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "wind_v_10m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_v_10m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for wind_v_10m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_v_80m": {
+        "shape": [
+          9,
+          366,
+          24,
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9,
+              368,
+              24,
+              90,
+              90
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "sharding_indexed",
+            "configuration": {
+              "chunk_shape": [
+                1,
+                4,
+                24,
+                90,
+                90
+              ],
+              "codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "blosc",
+                  "configuration": {
+                    "typesize": 4,
+                    "cname": "zstd",
+                    "clevel": 3,
+                    "shuffle": "shuffle",
+                    "blocksize": 0
+                  }
+                }
+              ],
+              "index_codecs": [
+                {
+                  "name": "bytes",
+                  "configuration": {
+                    "endian": "little"
+                  }
+                },
+                {
+                  "name": "crc32c"
+                }
+              ],
+              "index_location": "end"
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "80 metre V wind component",
+          "short_name": "80v",
+          "standard_name": "y_wind",
+          "units": "m s-1",
+          "comment": "Velocity along the model grid's y dimension, not northward velocity. Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. wind_v_80m_count is the number of times pooled.",
+          "step_type": "instant",
+          "ancillary_variables": "wind_v_80m_count",
+          "coordinates": "categorical_freezing_rain_surface_count categorical_ice_pellets_surface_count categorical_rain_surface_count categorical_snow_surface_count composite_reflectivity_count dew_point_temperature_2m_count downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_cloud_ceiling_count latitude longitude percent_frozen_precipitation_surface_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count relative_humidity_2m_count snow_area_fraction_surface_count snow_thickness_surface_count snow_water_equivalent_surface_count snowfall_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count visible_beam_downward_solar_flux_surface_count wind_gust_surface_count wind_u_10m_count wind_u_80m_count wind_v_10m_count wind_v_80m_count",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "statistic",
+          "day_of_year",
+          "hour",
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/wind_v_80m_count": {
+        "shape": [
+          366,
+          24
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366,
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Number of times pooled for wind_v_80m",
+          "standard_name": "number_of_observations",
+          "units": "1",
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "day_of_year",
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/x": {
+        "shape": [
+          1799
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "X coordinate of projection",
+          "standard_name": "projection_x_coordinate",
+          "axis": "X",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -2700000.0,
+            "max": 2700000.0
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "2015-2025/y": {
+        "shape": [
+          1059
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Y coordinate of projection",
+          "standard_name": "projection_y_coordinate",
+          "axis": "Y",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -1600000.0,
+            "max": 1600000.0
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "day_of_year": {
+        "shape": [
+          366
+        ],
+        "data_type": "int16",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              366
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Day of year",
+          "units": "1",
+          "statistics_approximate": {
+            "min": 1,
+            "max": 366
+          },
+          "comment": "Ordinal day within the calendar year, so days after February are numbered one higher in leap years. Day 366 repeats day 365."
+        },
+        "dimension_names": [
+          "day_of_year"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "hour": {
+        "shape": [
+          24
+        ],
+        "data_type": "int16",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              24
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": -1,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Hour of day (UTC)",
+          "units": "hour",
+          "statistics_approximate": {
+            "min": 0,
+            "max": 23
+          }
+        },
+        "dimension_names": [
+          "hour"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "latitude": {
+        "shape": [
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059,
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Latitude",
+          "standard_name": "latitude",
+          "units": "degree_north",
+          "statistics_approximate": {
+            "min": 21.138123,
+            "max": 52.615653
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "longitude": {
+        "shape": [
+          1059,
+          1799
+        ],
+        "data_type": "float32",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059,
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Longitude",
+          "standard_name": "longitude",
+          "units": "degree_east",
+          "statistics_approximate": {
+            "min": -134.09548,
+            "max": -60.917192
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y",
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "spatial_ref": {
+        "shape": [],
+        "data_type": "int64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": []
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": 0,
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "crs_wkt": "PROJCS[\"unnamed\",GEOGCS[\"Coordinate System imported from GRIB file\",DATUM[\"unnamed\",SPHEROID[\"Sphere\",6371229,0]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]],PROJECTION[\"Lambert_Conformal_Conic_2SP\"],PARAMETER[\"latitude_of_origin\",38.5],PARAMETER[\"central_meridian\",-97.5],PARAMETER[\"standard_parallel_1\",38.5],PARAMETER[\"standard_parallel_2\",38.5],PARAMETER[\"false_easting\",0],PARAMETER[\"false_northing\",0],UNIT[\"Metre\",1],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH]]",
+          "semi_major_axis": 6371229.0,
+          "semi_minor_axis": 6371229.0,
+          "inverse_flattening": 0.0,
+          "reference_ellipsoid_name": "Sphere",
+          "longitude_of_prime_meridian": 0.0,
+          "prime_meridian_name": "Greenwich",
+          "geographic_crs_name": "Coordinate System imported from GRIB file",
+          "horizontal_datum_name": "unnamed",
+          "grid_mapping_name": "lambert_conformal_conic",
+          "spatial_ref": "PROJCS[\"unnamed\",GEOGCS[\"Coordinate System imported from GRIB file\",DATUM[\"unnamed\",SPHEROID[\"Sphere\",6371229,0]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]]],PROJECTION[\"Lambert_Conformal_Conic_2SP\"],PARAMETER[\"latitude_of_origin\",38.5],PARAMETER[\"central_meridian\",-97.5],PARAMETER[\"standard_parallel_1\",38.5],PARAMETER[\"standard_parallel_2\",38.5],PARAMETER[\"false_easting\",0],PARAMETER[\"false_northing\",0],UNIT[\"Metre\",1],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH]]",
+          "GeoTransform": "-2699020.142521929 3000.0 0.0 1588193.847443335 0.0 -3000.0",
+          "false_easting": 0.0,
+          "false_northing": 0.0,
+          "latitude_of_projection_origin": 38.5,
+          "longitude_of_central_meridian": -97.5,
+          "projected_crs_name": "unnamed",
+          "standard_parallel": [
+            38.5,
+            38.5
+          ]
+        },
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "statistic": {
+        "shape": [
+          9
+        ],
+        "data_type": "string",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              9
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "",
+        "codecs": [
+          {
+            "name": "vlen-utf8",
+            "configuration": {}
+          },
+          {
+            "name": "zstd",
+            "configuration": {
+              "level": 0,
+              "checksum": false
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Statistic of the pooled samples",
+          "units": "1",
+          "comment": "Percentiles are linearly interpolated between samples. standard_deviation is the population standard deviation."
+        },
+        "dimension_names": [
+          "statistic"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "x": {
+        "shape": [
+          1799
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1799
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "X coordinate of projection",
+          "standard_name": "projection_x_coordinate",
+          "axis": "X",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -2700000.0,
+            "max": 2700000.0
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "x"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      },
+      "y": {
+        "shape": [
+          1059
+        ],
+        "data_type": "float64",
+        "chunk_grid": {
+          "name": "regular",
+          "configuration": {
+            "chunk_shape": [
+              1059
+            ]
+          }
+        },
+        "chunk_key_encoding": {
+          "name": "default",
+          "configuration": {
+            "separator": "/"
+          }
+        },
+        "fill_value": "NaN",
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 8,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "attributes": {
+          "long_name": "Y coordinate of projection",
+          "standard_name": "projection_y_coordinate",
+          "axis": "Y",
+          "units": "m",
+          "statistics_approximate": {
+            "min": -1600000.0,
+            "max": 1600000.0
+          },
+          "_FillValue": "AAAAAAAA+H8="
+        },
+        "dimension_names": [
+          "y"
+        ],
+        "zarr_format": 3,
+        "node_type": "array",
+        "storage_transformers": []
+      }
+    }
+  },
+  "node_type": "group"
+}
