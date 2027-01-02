@@ -76,16 +76,20 @@ def copy_data_var(
     Shards that are not in `tmp_store` are skipped.
     """
     var = template_ds[data_var_path]
+    tmp_array = zarr.open_array(tmp_store, path=data_var_path, mode="r")
+    assert tmp_array.shards == tuple(var.encoding["shards"]), (
+        f"{data_var_path} shards differ between the temporary store and the template"
+    )
     shard_ranges = []
     for dim, size, shard_size in zip(
-        var.dims, var.shape, var.encoding["shards"], strict=True
+        var.dims, var.shape, tmp_array.shards, strict=True
     ):
         start = region.get(str(dim), slice(0, None)).start
         assert start % shard_size == 0, f"{dim} region must start on a shard boundary"
         first = start // shard_size
         shard_ranges.append(range(first, first + math.ceil(size / shard_size)))
     shard_keys = [
-        f"{data_var_path}/c/{'/'.join(map(str, index))}"
+        f"{data_var_path}/{tmp_array.metadata.encode_chunk_key(index)}"
         for index in product(*shard_ranges)
     ]
     summary = f"{shard_keys[0]} to {shard_keys[-1]}"
