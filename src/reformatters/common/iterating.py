@@ -49,7 +49,8 @@ def flatten_groups(tree: xr.DataTree, *, include_static: bool = True) -> xr.Data
     data vars are keyed by group path — root vars keep their bare name, a group var
     becomes ``group/name`` (nested: ``a/b/name``), the same path `walk_data_arrays` and
     the zarr store use. Shared coords (duplicated identically into every group) merge;
-    each group's own dim coords come along. A single-node tree returns its root dataset.
+    each group's own dim coords come along, and its own non-dim coords become
+    ``group/name``. A single-node tree returns its root dataset.
 
     Recursing over ``tree.subtree`` means arbitrarily nested groups flatten with no
     special-casing — the node path is the var-name prefix. Set include_static=False
@@ -63,8 +64,9 @@ def flatten_groups(tree: xr.DataTree, *, include_static: bool = True) -> xr.Data
         if not prefix:
             continue  # root is already in flat
         node_ds = node.to_dataset()
+        own_names = set(node_ds.variables) - set(tree.coords) - set(node_ds.dims)
         flat = flat.merge(
-            node_ds.rename({name: f"{prefix}{name}" for name in node_ds.data_vars}),
+            node_ds.rename({name: f"{prefix}{name}" for name in own_names}),
             compat="no_conflicts",
         )
     return flat

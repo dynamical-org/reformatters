@@ -25,6 +25,14 @@ Pick the operation by what you're doing (action operation name / equivalent CLI 
 
 `uv run main <dataset-id> backfill-kubernetes --help` lists every `--overwrite-*` and `--filter-*` flag. All filter timestamps (`--filter-contains`, `--filter-start`, `--filter-end`) must be full ISO with seconds precision, e.g. `2024-01-15T00:00:00`. Endpoint timestamps (`--append-dim-end`, `--filter-end`) are exclusive; `--filter-start` and `--filter-contains` are inclusive.
 
+## Check a dataset with no operational update
+
+Nothing runs validation for a dataset whose only cron job is a `BackfillCronJob`. After each backfill, run its validators, which include the check that every shard was written:
+
+```sh
+DYNAMICAL_ENV=prod uv run main <dataset-id> validate <reformat-job-name>
+```
+
 ## Prepare a private Icechunk branch
 
 For an occasional materialized backfill on an existing Icechunk primary without replicas, choose a new branch name:

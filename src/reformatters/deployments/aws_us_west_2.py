@@ -95,6 +95,9 @@ from reformatters.noaa.gefs.analysis.dynamical_dataset import GefsAnalysisDatase
 from reformatters.noaa.gefs.analysis_0_25_degree_virtual.dynamical_dataset import (
     NoaaGefsAnalysis025DegreeVirtualDataset,
 )
+from reformatters.noaa.gefs.climatology.dynamical_dataset import (
+    NoaaGefsClimatologyDataset,
+)
 from reformatters.noaa.gefs.forecast_10_day_0_25_degree_virtual.dynamical_dataset import (
     NoaaGefsForecast10Day025DegreeVirtualDataset,
 )
@@ -365,6 +368,9 @@ CLUSTER_DYNAMICAL_DATASETS: list[DynamicalDataset[Any, Any]] = [
     GefsAnalysisDataset(
         primary_storage_config=NoaaGefsIcechunkAwsOpenDataDatasetStorageConfig(),
         replica_storage_configs=[SourceCoopZarrDatasetStorageConfig()],
+    ),
+    NoaaGefsClimatologyDataset(
+        primary_storage_config=NoaaGefsIcechunkAwsOpenDataDatasetStorageConfig(),
     ),
     GefsForecast35DayDataset(
         primary_storage_config=NoaaGefsIcechunkAwsOpenDataDatasetStorageConfig(),

@@ -367,12 +367,13 @@ def assert_safe_overwrite(
     """Fail a backfill whose template would corrupt the existing store it overwrites.
 
     Always rejects structural drift of arrays present in the store, append dim labels
-    that differ from the store's, and any template smaller than the store along the
-    append dim (trimming an existing store is never supported). `allow_new_arrays=False`
-    additionally rejects arrays the store doesn't have yet (require --overwrite-metadata
-    to add them); `allow_expansion=False` rejects a template longer than the store
-    (require an explicit --append-dim-end with --overwrite-metadata and
-    --overwrite-chunks to extend).
+    that differ from the store's, changes to attributes that only a group has (they
+    describe that group's data, such as its source), and any template smaller than the
+    store along the append dim (trimming an existing store is never supported).
+    `allow_new_arrays=False` additionally rejects arrays the store doesn't have yet
+    (require --overwrite-metadata to add them); `allow_expansion=False` rejects a
+    template longer than the store (require an explicit --append-dim-end with
+    --overwrite-metadata and --overwrite-chunks to extend).
     """
     problems = structural_mismatches(template_ds, existing_ds, append_dim)
 
@@ -418,6 +419,15 @@ def assert_safe_overwrite(
                 f"{node}: {append_dim} labels differ from the store's, "
                 "which would relabel its existing data"
             )
+
+    for name, group in existing_ds.children.items():
+        template_attrs = template_ds[name].attrs if name in template_ds.children else {}
+        problems.extend(
+            f"{name}: {attr} is {group.attrs[attr]!r} in the store but "
+            f"{template_attrs.get(attr)!r} in the template"
+            for attr in sorted(map(str, group.attrs.keys() - existing_ds.attrs.keys()))
+            if template_attrs.get(attr) != group.attrs[attr]
+        )
 
     if problems:
         raise ValueError(
@@ -635,13 +645,6 @@ def empty_copy_with_reindex(
 
     ds = xr.Dataset({}, coords, template_ds.attrs.copy())
 
-    if derive_coordinates_fn is not None:
-        ds = ds.assign_coords(derive_coordinates_fn(ds))
-
-    for coord_name, template_coord in template_ds.coords.items():
-        ds[coord_name].attrs = template_coord.attrs.copy()
-        ds[coord_name].encoding = template_coord.encoding.copy()
-
     data_vars = {}
     for var_name, var in template_ds.data_vars.items():
         nan_array = dask.array.full(
@@ -658,5 +661,13 @@ def empty_copy_with_reindex(
             attrs=var.attrs.copy(),
             encoding=var.encoding.copy(),
         )
+    ds = ds.assign(data_vars)
 
-    return ds.assign(data_vars)
+    if derive_coordinates_fn is not None:
+        ds = ds.assign_coords(derive_coordinates_fn(ds))
+
+    for coord_name, template_coord in template_ds.coords.items():
+        ds[coord_name].attrs = template_coord.attrs.copy()
+        ds[coord_name].encoding = template_coord.encoding.copy()
+
+    return ds

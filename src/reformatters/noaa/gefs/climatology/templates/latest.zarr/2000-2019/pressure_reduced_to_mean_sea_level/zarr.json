@@ -1,0 +1,94 @@
+{
+  "shape": [
+    9,
+    366,
+    8,
+    721,
+    1440
+  ],
+  "data_type": "float32",
+  "chunk_grid": {
+    "name": "regular",
+    "configuration": {
+      "chunk_shape": [
+        9,
+        368,
+        8,
+        128,
+        128
+      ]
+    }
+  },
+  "chunk_key_encoding": {
+    "name": "default",
+    "configuration": {
+      "separator": "/"
+    }
+  },
+  "fill_value": "NaN",
+  "codecs": [
+    {
+      "name": "sharding_indexed",
+      "configuration": {
+        "chunk_shape": [
+          1,
+          4,
+          8,
+          128,
+          128
+        ],
+        "codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "blosc",
+            "configuration": {
+              "typesize": 4,
+              "cname": "zstd",
+              "clevel": 3,
+              "shuffle": "shuffle",
+              "blocksize": 0
+            }
+          }
+        ],
+        "index_codecs": [
+          {
+            "name": "bytes",
+            "configuration": {
+              "endian": "little"
+            }
+          },
+          {
+            "name": "crc32c"
+          }
+        ],
+        "index_location": "end"
+      }
+    }
+  ],
+  "attributes": {
+    "long_name": "Pressure reduced to MSL",
+    "short_name": "prmsl",
+    "standard_name": "air_pressure_at_mean_sea_level",
+    "units": "Pa",
+    "comment": "Statistics pool the source values at the same hour within 7 days of each day of year, across all baseline years. pressure_reduced_to_mean_sea_level_count is the number of times pooled.",
+    "step_type": "instant",
+    "ancillary_variables": "pressure_reduced_to_mean_sea_level_count",
+    "coordinates": "downward_long_wave_radiation_flux_surface_count downward_short_wave_radiation_flux_surface_count geopotential_height_500hpa_count geopotential_height_cloud_ceiling_count maximum_temperature_2m_count minimum_temperature_2m_count precipitable_water_atmosphere_count precipitation_surface_count pressure_reduced_to_mean_sea_level_count pressure_surface_count spatial_ref temperature_2m_count total_cloud_cover_atmosphere_count wind_gust_surface_count wind_u_100m_count wind_u_10m_count wind_v_100m_count wind_v_10m_count",
+    "_FillValue": "AAAAAAAA+H8="
+  },
+  "dimension_names": [
+    "statistic",
+    "day_of_year",
+    "hour",
+    "latitude",
+    "longitude"
+  ],
+  "zarr_format": 3,
+  "node_type": "array",
+  "storage_transformers": []
+}

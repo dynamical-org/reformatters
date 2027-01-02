@@ -5,7 +5,7 @@ from typing import ClassVar, Protocol
 import typer
 
 from reformatters.common.iterating import item
-from reformatters.common.kubernetes import CronJob
+from reformatters.common.kubernetes import BackfillCronJob, CronJob
 from reformatters.common.materialized_update_trigger import MaterializedUpdateTrigger
 from reformatters.common.pydantic import FrozenBaseModel
 
@@ -62,6 +62,16 @@ class OperationalResources(FrozenBaseModel):
         # No registered monitors -> nothing to report to, and no need to require
         # operational_kubernetes_resources to be defined.
         if not _RUN_MONITORS:
+            yield
+            return
+
+        # A backfill-only dataset has no schedule for a monitor to expect check-ins on.
+        if any(
+            isinstance(cron_job, BackfillCronJob)
+            for cron_job in self.operational_kubernetes_resources(
+                "placeholder-image-tag"
+            )
+        ):
             yield
             return
 

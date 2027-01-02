@@ -550,6 +550,27 @@ def test_assert_safe_overwrite_rejects_relabeling_existing_data(group: str) -> N
         )
 
 
+def test_assert_safe_overwrite_rejects_changed_group_only_attributes() -> None:
+    def tree(name: str, **group_attrs: str) -> xr.DataTree:
+        ds = xr.Dataset(coords={"time": [0]}, attrs={"name": name})
+        return xr.DataTree.from_dict({"/": ds, "/group": ds.assign_attrs(group_attrs)})
+
+    def check(template: xr.DataTree) -> None:
+        assert_safe_overwrite(
+            template,
+            tree("Old name", source="a"),
+            "time",
+            allow_new_arrays=True,
+            allow_expansion=True,
+        )
+
+    check(tree("New name", source="a", added="b"))
+    with pytest.raises(ValueError, match="group: source is 'a' in the store but 'b'"):
+        check(tree("Old name", source="b"))
+    with pytest.raises(ValueError, match="group: source is 'a' in the store but None"):
+        check(tree("Old name"))
+
+
 def test_assert_safe_overwrite_rejects_structural_drift() -> None:
     existing = _structured_ds(var0=_structured_var(dtype="float32"))
     template = _structured_ds(var0=_structured_var(dtype="float64"))
