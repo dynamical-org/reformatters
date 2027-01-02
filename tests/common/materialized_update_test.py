@@ -107,7 +107,7 @@ class Pilot:
         )
 
     def prepare(self, job: client.V1Job, *, is_first: bool = True) -> bool:
-        state, _ = self.dataset._prepare_and_wait_materialized_update(
+        state = self.dataset._prepare_and_wait_materialized_update(
             job,
             self.dataset._operational_cron_job(kubernetes.ReformatCronJob),
             is_first=is_first,
@@ -1274,104 +1274,6 @@ def test_replacement_pod_zero_reuses_run_when_trigger_appears_after_decision(
     pilot.sleep.assert_not_called()
 
 
-def test_pod_0_resolves_the_source_snapshot_once_for_every_pod(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A source that changes between any two lookups
-    resolve = Mock(side_effect=["first", "second"])
-    monkeypatch.setattr(
-        pilot.dataset.region_job_class, "resolve_source_snapshot", resolve
-    )
-    job = _job("job", "2026-10-01T08:50Z")
-    pilot.jobs[:] = [job]
-
-    def pod_0_records_its_decision(_seconds: float) -> None:
-        pilot.dataset.update("job", worker_index=0, workers_total=3)
-
-    # Pod 1 starts first, and waits for pod 0 rather than resolving a snapshot itself
-    pilot.sleep.side_effect = pod_0_records_its_decision
-    pilot.dataset.update("job", worker_index=1, workers_total=3)
-    pilot.sleep.assert_called_once()
-    replacement_pods = [0, 1]
-    for worker_index in replacement_pods:
-        pilot.dataset.update("job", worker_index=worker_index, workers_total=3)
-
-    resolve.assert_called_once_with(pd.Timestamp("2026-10-01T08:50"))
-    used = [call.kwargs["source_snapshot_id"] for call in pilot.compute.mock_calls]
-    assert used == ["first"] * 4
-
-
-def test_overlapping_pod_0s_agree_on_one_source_snapshot(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    job = _job("job")
-    pilot.jobs[:] = [job]
-
-    def resolve_while_another_pod_0_decides(_time: pd.Timestamp) -> str:
-        resolve.side_effect = ["second pod"]
-        pilot.dataset.update("job", worker_index=0, workers_total=3)
-        pilot.dataset.update("job", worker_index=1, workers_total=3)
-        return "first pod"
-
-    resolve = Mock(side_effect=resolve_while_another_pod_0_decides)
-    monkeypatch.setattr(
-        pilot.dataset.region_job_class, "resolve_source_snapshot", resolve
-    )
-    pilot.dataset.update("job", worker_index=0, workers_total=3)
-    pilot.dataset.update("job", worker_index=2, workers_total=3)
-
-    used = [call.kwargs["source_snapshot_id"] for call in pilot.compute.mock_calls]
-    assert used == ["second pod"] * 4
-
-
-def test_pod_0_replaced_before_recording_run_reuses_the_chosen_snapshot(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        pilot.dataset.region_job_class,
-        "resolve_source_snapshot",
-        Mock(side_effect=["chosen", "later"]),
-    )
-    pilot.jobs[:] = [_job("job")]
-    with monkeypatch.context() as context:
-        context.setattr(pc, "write_job_state", Mock(side_effect=OSError("pod died")))
-        with pytest.raises(OSError, match="pod died"):
-            pilot.dataset.update("job")
-    pilot.dataset.update("job")
-    assert pilot.compute.call_args.kwargs["source_snapshot_id"] == "chosen"
-
-
-def test_workers_without_shared_job_state_cannot_resolve_a_source_snapshot(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(Config, "env", Env.test)
-    monkeypatch.setattr(
-        pilot.dataset.region_job_class,
-        "resolve_source_snapshot",
-        Mock(return_value="snapshot"),
-    )
-    with pytest.raises(AssertionError, match="concurrency_policy Allow"):
-        pilot.dataset.update("job", worker_index=0, workers_total=2)
-    pilot.dataset.update("job")
-    assert pilot.compute.call_args.kwargs["source_snapshot_id"] == "snapshot"
-
-
-def test_source_snapshot_of_another_job_uid_is_not_reused(
-    pilot: Pilot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        pilot.dataset.region_job_class,
-        "resolve_source_snapshot",
-        Mock(return_value="current"),
-    )
-    job = _job("job")
-    pilot.jobs[:] = [job]
-    pc.write_job_state(pilot.dataset.store_factory, "job", "stale-uid", "run", "stale")
-    pc.choose_source_snapshot(pilot.dataset.store_factory, "job", "stale-uid", "stale")
-    pilot.dataset.update("job")
-    assert pilot.compute.call_args.kwargs["source_snapshot_id"] == "current"
-
-
 @pytest.mark.parametrize("policy", ["Replace", "Forbid"])
 def test_non_allow_update_keeps_immediate_single_retry(
     pilot: Pilot, monkeypatch: pytest.MonkeyPatch, policy: str
@@ -1598,7 +1500,6 @@ def test_update_forwards_current_jobs_utc_creation_time_only_to_planning(
         tmp_path,
         job_fire_time=None,
         job_reference_time=pd.Timestamp(expected),
-        source_snapshot_id=None,
     )
     pilot.api.read_namespaced_job.assert_called_once_with(name, "pilot")
     pilot.process.assert_called_once()
@@ -1653,7 +1554,6 @@ def test_local_and_non_allow_entrypoints_capture_one_utc_reference(
         tmp_path,
         job_fire_time=None,
         job_reference_time=reference.tz_localize(None),
-        source_snapshot_id=None,
     )
     pilot.api.read_namespaced_job.assert_not_called()
     pilot.api.list_namespaced_job.assert_not_called()

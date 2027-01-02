@@ -21,8 +21,8 @@ def ensemble_statistics(values: ArrayFloat32) -> ArrayFloat32:
     """STATISTICS (statistic, lead, *cells) across the members of `values` (lead, member, *cells).
 
     `values` holds every eligible member, with NaN where a member has no value. Each cell's
-    statistics cover the members present, and are NaN where fewer than `minimum_members` are. The standard
-    deviation is the population standard deviation.
+    statistics cover the members present, and are NaN where fewer than `minimum_members` are.
+    The standard deviation is the population standard deviation.
     """
     n_leads, n_members, *cells_shape = values.shape
     member_values = values.reshape(n_leads, n_members, -1)
@@ -34,9 +34,8 @@ def ensemble_statistics(values: ArrayFloat32) -> ArrayFloat32:
             members = member_values[lead, :, cells]
             present = ~np.isnan(members)
             n_present = np.count_nonzero(present, axis=0)
-            with np.errstate(
-                invalid="ignore"
-            ):  # 0 / 0 is NaN where no member is present
+            # 0 / 0 is NaN where no member is present
+            with np.errstate(invalid="ignore"):
                 mean = members.sum(axis=0, dtype=np.float64, where=present) / n_present
                 variance = (
                     np.square(members - mean).sum(axis=0, where=present) / n_present

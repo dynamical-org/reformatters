@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property
 from itertools import product
 from pathlib import Path
+from typing import cast
 
 import icechunk
 import numpy as np
@@ -21,8 +22,9 @@ from reformatters.common.region_job import (
     CoordinateValue,
     RegionJob,
     SourceFileCoord,
+    SourceFileResult,
+    SourceFileStatus,
 )
-from reformatters.common.storage import main_snapshot_at
 from reformatters.common.types import (
     AppendDim,
     ArrayFloat32,
@@ -49,9 +51,9 @@ def member_storage() -> icechunk.Storage:
     )
 
 
-def open_member_dataset(snapshot_id: str) -> xr.Dataset:
+def open_member_dataset() -> xr.Dataset:
     repo = icechunk.Repository.open(member_storage())
-    session = repo.readonly_session(snapshot_id=snapshot_id)
+    session = repo.readonly_session("main")
     return xr.open_zarr(session.store, chunks=None, decode_timedelta=True)
 
 
@@ -84,15 +86,13 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
     # Each member shard is ~1.8GB in memory
     download_parallelism: int = 1
 
-    @classmethod
-    def resolve_source_snapshot(cls, time: Timestamp) -> str:
-        repo = icechunk.Repository.open(member_storage())
-        return main_snapshot_at(repo, time.tz_localize("UTC"))
+    # Updates trim the published inits with update_template_with_results. Backfills do not.
+    allow_missing_inits: bool = False
 
     @cached_property
     def _member_ds(self) -> xr.Dataset:
-        assert self.source_snapshot_id is not None
-        return open_member_dataset(self.source_snapshot_id)
+        """One snapshot of the member dataset for the whole job."""
+        return open_member_dataset()
 
     def generate_source_file_coords(
         self,
@@ -112,6 +112,10 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
             )
         )
 
+        init_times = processing_region_ds["init_time"].values
+        if self.allow_missing_inits:
+            init_times = init_times[np.isin(init_times, self._member_ds["init_time"])]
+
         def shard_bounds(dim: Dim) -> list[tuple[float, float]]:
             labels = processing_region_ds[dim].values
             return [
@@ -127,7 +131,7 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
                 longitude=longitude,
             )
             for init_time, latitude, longitude in product(
-                processing_region_ds["init_time"].values,
+                init_times,
                 shard_bounds("latitude"),
                 shard_bounds("longitude"),
             )
@@ -183,6 +187,23 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
             assert values.flags.c_contiguous
             round_float32_inplace(values, keep_mantissa_bits=keep_mantissa_bits)
 
+    def update_template_with_results(
+        self, process_results: Mapping[str, Sequence[SourceFileResult]]
+    ) -> xr.DataTree:
+        """Trim to the last init that has every variable.
+
+        The member dataset can gain an init between the starts of two variables' jobs.
+        """
+        last_init = min(
+            max(
+                cast(pd.Timestamp, result.out_loc[self.append_dim])
+                for result in process_results[str(var_name)]
+                if result.status == SourceFileStatus.Succeeded
+            )
+            for var_name in self.template_ds.to_dataset().data_vars
+        )
+        return self.template_ds.sel({self.append_dim: slice(None, last_init)})
+
     @classmethod
     def operational_update_jobs(
         cls,
@@ -193,25 +214,23 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
         all_data_vars: Sequence[EcmwfDataVar],
         reformat_job_name: str,
         *,
-        job_reference_time: Timestamp,  # noqa: ARG003
-        source_snapshot_id: str | None = None,
+        job_reference_time: Timestamp,
     ) -> tuple[Sequence[RegionJob[EcmwfDataVar, MemberShardCoord]], xr.DataTree]:
-        """Jobs for the member dataset's two newest inits, and any older ones not yet stored."""
-        assert source_snapshot_id is not None
+        """Jobs for the two newest inits at `job_reference_time`, and any older ones not yet stored."""
         frequency = MEMBER_TEMPLATE_CONFIG.append_dim_frequency
-        newest_member_init = pd.Timestamp(
-            open_member_dataset(source_snapshot_id).get_index(append_dim)[-1]
-        )
+        previous_init = job_reference_time.floor(frequency) - frequency
         newest_stored_init = pd.Timestamp(
             xr.open_zarr(primary_store, chunks=None).get_index(append_dim)[-1]
         )
-        template_ds = get_template_fn(newest_member_init + frequency)
+        template_ds = get_template_fn(job_reference_time)
         jobs = cls.get_jobs(
             tmp_store=tmp_store,
             template_ds=template_ds,
             append_dim=append_dim,
             all_data_vars=all_data_vars,
             reformat_job_name=reformat_job_name,
-            filter_start=min(newest_stored_init, newest_member_init - frequency),
+            filter_start=min(newest_stored_init, previous_init),
         )
-        return jobs, template_ds
+        return [
+            job.model_copy(update={"allow_missing_inits": True}) for job in jobs
+        ], template_ds

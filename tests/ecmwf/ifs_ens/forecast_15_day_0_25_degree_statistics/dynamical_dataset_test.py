@@ -1,15 +1,17 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import icechunk
 import numpy as np
 import pandas as pd
 import pytest
+import typer
 import xarray as xr
 from zarr.storage import MemoryStore
 
 from reformatters.common import validation
 from reformatters.common.binary_rounding import round_float32_inplace
-from reformatters.common.kubernetes import ReformatCronJob
+from reformatters.common.kubernetes import VALIDATION_FAILURE_EXIT_CODE, ReformatCronJob
 from reformatters.common.storage import DatasetFormat, StorageConfig
 from reformatters.common.types import ArrayFloat32
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_statistics import region_job
@@ -134,12 +136,6 @@ def test_backfill_local_and_operational_update(
     )
 
     monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
-    # The inits are years older than the snapshots that hold them
-    monkeypatch.setattr(
-        validation.CheckCurrentData,
-        "check",
-        lambda _self, _context: validation.ValidationResult(passed=True, message=""),
-    )
 
     def publish_members(member_ds: xr.Dataset) -> None:
         session = member_repo.writable_session("main")
@@ -162,8 +158,42 @@ def test_backfill_local_and_operational_update(
     assert ds["temperature_2m"][1, :, 1].isnull().all()
     assert ds["temperature_2m"][0].notnull().all()
 
+    monkeypatch.setattr(
+        pd.Timestamp, "now", Mock(return_value=pd.Timestamp("2020-10-17T08:50"))
+    )
+    repaired = member_ds.isel(init_time=slice(2))
+
+    def update_without_newest_init(job_name: str) -> None:
+        with pytest.raises(typer.Exit) as exit_info:
+            dataset.update(job_name)
+        assert exit_info.value.exit_code == VALIDATION_FAILURE_EXIT_CODE
+        failure = str(exit_info.value.__cause__)
+        assert "CheckCurrentData" in failure
+        assert "CheckRecentNans" not in failure
+        ds = xr.open_zarr(dataset.store_factory.primary_store(), chunks=None)
+        np.testing.assert_array_equal(ds["init_time"], repaired["init_time"])
+        for name in VAR_NAMES:
+            np.testing.assert_array_equal(ds[name], _expected(repaired, name))
+
+    # The newest member init is late
+    publish_members(repaired)
+    update_without_newest_init("test-update")
+
+    # The newest member init is published after one variable's jobs started
+    with monkeypatch.context() as context:
+        context.setattr(
+            dataset.region_job_class,
+            "_member_ds",
+            property(
+                lambda job: (
+                    repaired if job.data_vars[0].name == VAR_NAMES[0] else member_ds
+                )
+            ),
+        )
+        update_without_newest_init("test-update-r1")
+
     publish_members(member_ds)
-    dataset.update("test-update")
+    dataset.update("test-update-r2")
 
     updated_ds = xr.open_zarr(dataset.store_factory.primary_store(), chunks=None)
     np.testing.assert_array_equal(updated_ds["init_time"], member_ds["init_time"])

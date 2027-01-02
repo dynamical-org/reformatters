@@ -11,6 +11,7 @@ import xarray as xr
 from zarr.storage import MemoryStore
 
 from reformatters.common.iterating import item
+from reformatters.common.region_job import SourceFileResult, SourceFileStatus
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_statistics import region_job
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_statistics.region_job import (
     EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob as RegionJob,
@@ -34,7 +35,6 @@ def _job(tmp_path: Path, var_name: str = "temperature_2m") -> RegionJob:
         append_dim="init_time",
         region=slice(1, 2),
         reformat_job_name="test",
-        source_snapshot_id="test-snapshot",
     )
 
 
@@ -73,7 +73,7 @@ def test_member_shard_statistics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     member_ds = _member_ds()
-    monkeypatch.setattr(region_job, "open_member_dataset", lambda _: member_ds)
+    monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
     monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
     job = _job(tmp_path)
     _, region_ds = job._get_region_datasets()
@@ -120,7 +120,7 @@ def test_unexpected_member_labels_raise(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(region_job, "open_member_dataset", lambda _: member_ds)
+    monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
     monkeypatch.setattr(region_job, "ELIGIBLE_MEMBERS", np.arange(3))
     job = _job(tmp_path)
     _, region_ds = job._get_region_datasets()
@@ -161,48 +161,32 @@ def test_mean_keeps_member_precision_and_standard_deviation_is_coarser(
         assert (steps % 2 == 1).any()
 
 
-def _inits(end: str) -> xr.Dataset:
-    return xr.Dataset(coords={"init_time": pd.date_range("2020-10-15", end)})
-
-
-def _commit_inits(repo: icechunk.Repository, branch: str, end: str) -> str:
-    session = repo.writable_session(branch)
-    _inits(end).to_zarr(session.store, mode="w", consolidated=False)
-    return session.commit("Update")
-
-
-@pytest.fixture
-def member_repo(monkeypatch: pytest.MonkeyPatch) -> icechunk.Repository:
-    member_storage = icechunk.in_memory_storage()
-    monkeypatch.setattr(region_job, "member_storage", lambda: member_storage)
-    return icechunk.Repository.create(member_storage)
-
-
-def _utc_now() -> pd.Timestamp:
-    return pd.Timestamp.now(tz="UTC").tz_localize(None)
-
-
 @pytest.mark.parametrize(
-    ("newest_stored", "newest_member", "expected"),
+    ("newest_stored", "expected"),
     [
-        pytest.param("2021-01-09", "2021-01-10", ["2021-01-09", "2021-01-10"], id="daily_update"),
-        pytest.param("2021-01-10", "2021-01-10", ["2021-01-09", "2021-01-10"], id="re_pass"),
-        pytest.param("2021-01-07", "2021-01-10", ["2021-01-07", "2021-01-08", "2021-01-09", "2021-01-10"], id="missed_days"),
+        pytest.param("2021-01-09", ["2021-01-09", "2021-01-10"], id="daily_update"),
+        pytest.param("2021-01-10", ["2021-01-09", "2021-01-10"], id="re_pass"),
+        pytest.param("2021-01-07", ["2021-01-07", "2021-01-08", "2021-01-09", "2021-01-10"], id="missed_days"),
     ],
 )  # fmt: skip
-def test_operational_update_window(
+def test_operational_update_window_does_not_depend_on_the_member_dataset(
     newest_stored: str,
-    newest_member: str,
     expected: list[str],
-    member_repo: icechunk.Repository,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    planned_from = _commit_inits(member_repo, "main", newest_member)
-    _commit_inits(member_repo, "main", "2021-01-11")
+    monkeypatch.setattr(
+        region_job,
+        "open_member_dataset",
+        Mock(side_effect=AssertionError("Workers can see different member inits")),
+    )
+    repo = icechunk.Repository.create(icechunk.in_memory_storage())
+    primary_store = repo.writable_session("main").store
+    stored_inits = pd.date_range("2020-10-15", newest_stored)
+    xr.Dataset(coords={"init_time": stored_inits}).to_zarr(
+        primary_store, consolidated=False
+    )
 
-    stats_repo = icechunk.Repository.create(icechunk.in_memory_storage())
-    primary_store = stats_repo.writable_session("main").store
-    _inits(newest_stored).to_zarr(primary_store, consolidated=False)
     jobs, template_ds = RegionJob.operational_update_jobs(
         primary_store=primary_store,
         tmp_store=tmp_path,
@@ -210,36 +194,54 @@ def test_operational_update_window(
         append_dim="init_time",
         all_data_vars=CONFIG.data_vars,
         reformat_job_name="test",
-        job_reference_time=pd.Timestamp("2021-01-11T08:50"),
-        source_snapshot_id=planned_from,
+        job_reference_time=pd.Timestamp("2021-01-10T08:50"),
     )
 
     template_inits = template_ds.to_dataset().get_index("init_time")
-    assert template_inits[-1] == pd.Timestamp(newest_member)
     job_inits = [str(template_inits[job.region][0].date()) for job in jobs]
     assert all(len(job.data_vars) == 1 for job in jobs)
     assert job_inits == [init for init in expected for _ in CONFIG.data_vars]
 
 
-def test_source_snapshot_is_never_an_unfinished_member_update(
-    member_repo: icechunk.Repository,
+def test_only_updates_skip_an_init_the_member_dataset_does_not_have(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    published = _commit_inits(member_repo, "main", "2021-01-09")
-    member_repo.create_branch("job", published)
-    _commit_inits(member_repo, "job", "2021-01-10")
-    during_member_update = _utc_now()
-    newly_published = _commit_inits(member_repo, "job", "2021-01-10")
-    member_repo.reset_branch("main", newly_published)
+    member_ds = _member_ds({"init_time": [INIT - pd.Timedelta("1D")]})
+    monkeypatch.setattr(region_job, "open_member_dataset", lambda: member_ds)
+    backfill_job = _job(tmp_path)
+    update_job = backfill_job.model_copy(update={"allow_missing_inits": True})
+    _, region_ds = backfill_job._get_region_datasets()
+    assert not update_job.generate_source_file_coords(region_ds, update_job.data_vars)
+    with pytest.raises(KeyError):
+        backfill_job.process(primary_store=MemoryStore(), replica_stores=[])
 
-    assert RegionJob.resolve_source_snapshot(during_member_update) == published
-    assert RegionJob.resolve_source_snapshot(_utc_now()) == newly_published
+
+def test_an_init_is_published_only_once_every_variable_has_it(tmp_path: Path) -> None:
+    job = _job(tmp_path)
+    previous_init = INIT - pd.Timedelta("1D")
+
+    def results(*inits: pd.Timestamp) -> list[SourceFileResult]:
+        return [
+            SourceFileResult(
+                status=SourceFileStatus.Succeeded, out_loc={"init_time": init}, url=""
+            )
+            for init in inits
+        ]
+
+    process_results = {
+        var.path: results(previous_init, INIT) for var in CONFIG.data_vars
+    }
+    trimmed = job.update_template_with_results(process_results)
+    assert trimmed.to_dataset().get_index("init_time")[-1] == INIT
+
+    process_results["wind_u_10m"] = results(previous_init)
+    trimmed = job.update_template_with_results(process_results)
+    assert trimmed.to_dataset().get_index("init_time")[-1] == previous_init
 
 
 @pytest.mark.slow
 def test_member_store_matches_its_template() -> None:
-    member_ds = region_job.open_member_dataset(
-        RegionJob.resolve_source_snapshot(_utc_now())
-    )
+    member_ds = region_job.open_member_dataset()
     for dim, labels in MEMBER_TEMPLATE_CONFIG.dimension_coordinates().items():
         if dim != "init_time":
             np.testing.assert_array_equal(member_ds[dim], labels)

@@ -179,7 +179,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         )
         job_uid: str | None = None
         job_state: parallel_coordination.JobState = "run"
-        source_snapshot_id: str | None = None
         with self._monitor(
             ReformatCronJob,
             reformat_job_name,
@@ -197,16 +196,9 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                     job_reference_time = pd.Timestamp(
                         materialized_job.metadata.creation_timestamp
                     ).tz_convert(None)
-                    job_state, source_snapshot_id = (
-                        self._prepare_and_wait_materialized_update(
-                            materialized_job, cron, is_first=is_first
-                        )
+                    job_state = self._prepare_and_wait_materialized_update(
+                        materialized_job, cron, is_first=is_first
                     )
-            if job_reference_time is not None and materialized_job is None:
-                source_snapshot_id = self._resolve_source_snapshot(job_reference_time)
-                assert source_snapshot_id is None or workers_total == 1, (
-                    "Workers can share a source snapshot only with concurrency_policy Allow"
-                )
             if job_state == "run":
                 tmp_store = self._tmp_store()
 
@@ -238,7 +230,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                         tmp_store,
                         job_fire_time=job_fire_time,
                         job_reference_time=job_reference_time,
-                        source_snapshot_id=source_snapshot_id,
                     )
                     self._process_region_jobs(
                         all_jobs=all_jobs,
@@ -269,18 +260,16 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
 
     def _prepare_and_wait_materialized_update(
         self, job: client.V1Job, cron: CronJob, *, is_first: bool
-    ) -> tuple[parallel_coordination.JobState, str | None]:
-        """Return the Job state and source snapshot ID, after waiting for older writers if this Job will write."""
+    ) -> parallel_coordination.JobState:
+        """Return the Job state after waiting for older writers if this Job will write."""
         factory = self.store_factory
         assert job.metadata is not None
         name, uid = job.metadata.name, job.metadata.uid
         assert name is not None
         assert uid is not None
         cronjob_name = os.environ["CRON_JOB_NAME"]
-        decision = parallel_coordination.read_job_decision(factory, job)
-        if is_first and decision is None:
-            state: parallel_coordination.JobState = "run"
-            source_snapshot_id = None
+        state = parallel_coordination.read_job_state(factory, job)
+        if is_first and state is None:
             fire = cron.previous_fire_time(pd.Timestamp(kubernetes.job_order(job)[0]))
             fire_interval = cron.next_fire_time(fire) - fire
             is_backstop = kubernetes.job_kind(job) == "scheduled" and any(
@@ -294,43 +283,15 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 parallel_coordination.wait_for_older_jobs(factory, cronjob_name, job)
                 if self._current_data_is_published():
                     state = "skip"
-            if state == "run":
-                source_snapshot_id = self._resolve_source_snapshot(
-                    pd.Timestamp(kubernetes.job_order(job)[0]).tz_convert(None)
-                )
-                if source_snapshot_id is not None:
-                    # Kubernetes can run two pods for index 0 at once
-                    source_snapshot_id = parallel_coordination.choose_source_snapshot(
-                        factory, name, uid, source_snapshot_id
-                    )
-            parallel_coordination.write_job_state(
-                factory, name, uid, state, source_snapshot_id
-            )
-            decision = state, source_snapshot_id
-            log.info("Job %s decision: %s", name, decision)
-        while decision is None:
+            state = state or "run"
+            parallel_coordination.write_job_state(factory, name, uid, state)
+            log.info("Job %s decision: %s", name, state)
+        while state is None:
             time.sleep(5)
-            decision = parallel_coordination.read_job_decision(factory, job)
-        if decision[0] == "run":
+            state = parallel_coordination.read_job_state(factory, job)
+        if state == "run":
             parallel_coordination.wait_for_older_jobs(factory, cronjob_name, job)
-        return decision
-
-    def _resolve_source_snapshot(self, time: Timestamp) -> str | None:
-        if issubclass(self.region_job_class, MaterializedRegionJob):
-            return self.region_job_class.resolve_source_snapshot(time)
-        return None
-
-    def _with_source_snapshot(
-        self,
-        jobs: Sequence[RegionJob[DATA_VAR, SOURCE_FILE_COORD]],
-        source_snapshot_id: str | None,
-    ) -> Sequence[RegionJob[DATA_VAR, SOURCE_FILE_COORD]]:
-        if source_snapshot_id is None:
-            return jobs
-        return [
-            job.model_copy(update={"source_snapshot_id": source_snapshot_id})
-            for job in jobs
-        ]
+        return state
 
     def _current_data_is_published(self) -> bool:
         check = item(
@@ -480,7 +441,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                     log.exception("Could not submit %s", retry_job_name)
         return False
 
-    def backfill_kubernetes(  # noqa: PLR0912, PLR0915
+    def backfill_kubernetes(
         self,
         append_dim_end: datetime | None = None,
         jobs_per_pod: int = 2,
@@ -614,11 +575,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             command.append(f"--keep-branch={keep_branch}")
         if from_branch is not None:
             command.append(f"--from-branch={from_branch}")
-        source_snapshot_id = self._resolve_source_snapshot(
-            pd.Timestamp.now(tz="UTC").tz_localize(None)
-        )
-        if source_snapshot_id is not None:
-            command.append(f"--source-snapshot-id={source_snapshot_id}")
 
         kubernetes_job = Job(
             command=command,
@@ -676,9 +632,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             filter_end=filter_end,
             filter_contains=filter_contains,
             filter_variable_names=filter_variable_names,
-            source_snapshot_id=self._resolve_source_snapshot(
-                pd.Timestamp.now(tz="UTC").tz_localize(None)
-            ),
         )
         log.info(f"Done writing to {self.store_factory.primary_store()}")
 
@@ -697,7 +650,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         overwrite_metadata: bool = False,
         keep_branch: str | None = None,
         from_branch: str | None = None,
-        source_snapshot_id: str | None = None,
     ) -> None:
         """Orchestrate running RegionJob instances."""
         template_ds = self._get_template(append_dim_end)
@@ -718,7 +670,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         )
 
         self._process_region_jobs(
-            all_jobs=self._with_source_snapshot(all_jobs, source_snapshot_id),
+            all_jobs=all_jobs,
             worker_index=worker_index,
             workers_total=workers_total,
             reformat_job_name=reformat_job_name,
@@ -1064,7 +1016,6 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
         *,
         job_fire_time: Timestamp | None = None,
         job_reference_time: Timestamp | None = None,
-        source_snapshot_id: str | None = None,
     ) -> tuple[Sequence[RegionJob[DATA_VAR, SOURCE_FILE_COORD]], xr.DataTree]:
         """The jobs an operational update runs, and the template they write against."""
         job_class = self.region_job_class
@@ -1072,13 +1023,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
             assert job_reference_time is not None, (
                 "Materialized updates require job_reference_time"
             )
-            # Only job classes that resolve a source snapshot accept one
-            source: dict[str, Any] = (
-                {}
-                if source_snapshot_id is None
-                else {"source_snapshot_id": source_snapshot_id}
-            )
-            jobs, template_ds = job_class.operational_update_jobs(
+            return job_class.operational_update_jobs(
                 primary_store=self.store_factory.primary_store(),
                 tmp_store=tmp_store,
                 get_template_fn=self._get_template,
@@ -1086,9 +1031,7 @@ class DynamicalDataset(OperationalResources, Generic[DATA_VAR, SOURCE_FILE_COORD
                 all_data_vars=self.template_config.data_vars,
                 reformat_job_name=reformat_job_name,
                 job_reference_time=job_reference_time,
-                **source,
             )
-            return self._with_source_snapshot(jobs, source_snapshot_id), template_ds
         jobs, template_ds = job_class.operational_update_jobs(
             primary_store=self.store_factory.primary_store(),
             tmp_store=tmp_store,

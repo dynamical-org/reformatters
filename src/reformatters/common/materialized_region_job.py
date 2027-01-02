@@ -64,22 +64,6 @@ class MaterializedRegionJob(
     # causes deadlocks or resource contention.
     read_parallelism: int = os.cpu_count() or 1
 
-    # What resolve_source_snapshot returned for the update or backfill this job is part of
-    source_snapshot_id: str | None = None
-
-    @classmethod
-    def resolve_source_snapshot(
-        cls,
-        time: Timestamp,  # noqa: ARG003
-    ) -> str | None:
-        """ID of the source's snapshot at a naive-UTC time, or None to not pin the source.
-
-        Override for a source that can be updated while jobs read it. It is called once
-        per update or backfill, and every job gets the result as `source_snapshot_id`.
-        `operational_update_jobs` must then accept a `source_snapshot_id` keyword.
-        """
-        return None
-
     @classmethod
     def operational_update_jobs(
         cls,

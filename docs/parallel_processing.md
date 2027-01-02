@@ -84,7 +84,7 @@ The [materialized queue and re-pass rules](operational_update_timing.md#material
 
 Every Job inherits the `dynamical.org/cronjob-name` label from its CronJob's `jobTemplate`. The update service account and deployer need `list` permission on Jobs. The shared listing helper selects that label and orders Jobs by `(creationTimestamp, name)`.
 
-`state.json` contains the Job UID in `uid` and one of `run`, `skip`, or `finalized` in `state`. A `run` also holds `source_snapshot_id` when the job class resolves a source snapshot. Kubernetes can occasionally run two pods for index 0 at once, so pod 0 first creates `source_snapshot/{uid}` with a conditional write, and a pod that finds it already there uses the ID in it. Readers accept it only for the current Job UID; another UID counts as absent. Setup/results cleanup preserves this file for replacement pods. Backfills have no `state.json`; the launcher resolves the snapshot and passes it to every pod as `--source-snapshot-id`.
+`state.json` contains the Job UID in `uid` and one of `run`, `skip`, or `finalized` in `state`. Readers accept it only for the current Job UID; another UID counts as absent. Setup/results cleanup preserves this file for replacement pods.
 
 ### Completion triggers
 

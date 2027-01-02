@@ -411,56 +411,6 @@ class TestCoordinationFiles:
     def test_expired_state_cleanup_noop_without_states(self, tmp_path: str) -> None:
         _local_factory(tmp_path).clear_expired_job_states("current")
 
-    def test_create_coordination_file_keeps_the_first_contents(
-        self, tmp_path: str
-    ) -> None:
-        factory = _local_factory(tmp_path)
-        assert factory.create_coordination_file("job", "key/uid", b"first") == b"first"
-        assert factory.create_coordination_file("job", "key/uid", b"second") == b"first"
-        assert factory.create_coordination_file("job", "key/uid-2", b"new") == b"new"
-        assert factory.read_all_coordination_files("job", "key") == [b"first", b"new"]
-
-    @pytest.mark.parametrize("exists", [False, True])
-    def test_create_coordination_file_is_a_conditional_put_on_s3(
-        self, tmp_path: str, monkeypatch: pytest.MonkeyPatch, exists: bool
-    ) -> None:
-        factory = _local_factory(tmp_path)
-        fs = fsspec.filesystem(
-            "s3",
-            anon=True,
-            skip_instance_cache=True,
-            client_kwargs={"region_name": "us-east-1"},
-        )
-        monkeypatch.setitem(factory.__dict__, "_coordination_fs", lambda: fs)
-        monkeypatch.setitem(
-            factory.__dict__, "_coordination_base_path", lambda: "bucket/_internal"
-        )
-        monkeypatch.setattr(fs, "mkdirs", Mock())
-        monkeypatch.setattr(fs, "cat_file", Mock(return_value=b"winner"))
-        expected = {
-            "Bucket": "bucket",
-            "Key": "_internal/job/key",
-            "Body": b"mine",
-            "IfNoneMatch": "*",
-        }
-        with AioStubber(fs.s3) as service:
-            if exists:
-                service.add_client_error(
-                    "put_object",
-                    service_error_code="PreconditionFailed",
-                    service_message="At least one of the pre-conditions you specified did not hold",
-                    service_error_meta={"Condition": "If-None-Match"},
-                    http_status_code=412,
-                    expected_params=expected,
-                )
-            else:
-                service.add_response(
-                    "put_object", {"ETag": '"etag"'}, expected_params=expected
-                )
-            contents = factory.create_coordination_file("job", "key", b"mine")
-            service.assert_no_pending_responses()
-        assert contents == (b"winner" if exists else b"mine")
-
     @pytest.mark.parametrize("error_code", [None, "NoSuchKey", "AccessDenied"])
     def test_expired_state_cleanup_uses_object_last_modified_and_only_ignores_gone_race(
         self,
@@ -1388,40 +1338,3 @@ def test_factory_secret_names_union_preserves_order_and_sentinel() -> None:
         ),
     )
     assert factory.k8s_secret_names() == ["no-secret", "shared-ref", "source-ref"]
-
-
-def test_main_snapshot_at_returns_what_main_pointed_to() -> None:
-    repo = icechunk.Repository.create(icechunk.in_memory_storage())
-
-    def commit(branch: str, value: int, *, amend: bool = False) -> str:
-        session = repo.writable_session(branch)
-        zarr.create_group(session.store, overwrite=True, attributes={"value": value})
-        if amend:
-            return session.amend("Amend")
-        return session.commit("Commit")
-
-    pointed_to: list[tuple[datetime, str]] = []
-
-    def record(expected: str) -> None:
-        pointed_to.append((datetime.now(UTC), expected))
-
-    record(repo.lookup_branch("main"))
-    first = commit("main", 1)
-    record(first)
-    repo.create_branch("job", first)
-    commit("job", 2)
-    record(first)
-    last_on_job = commit("job", 3)
-    record(first)
-    repo.reset_branch("main", last_on_job)
-    record(last_on_job)
-    repo.delete_branch("job")
-    record(last_on_job)
-    record(commit("main", 4))
-    record(commit("main", 5, amend=True))
-
-    for time, expected in pointed_to:
-        assert storage.main_snapshot_at(repo, time) == expected
-
-    with pytest.raises(ValueError, match="no history"):
-        storage.main_snapshot_at(repo, pointed_to[0][0] - timedelta(days=1))

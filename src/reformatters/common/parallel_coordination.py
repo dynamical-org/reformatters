@@ -50,14 +50,6 @@ type JobState = Literal["run", "skip", "finalized"]
 
 
 def read_job_state(store_factory: StoreFactory, job: client.V1Job) -> JobState | None:
-    decision = read_job_decision(store_factory, job)
-    return None if decision is None else decision[0]
-
-
-def read_job_decision(
-    store_factory: StoreFactory, job: client.V1Job
-) -> tuple[JobState, str | None] | None:
-    """The Job's state, and the source snapshot ID a `run` was recorded with."""
     assert job.metadata is not None
     assert job.metadata.name is not None
     assert job.metadata.uid is not None
@@ -66,33 +58,16 @@ def read_job_decision(
         state = json.loads(files[0])
         if state["uid"] == job.metadata.uid:
             assert state["state"] in {"run", "skip", "finalized"}
-            return state["state"], state.get("source_snapshot_id")
+            return state["state"]
     return None
 
 
 def write_job_state(
-    store_factory: StoreFactory,
-    job_name: str,
-    job_uid: str,
-    state: JobState,
-    source_snapshot_id: str | None = None,
+    store_factory: StoreFactory, job_name: str, job_uid: str, state: JobState
 ) -> None:
-    content = {"uid": job_uid, "state": state}
-    if source_snapshot_id is not None:
-        content["source_snapshot_id"] = source_snapshot_id
     store_factory.write_coordination_file(
-        job_name, "state.json", json.dumps(content).encode()
+        job_name, "state.json", json.dumps({"uid": job_uid, "state": state}).encode()
     )
-
-
-def choose_source_snapshot(
-    store_factory: StoreFactory, job_name: str, job_uid: str, candidate_id: str
-) -> str:
-    """The Job's source snapshot ID: the candidate of whichever pod calls this first."""
-    chosen_id = store_factory.create_coordination_file(
-        job_name, f"source_snapshot/{job_uid}", candidate_id.encode()
-    )
-    return chosen_id.decode()
 
 
 def job_is_writing(store_factory: StoreFactory, job: client.V1Job) -> bool:
