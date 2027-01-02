@@ -156,3 +156,17 @@ def test_results_are_cached_and_keyed_on_degree_units() -> None:
         latitude_longitude_grids(HRDPS_CRS, x_coords, y_coords, degree_units=False)[0]
         is not latitudes
     )
+
+
+def test_cells_off_a_geostationary_disk_are_nan() -> None:
+    crs = "+proj=geos +h=35786023 +a=6378137 +rf=298.2572221 +lon_0=-75 +sweep=x +units=m +no_defs"
+    # The disk's edge is about 5.4e6 m from its centre, so only the corners are off it.
+    xy = np.array([-5.0e6, 0.0, 5.0e6])
+    latitude, longitude = latitude_longitude_grids(crs, xy, xy)
+    corners = np.array(
+        [[True, False, True], [False, False, False], [True, False, True]]
+    )
+    np.testing.assert_array_equal(np.isnan(latitude), corners)
+    np.testing.assert_array_equal(np.isnan(longitude), corners)
+    assert latitude[1, 1] == 0.0
+    assert longitude[1, 1] == -75.0

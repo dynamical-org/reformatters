@@ -33,7 +33,8 @@ def latitude_longitude_grids(
     degree_units: bool = False,
 ) -> tuple[Array2D[np.float32], Array2D[np.float32]]:
     """2D latitude and longitude of every cell center of the grid `y_coords` and
-    `x_coords` span within `crs`.
+    `x_coords` span within `crs`, NaN at cells with no position on the Earth (off the
+    disk of a geostationary projection).
 
     Set `degree_units` when the grid's coordinates are angles rather than metres
     (a rotated pole grid), which PROJ's inverse takes and returns in radians.
@@ -61,4 +62,7 @@ def _latitude_longitude_grids(
     # halves the size of each array.
     lats = lats.astype(np.float32)
     lons = lons.astype(np.float32)
+    # PROJ returns inf where the inverse has no solution.
+    lats[~np.isfinite(lats)] = np.nan
+    lons[~np.isfinite(lons)] = np.nan
     return lats, lons

@@ -54,8 +54,10 @@ def test_template_fill_values_are_correct(
             var.path,
         ) in _LEGACY_MATERIALIZED_FILL_VALUE_EXCEPTIONS
         expected = var.encoding.fill_value if is_legacy_exception else np.nan
-        if not is_float:
+        if not is_float and "_FillValue" not in raw_var_da.attrs:
             expected = var.encoding.fill_value
+        if var.attrs.calendar is not None:
+            expected = np.datetime64("NaT", "ns")
         np.testing.assert_array_equal(
             var_da.isel(dict.fromkeys(var_da.dims, 0)).values, expected
         )

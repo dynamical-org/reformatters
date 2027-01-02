@@ -22,7 +22,7 @@ dependencies = [
     "sentry-sdk~=3.0",
     "typer~=0.27",
     "xarray~=2026.7",
-    "zarr~=3.3",
+    "zarr~=3.4",
     "kubernetes>=36.0.3,<38",
     "icechunk~=2.2",
     "google-crc32c>=1.8.0",
@@ -30,6 +30,8 @@ dependencies = [
     "gribberish~=1.8",
     "eccodes~=2.50",
     "eccodeslib~=2.50",
+    "h5py~=3.16",
+    "cast-value-rs~=0.5",
 ]
 
 [build-system]
