@@ -155,7 +155,7 @@ def test_backfill_local_and_operational_update(
         return pd.Timestamp("2026-08-13T00:00", tz=tz)
 
     monkeypatch.setattr(pd.Timestamp, "now", now)
-    # The update commits successfully; intentionally unwritten shards fail validation.
+    # The update commits successfully; initializations not backfilled here fail validation.
     assert_update_succeeds_validation_fails(
         dataset, "test-update", "CheckExpectedShards"
     )

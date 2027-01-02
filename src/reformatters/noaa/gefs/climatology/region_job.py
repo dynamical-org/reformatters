@@ -8,7 +8,7 @@ from reformatters.common.types import Dim
 
 
 class NoaaGefsClimatologyRegionJob(ClimatologyRegionJob):
-    split_dims: ClassVar[Mapping[Dim, int]] = {"latitude": 128, "longitude": 128}
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {"latitude": 128, "longitude": 128}
 
     def source_storage(self) -> icechunk.Storage:
         return icechunk.s3_storage(

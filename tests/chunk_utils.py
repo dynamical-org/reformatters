@@ -93,8 +93,13 @@ def _shrink_dataset(ds: xr.Dataset, dims: Iterable[str] | None) -> xr.Dataset:
     return ds
 
 
+def _first_cell(shard_indexer: tuple[slice, ...]) -> tuple[slice, ...]:
+    return tuple(slice(s.start, s.start + 1) for s in shard_indexer)
+
+
 def patch_write_first_shard_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only write the first spatial shard (all indexer slices start at 0).
+    """Write the first spatial shard (all indexer slices start at 0) in full and only
+    the first cell of every other shard, so that every shard exists.
 
     Replaces write_shards rather than write_shard_to_zarr because the latter
     is pickled for ProcessPoolExecutor and local functions can't be pickled.
@@ -113,15 +118,15 @@ def patch_write_first_shard_only(monkeypatch: pytest.MonkeyPatch) -> None:
             output_region_ds[processing_region_da_template.name]
         )
         for si in all_indexers:
-            if all(s.start == 0 for s in si):
-                _orig_write_shard_to_zarr(
-                    processing_region_da_template,
-                    shared_buffer.name,
-                    append_dim,
-                    output_region_ds,
-                    store,
-                    si,
-                )
+            is_first = all(s.start == 0 for s in si)
+            _orig_write_shard_to_zarr(
+                processing_region_da_template,
+                shared_buffer.name,
+                append_dim,
+                output_region_ds,
+                store,
+                si if is_first else _first_cell(si),
+            )
 
     monkeypatch.setattr(
         materialized_region_job_module, "write_shards", _first_shard_only_write_shards
@@ -174,11 +179,12 @@ def patch_template_to_variables(
 def patch_write_shards_containing(
     monkeypatch: pytest.MonkeyPatch, cells: Sequence[Mapping[str, float]]
 ) -> None:
-    """Only write the shards that contain a cell the test reads.
+    """Write the shards that contain a cell the test reads in full and only the first
+    cell of every other shard, so that every shard exists.
 
     Each cell maps dimension names to the coordinate labels the test selects with
     `.sel(..., method="nearest")`, e.g. {"latitude": 0, "longitude": 0}. A dimension a
-    cell omits matches every shard. A shard is written when it contains at least one cell.
+    cell omits matches every shard.
 
     Replaces write_shards rather than write_shard_to_zarr because the latter is pickled
     for ProcessPoolExecutor and a local function can't be.
@@ -205,18 +211,18 @@ def patch_write_shards_containing(
         ]
         for indexer in shard_slice_indexers(da):
             shard = dict(zip(da.dims, indexer, strict=True))
-            if any(
+            contains_cell = any(
                 all(shard[dim].start <= i < shard[dim].stop for dim, i in cell.items())
                 for cell in cell_positions
-            ):
-                orig_write_shard_to_zarr(
-                    processing_region_da_template,
-                    shared_buffer.name,
-                    append_dim,
-                    output_region_ds,
-                    store,
-                    indexer,
-                )
+            )
+            orig_write_shard_to_zarr(
+                processing_region_da_template,
+                shared_buffer.name,
+                append_dim,
+                output_region_ds,
+                store,
+                indexer if contains_cell else _first_cell(indexer),
+            )
 
     monkeypatch.setattr(
         materialized_region_job_module, "write_shards", _selective_write_shards

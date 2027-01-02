@@ -75,6 +75,8 @@ def test_spatial_ref_matches_grib(
     assert ds.rio.shape == ds_raster.rio.shape
     assert np.allclose(ds.rio.bounds(), ds_raster.rio.bounds())
     assert ds.rio.resolution() == ds_raster.rio.resolution()
+    assert ds.rio.crs is not None
+    assert ds_raster.rio.crs is not None
     assert ds.rio.crs.to_proj4() == ds_raster.rio.crs.to_proj4()
 
 

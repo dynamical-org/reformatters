@@ -130,7 +130,7 @@ class NasaSmapLevel336KmV9RegionJob(
         from its current state to include the latest available data.
         """
         existing_ds = xr.open_zarr(primary_store)
-        append_dim_start = existing_ds[append_dim].max()
+        append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         append_dim_end = job_reference_time
         template_ds = get_template_fn(append_dim_end)
 

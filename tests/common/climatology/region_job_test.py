@@ -164,7 +164,7 @@ class SyntheticTemplateConfig(ClimatologyTemplateConfig):
 
 
 class SyntheticRegionJob(ClimatologyRegionJob):
-    split_dims: ClassVar[Mapping[Dim, int]] = {"latitude": 2, "longitude": 3}
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {"latitude": 2, "longitude": 3}
     source_path: ClassVar[Path]
 
     def source_storage(self) -> icechunk.Storage:

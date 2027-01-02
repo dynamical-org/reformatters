@@ -21,6 +21,6 @@ class GoogleWeathernext2ForecastHistoricalVirtualTemplateConfig(
     init_time_statistics_max: ClassVar[str] = "2024-12-31T18:00:00"
     valid_time_statistics_max: ClassVar[str] = "2025-01-15T18:00:00"
 
-    def append_dim_coordinates(self, end: DatetimeLike) -> pd.DatetimeIndex:
+    def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:
         historical_end = pd.Timestamp("2025-01-01T00:00")
         return super().append_dim_coordinates(min(pd.Timestamp(end), historical_end))

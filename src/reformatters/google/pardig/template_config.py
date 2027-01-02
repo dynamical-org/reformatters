@@ -63,7 +63,7 @@ class PardigTemplateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
 
     archive_end: ClassVar[Timestamp | None] = None
 
-    def dimension_coordinates(self) -> dict[str, pd.DatetimeIndex | np.ndarray]:
+    def dimension_coordinates(self) -> dict[str, pd.Index | np.ndarray]:
         return {
             "time": self.append_dim_coordinates(
                 self.append_dim_start + self.append_dim_frequency

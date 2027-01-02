@@ -56,7 +56,7 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
     baseline group per span of years."""
 
     append_dim: AppendDim = "day_of_year"
-    # Required by the base class but unused: append_dim_labels are fixed
+    # Required by the base class but unused: append_dim_coordinates returns fixed labels
     append_dim_start: Timestamp = pd.Timestamp(0)
     append_dim_frequency: Timedelta = pd.Timedelta(days=1)
 
@@ -72,7 +72,7 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
     # Follows the source comment
     additional_comments: ClassVar[Mapping[str, str]] = {}
 
-    def append_dim_labels(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
+    def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
         return pd.Index(DAYS_OF_YEAR, name=self.append_dim)
 
     def dimension_coordinates(self) -> dict[str, Any]:
@@ -81,7 +81,7 @@ class ClimatologyTemplateConfig(TemplateConfig[ClimatologyDataVar]):
         del source_coords[source.append_dim]
         return {
             "statistic": np.asarray(STATISTICS, dtype=object),
-            "day_of_year": self.append_dim_labels(self.append_dim_start),
+            "day_of_year": self.append_dim_coordinates(self.append_dim_start),
             "hour": np.arange(0, 24, whole_hours(source.append_dim_frequency)),
             **source_coords,
         }

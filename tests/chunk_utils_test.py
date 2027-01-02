@@ -1,4 +1,5 @@
 import math
+from itertools import product
 from unittest.mock import Mock
 
 import numpy as np
@@ -101,7 +102,7 @@ def test_shrink_dataset_without_shards() -> None:
 
 
 @pytest.mark.parametrize("second_cell", [False, True])
-def test_patch_write_shards_containing_selects_distinct_shards(
+def test_patch_write_shards_containing_writes_only_selected_shards_in_full(
     monkeypatch: pytest.MonkeyPatch, second_cell: bool
 ) -> None:
     ds = _make_dataset(
@@ -128,5 +129,10 @@ def test_patch_write_shards_containing_selects_distinct_shards(
         Mock(),
     )
 
-    assert [call.args[-1] for call in write.call_args_list] == expected
+    written = [call.args[-1] for call in write.call_args_list]
+    in_full = [si for si in written if any(s.stop - s.start > 1 for s in si)]
+    assert in_full == expected
+    assert {tuple(s.start // 2 for s in si) for si in written} == set(
+        product(range(1), range(2), range(3))
+    )
     assert all(call.args[1] == "test-buffer" for call in write.call_args_list)

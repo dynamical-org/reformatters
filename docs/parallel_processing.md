@@ -8,10 +8,10 @@ Both backfills and operational updates distribute work across multiple workers u
 
 Work is split along three axes:
 - **Regions** — slices along the append dimension (typically one shard each)
-- **Split regions** — slices along other dimensions, controlled by `split_dims` (materialized only, not split by default). Set it when one job per append-dim region would need too much memory or time. Each extent is a multiple of the shard size, so no two jobs write the same shard.
+- **Subregions** — slices along other dimensions, controlled by `subregion_sizes` (materialized only, none by default). Set it when one job per append-dim region would need too much memory or time. Each size is in cells and must be a multiple of the shard size, so no two jobs write the same shard.
 - **Variable groups** — subsets of data variables, controlled by `max_vars_per_job`
 
-The Cartesian product of regions, split regions and variable groups produces the full job list, in canonical append-dim order. `iterating.get_worker_jobs` partitions it per the region job class's `worker_assignment`, each mode owning its own ordering + selection: the default `"spread"` permutes the list with `spread_evenly` then gives each worker every Nth job; virtual region jobs use `"contiguous"` and each worker gets one contiguous block in list order.
+The Cartesian product of regions, subregions and variable groups produces the full job list, in canonical append-dim order. `iterating.get_worker_jobs` partitions it per the region job class's `worker_assignment`, each mode owning its own ordering + selection: the default `"spread"` permutes the list with `spread_evenly` then gives each worker every Nth job; virtual region jobs use `"contiguous"` and each worker gets one contiguous block in list order.
 
 ### Append dim region spreading and worker assignment
 
@@ -40,7 +40,7 @@ Before any writes, worker 0 of an operational update asserts that the update tem
 
 `RegionJob.update_template_with_results` trims the update template to what the run actually processed, and when nothing was processed the default trims to the start of the trailing shard — inside data readers can already see. Before publishing that template, finalization asserts it is no shorter along the append dim than the published store (`template_utils.assert_no_append_dim_retraction`), so a source outage fails the update instead of dropping whole shards from the published extent. Shrinking a store on purpose requires a backfill, except for the separate atomic cleanup of [rolling virtual stores](virtual_datasets.md#rolling-retention).
 
-This guards the published extent, not stored values: workers write their whole region before finalization, so an interior download failure can overwrite existing values with fill when a later success preserves the extent. A NaN-fraction validator detects this only when its window covers the affected position. Rereading the region fills data restored at the source; for regions outside the update window, use a targeted `--overwrite-chunks` backfill.
+This guards the published extent, not stored values: workers write their whole region before finalization, so an interior download failure can overwrite existing values with fill when a later success preserves the extent. Subregions add a second way: an append label is kept if any of its subregions succeeded, so unless `raise_source_errors` is set, a failed subregion is published as fill under it. A NaN-fraction validator detects this only when its window covers the affected position. Rereading the region fills data restored at the source; for regions outside the update window, use a targeted `--overwrite-chunks` backfill.
 
 ### Overwrite guard (backfills into an existing store)
 
@@ -52,7 +52,7 @@ Every template metadata copy into a store, including backfill setup, backfill fi
 
 ### Zarr v3 stores
 
-Data chunks can be written directly because they occupy new shard regions that readers won't access until the metadata (which defines the dataset's dimensions) is updated. The metadata write is deferred until the last worker completes, making all new data visible atomically.
+Data chunks can be written directly because they occupy new shard regions that readers won't access until the metadata (which defines the dataset's dimensions) is updated. The metadata write is deferred until the last worker completes, making all new data visible atomically. A failed job leaves readers' data unchanged only if every target store is Icechunk: shards it already uploaded to a zarr v3 store stay there, including any that overwrote published ones.
 
 For fresh-store backfills, metadata is written before workers start (the dataset is being created, not read). Specifically, `backfill_local` / `backfill_kubernetes` write metadata to final stores before spawning worker execution. `parallel_setup` writes metadata to local tmp storage and to temporary Icechunk branches, but not to final zarr v3 stores. For operational updates and overwrite backfills, metadata is deferred to finalization, so a metadata change (a new variable, an extension) appears only after all chunk data is written.
 

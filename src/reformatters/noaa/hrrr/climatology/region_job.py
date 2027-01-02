@@ -8,7 +8,7 @@ from reformatters.common.types import Dim
 
 
 class NoaaHrrrClimatologyRegionJob(ClimatologyRegionJob):
-    split_dims: ClassVar[Mapping[Dim, int]] = {"y": 90, "x": 90}
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {"y": 90, "x": 90}
 
     def source_storage(self) -> icechunk.Storage:
         return icechunk.s3_storage(

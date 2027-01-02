@@ -41,13 +41,13 @@ def test_each_job_writes_one_shard_and_together_they_cover_the_grid(
     da = template_ds[var.path]
     times_written = np.zeros((da.sizes["y"], da.sizes["x"]))
     for job in jobs:
-        written = {job.append_dim: job.region, **job.split_region}
+        written = {job.append_dim: job.region, **job.subregion}
         shards_written = [
             len(np.unique(np.arange(da.sizes[dim])[written.get(dim, slice(None))] // n))
             for dim, n in zip(da.dims, shards, strict=True)
         ]
         assert shards_written == [1] * da.ndim
-        times_written[job.split_region["y"], job.split_region["x"]] += 1
+        times_written[job.subregion["y"], job.subregion["x"]] += 1
     assert (times_written == 1).all()
 
 
@@ -96,7 +96,7 @@ def test_conditional_statistics_at_the_grid_corner_match_the_source(
         data_vars=[var],
         append_dim=template_config.append_dim,
         region=slice(0, 366),
-        split_region=corner,
+        subregion=corner,
         reformat_job_name="test",
     )
     [coord] = job.generate_source_file_coords(template_ds.to_dataset(), [var])

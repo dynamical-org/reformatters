@@ -506,7 +506,7 @@ _TILED_VALUES = np.arange(np.prod(_TILED_SHAPE), dtype=np.float32).reshape(_TILE
 
 
 class TiledRegionJob(ParallelRegionJob):
-    split_dims: ClassVar[Mapping[Dim, int]] = {"latitude": 4, "longitude": 4}
+    subregion_sizes: ClassVar[Mapping[Dim, int]] = {"latitude": 4, "longitude": 4}
 
     def read_data(
         self, coord: ParallelSourceFileCoord, data_var: ParallelDataVar
@@ -516,8 +516,8 @@ class TiledRegionJob(ParallelRegionJob):
             var_index,
             :,
             coord.time.hour,
-            self.split_region["latitude"],
-            self.split_region["longitude"],
+            self.subregion["latitude"],
+            self.subregion["longitude"],
         ]
 
 
@@ -557,7 +557,10 @@ def _tiled_template_ds() -> xr.DataTree:
 
 
 def _run_tiled_backfill_worker(
-    dataset: TiledDataset, worker_index: int, workers_total: int
+    dataset: TiledDataset,
+    worker_index: int,
+    workers_total: int,
+    reformat_job_name: str = "test",
 ) -> None:
     template_ds = _tiled_template_ds()
     tmp_store = dataset._tmp_store()
@@ -566,14 +569,14 @@ def _run_tiled_backfill_worker(
         template_ds=template_ds,
         append_dim="time",
         all_data_vars=dataset.template_config.data_vars,
-        reformat_job_name="test",
+        reformat_job_name=reformat_job_name,
     )
-    assert len(all_jobs) == 2 * 4 * 2  # regions x tiles x variable groups
+    assert len(all_jobs) == 2 * 4 * 2  # regions x subregions x variable groups
     dataset._process_region_jobs(
         all_jobs=all_jobs,
         worker_index=worker_index,
         workers_total=workers_total,
-        reformat_job_name="test",
+        reformat_job_name=reformat_job_name,
         template_ds=template_ds,
         tmp_store=tmp_store,
         update_template_with_results=False,
@@ -617,7 +620,7 @@ def _run_tiled_backfill_process(
         _run_tiled_backfill_worker(dataset, worker_index, workers_total)
 
 
-def test_concurrent_workers_write_each_tile_in_place_when_append_dim_is_not_first(
+def test_concurrent_workers_write_each_subregion_in_place_when_append_dim_is_not_first(
     tmp_path: Path,
 ) -> None:
     dataset = TiledDataset(
@@ -670,6 +673,41 @@ def test_raise_source_errors_fails_the_job_and_publishes_nothing(
         _run_tiled_backfill_worker(dataset, worker_index=0, workers_total=1)
 
     assert dataset._open_existing_store() is None
+
+
+def test_shard_lost_before_the_copy_fails_the_job_and_leaves_main_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset = TiledDataset(
+        primary_storage_config=StorageConfig(
+            base_path=str(tmp_path), format=DatasetFormat.ICECHUNK
+        ),
+    )
+    _run_tiled_backfill_worker(dataset, 0, 1, "first")
+    [(_, repo)] = dataset.store_factory.icechunk_repos(sort="primary-first")
+    published_snapshot = repo.lookup_branch("main")
+
+    lost_shard = "var0/c/1/1/1/1"
+    copy_data_var = materialized_region_job_module.copy_data_var
+
+    def lose_shard_then_copy(
+        data_var_path: str,
+        region: Mapping[str, slice],
+        template_ds: xr.Dataset,
+        tmp_store: Path,
+        *args: Any,  # noqa: ANN401
+        **kwargs: Any,  # noqa: ANN401
+    ) -> None:
+        (tmp_store / lost_shard).unlink(missing_ok=True)
+        copy_data_var(data_var_path, region, template_ds, tmp_store, *args, **kwargs)
+
+    monkeypatch.setattr(
+        materialized_region_job_module, "copy_data_var", lose_shard_then_copy
+    )
+    with pytest.raises(AssertionError, match=lost_shard):
+        _run_tiled_backfill_worker(dataset, 0, 1, "second")
+
+    assert repo.lookup_branch("main") == published_snapshot
 
 
 class TestReplicaParallelWrites:
