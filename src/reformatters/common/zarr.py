@@ -92,7 +92,7 @@ def copy_data_var(
         f"{data_var_path}/{tmp_array.metadata.encode_chunk_key(index)}"
         for index in product(*shard_ranges)
     ]
-    missing_keys = [key for key in shard_keys if not (tmp_store / key).exists()]
+    missing_keys = [key for key in shard_keys if not (tmp_store / key).is_file()]
     assert not missing_keys, (
         f"{len(missing_keys)} of {len(shard_keys)} shards were not written to the "
         f"temporary store, including {missing_keys[0]}"

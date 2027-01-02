@@ -28,6 +28,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import ClassVar
 
+import dask.array
 import numpy as np
 import pandas as pd
 import pytest
@@ -222,8 +223,11 @@ def _make_template_ds(end_time: DatetimeLike) -> xr.DataTree:
     ds = xr.Dataset(
         {
             name: xr.Variable(
-                data=np.full(
-                    (len(times), _LAT_SIZE, _LON_SIZE), np.nan, dtype=np.float32
+                data=dask.array.full(
+                    (len(times), _LAT_SIZE, _LON_SIZE),
+                    np.nan,
+                    dtype=np.float32,
+                    chunks=-1,
                 ),
                 dims=["time", "latitude", "longitude"],
                 encoding={
