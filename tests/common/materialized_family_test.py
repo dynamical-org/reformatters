@@ -56,6 +56,7 @@ _DERIVED_ENDS = {
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree": "2026-10-25",
     "ecmwf-aifs-ens-forecast": "2026-10-26T08:50",
+    "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics": "2026-10-27",
 }
 
 
