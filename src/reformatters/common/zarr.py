@@ -124,6 +124,21 @@ def chunk_key_encoder(array: zarr.Array) -> Callable[[tuple[int, ...]], str]:
     return lambda index: f"{prefix}{array.metadata.encode_chunk_key(index)}"
 
 
+def _assert_array_metadata_written(template_ds: xr.DataTree, tmp_store: Path) -> None:
+    missing_files = [
+        file
+        for node in template_ds.subtree
+        for name in node.to_dataset(inherit=not is_static_group(node)).variables
+        if not (
+            file := tmp_store / f"{node_path_prefix(node)}{name}" / "zarr.json"
+        ).is_file()
+    ]
+    assert not missing_files, (
+        f"Metadata of {len(missing_files)} arrays was not written to the temporary "
+        f"store, including {missing_files[0]}"
+    )
+
+
 def _coord_chunk_files(
     template_ds: xr.DataTree, tmp_store: Path, exclude_coords: Collection[str] = ()
 ) -> list[Path]:
@@ -185,6 +200,7 @@ def copy_zarr_metadata(
     """
     assert not (icechunk_only and zarr3_only)
 
+    _assert_array_metadata_written(template_ds, tmp_store)
     coord_chunk_files = _coord_chunk_files(
         template_ds, tmp_store, exclude_coord_value_chunks
     )

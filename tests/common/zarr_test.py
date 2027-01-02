@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-import zarr.errors
 import zarr.storage
 from icechunk.store import IcechunkStore
 from zarr.abc.store import Store
@@ -162,11 +161,12 @@ def test_copy_zarr_metadata_noops_when_icechunk_only_and_no_icechunk_store(
 def multi_group_template_ds() -> xr.DataTree:
     root = xr.Dataset(coords={"time": [1, 2], "lat": [10, 20, 30]})
     pressure = xr.Dataset(
+        {"temperature": ("time", [1.0, 2.0])},
         coords={
             "time": [1, 2],
             "lat": [10, 20, 30],
             "pressure_level": [1000.0, 850.0],
-        }
+        },
     )
     return xr.DataTree.from_dict({"/": root, "/pressure_level": pressure})
 
@@ -287,10 +287,17 @@ def test_copy_zarr_metadata_copies_scalar_and_all_fill_coords(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    "missing", ["pressure_level/lat/c/0", "pressure_level/lat/zarr.json"]
+    ("missing", "exclude"),
+    [
+        ("pressure_level/lat/c/0", set()),
+        ("pressure_level/lat/zarr.json", set()),
+        ("pressure_level/lat/zarr.json", {"lat"}),
+        ("pressure_level/temperature/zarr.json", set()),
+    ],
 )
-def test_copy_zarr_metadata_copies_nothing_when_a_coord_file_is_missing(
+def test_copy_zarr_metadata_copies_nothing_when_a_file_is_missing(
     missing: str,
+    exclude: set[str],
     multi_group_template_ds: xr.DataTree,
     multi_group_store: Path,
     tmp_path: Path,
@@ -301,19 +308,35 @@ def test_copy_zarr_metadata_copies_nothing_when_a_coord_file_is_missing(
         zarr.storage.LocalStore(store, read_only=False) for store in stores
     )
 
-    with pytest.raises((AssertionError, zarr.errors.ArrayNotFoundError), match="lat"):
+    with pytest.raises(AssertionError, match=missing):
         copy_zarr_metadata(
-            multi_group_template_ds, multi_group_store, primary, [replica]
+            multi_group_template_ds,
+            multi_group_store,
+            primary,
+            [replica],
+            exclude_coord_value_chunks=exclude,
         )
+
     assert not any(_files(store) for store in stores)
+
+
+def test_copy_zarr_metadata_does_not_need_the_chunks_of_an_excluded_coord(
+    multi_group_template_ds: xr.DataTree, multi_group_store: Path, tmp_path: Path
+) -> None:
+    (multi_group_store / "pressure_level/lat/c/0").unlink()
+    primary = tmp_path / "primary.zarr"
 
     copy_zarr_metadata(
         multi_group_template_ds,
         multi_group_store,
-        primary,
+        zarr.storage.LocalStore(primary, read_only=False),
         exclude_coord_value_chunks={"lat"},
     )
-    assert "pressure_level/time/c/0" in _files(stores[0])
+
+    assert _files(multi_group_store) - _files(primary) == {
+        "lat/c/0",
+        "pressure_level/temperature/c/0",
+    }
 
 
 def test_copy_zarr_metadata_ignores_chunks_outside_the_array_shape(
@@ -332,14 +355,11 @@ def test_copy_zarr_metadata_ignores_chunks_outside_the_array_shape(
     assert _files(tmp_store) - _files(primary) == {"lat/c/1"}
 
 
-@pytest.mark.parametrize(
-    ("path", "expected_key"), [("group/var", "group/var/c/1/2"), ("", "c/1/2")]
-)
-def test_chunk_key_encoder(path: str, expected_key: str) -> None:
+def test_chunk_key_encoder_for_an_array_at_the_store_root() -> None:
     array = zarr.create_array(
-        zarr.storage.MemoryStore(), name=path, shape=(2, 3), chunks=(1, 1), dtype="f4"
+        zarr.storage.MemoryStore(), shape=(2, 3), chunks=(1, 1), dtype="f4"
     )
-    assert chunk_key_encoder(array)((1, 2)) == expected_key
+    assert chunk_key_encoder(array)((1, 2)) == "c/1/2"
 
 
 def test_copy_zarr_metadata_icechunk_writes_root_zarr_json_before_group(

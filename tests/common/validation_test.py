@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from typing import Any
 from unittest.mock import Mock
 
 import icechunk
@@ -11,6 +12,7 @@ import sentry_sdk
 import xarray as xr
 import zarr.core.sync
 import zarr.storage
+from zarr.core.buffer import Buffer
 
 from reformatters.common import validation
 from reformatters.common.config_models import (
@@ -1349,20 +1351,26 @@ def test_check_expected_shards_uses_the_array_key_encoding(
     assert "humidity: [1/0/0]" in result.message
 
 
-def test_check_expected_shards_retries_opening_an_array(
+def test_check_expected_shards_passes_after_a_transient_metadata_read_error(
     rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = _sharded_dataset(rng)
     store = zarr.storage.MemoryStore()
     ds.to_zarr(store, mode="w", consolidated=False)
-    array = zarr.open_array(store, path="temperature", mode="r")
-    open_array = Mock(side_effect=[OSError("transient"), array, array])
-    monkeypatch.setattr(zarr, "open_array", open_array)
+    store_get = zarr.storage.MemoryStore.get
+    errors = iter([OSError("transient")])
+
+    async def get_failing_once(*args: Any, **kwargs: Any) -> Buffer | None:  # noqa: ANN401
+        if error := next(errors, None):
+            raise error
+        return await store_get(*args, **kwargs)
+
+    monkeypatch.setattr(zarr.storage.MemoryStore, "get", get_failing_once)
     monkeypatch.setattr("time.sleep", Mock())
 
     context = _context(ds[["temperature"]], "time", store=store)
     assert validation.CheckExpectedShards().check(context).passed
-    assert open_array.call_count == 2
+    assert next(errors, None) is None
 
 
 def test_check_expected_shards_fails_same_missing_shards_across_vars(
