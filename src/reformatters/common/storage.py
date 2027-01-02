@@ -548,27 +548,30 @@ def _get_icechunk_store(
         return session.store
 
 
-def branch_tip_at(repo: icechunk.Repository, branch: str, time: datetime) -> str:
-    """ID of the snapshot a reader of `branch` saw at `time`.
+def main_snapshot_at(repo: icechunk.Repository, time: datetime) -> str:
+    """ID of the snapshot `main` pointed to at `time`, by the recorded operation times.
 
     A session opened with `as_of` can instead return a snapshot that was still
-    unpublished on another branch at `time` and was merged into this one later.
+    unpublished on another branch at `time` and was merged into `main` later.
+
+    An update recorded just before `time` can become visible just after it, so
+    processes that must agree share one result rather than each calling this.
     """
     # Read before the log, so that the log has every update made since
-    tip = repo.lookup_branch(branch)
+    snapshot_id = repo.lookup_branch("main")
     update_type = icechunk.ops.UpdateType
     for update in repo.ops_log():
         if update.updated_at <= time:
-            return tip
+            return snapshot_id
         kind = update.kind
-        if (isinstance(kind, update_type.BranchReset) and kind.name == branch) or (
-            isinstance(kind, update_type.CommitAmended) and kind.branch == branch
+        if (isinstance(kind, update_type.BranchReset) and kind.name == "main") or (
+            isinstance(kind, update_type.CommitAmended) and kind.branch == "main"
         ):
-            tip = kind.previous_snap_id
-        elif isinstance(kind, update_type.NewCommit) and kind.branch == branch:
-            parent = repo.lookup_snapshot(kind.new_snap_id).parent_id
-            assert parent is not None
-            tip = parent
+            snapshot_id = kind.previous_snap_id
+        elif isinstance(kind, update_type.NewCommit) and kind.branch == "main":
+            parent_id = repo.lookup_snapshot(kind.new_snap_id).parent_id
+            assert parent_id is not None
+            snapshot_id = parent_id
     raise ValueError(f"The repository has no history as old as {time}")
 
 

@@ -34,6 +34,7 @@ def _job(tmp_path: Path, var_name: str = "temperature_2m") -> RegionJob:
         append_dim="init_time",
         region=slice(1, 2),
         reformat_job_name="test",
+        source_snapshot_id="test-snapshot",
     )
 
 
@@ -177,35 +178,6 @@ def member_repo(monkeypatch: pytest.MonkeyPatch) -> icechunk.Repository:
     return icechunk.Repository.create(member_storage)
 
 
-def _update_inits_and_snapshot(
-    newest_stored: str, job_reference_time: pd.Timestamp, tmp_path: Path
-) -> tuple[list[str], str]:
-    """Each job's init and the member snapshot every job reads."""
-    stats_repo = icechunk.Repository.create(icechunk.in_memory_storage())
-    primary_store = stats_repo.writable_session("main").store
-    _inits(newest_stored).to_zarr(primary_store, consolidated=False)
-    jobs, template_ds = RegionJob.operational_update_jobs(
-        primary_store=primary_store,
-        tmp_store=tmp_path,
-        get_template_fn=CONFIG.get_template,
-        append_dim="init_time",
-        all_data_vars=CONFIG.data_vars,
-        reformat_job_name="test",
-        job_reference_time=job_reference_time,
-    )
-    template_inits = template_ds.to_dataset().get_index("init_time")
-    newest_read = {
-        job._member_ds.get_index("init_time")[-1]
-        for job in jobs
-        if isinstance(job, RegionJob)
-    }
-    assert newest_read == {template_inits[-1]}
-    assert all(len(job.data_vars) == 1 for job in jobs)
-    snapshot = item({j.member_snapshot_id for j in jobs if isinstance(j, RegionJob)})
-    assert snapshot is not None
-    return [str(template_inits[job.region][0].date()) for job in jobs], snapshot
-
-
 def _utc_now() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC").tz_localize(None)
 
@@ -225,44 +197,49 @@ def test_operational_update_window(
     member_repo: icechunk.Repository,
     tmp_path: Path,
 ) -> None:
-    _commit_inits(member_repo, "main", newest_member)
-    inits, _ = _update_inits_and_snapshot(newest_stored, _utc_now(), tmp_path)
-    assert inits == [init for init in expected for _ in CONFIG.data_vars]
+    planned_from = _commit_inits(member_repo, "main", newest_member)
+    _commit_inits(member_repo, "main", "2021-01-11")
+
+    stats_repo = icechunk.Repository.create(icechunk.in_memory_storage())
+    primary_store = stats_repo.writable_session("main").store
+    _inits(newest_stored).to_zarr(primary_store, consolidated=False)
+    jobs, template_ds = RegionJob.operational_update_jobs(
+        primary_store=primary_store,
+        tmp_store=tmp_path,
+        get_template_fn=CONFIG.get_template,
+        append_dim="init_time",
+        all_data_vars=CONFIG.data_vars,
+        reformat_job_name="test",
+        job_reference_time=pd.Timestamp("2021-01-11T08:50"),
+        source_snapshot_id=planned_from,
+    )
+
+    template_inits = template_ds.to_dataset().get_index("init_time")
+    assert template_inits[-1] == pd.Timestamp(newest_member)
+    job_inits = [str(template_inits[job.region][0].date()) for job in jobs]
+    assert all(len(job.data_vars) == 1 for job in jobs)
+    assert job_inits == [init for init in expected for _ in CONFIG.data_vars]
 
 
-def test_workers_agree_when_the_member_dataset_is_published_between_their_starts(
-    member_repo: icechunk.Repository, tmp_path: Path
+def test_source_snapshot_is_never_an_unfinished_member_update(
+    member_repo: icechunk.Repository,
 ) -> None:
     published = _commit_inits(member_repo, "main", "2021-01-09")
-    # A member update in progress, whose commits join main's history once published
     member_repo.create_branch("job", published)
     _commit_inits(member_repo, "job", "2021-01-10")
-    job_reference_time = _utc_now()
-
-    first_worker = _update_inits_and_snapshot(
-        "2021-01-09", job_reference_time, tmp_path
-    )
+    during_member_update = _utc_now()
     newly_published = _commit_inits(member_repo, "job", "2021-01-10")
     member_repo.reset_branch("main", newly_published)
-    second_worker = _update_inits_and_snapshot(
-        "2021-01-09", job_reference_time, tmp_path
-    )
 
-    inits, snapshot = first_worker
-    assert snapshot == published
-    assert set(inits) == {"2021-01-08", "2021-01-09"}
-    assert second_worker == first_worker
-
-    next_inits, next_snapshot = _update_inits_and_snapshot(
-        "2021-01-09", _utc_now(), tmp_path
-    )
-    assert next_snapshot == newly_published
-    assert set(next_inits) == {"2021-01-09", "2021-01-10"}
+    assert RegionJob.resolve_source_snapshot(during_member_update) == published
+    assert RegionJob.resolve_source_snapshot(_utc_now()) == newly_published
 
 
 @pytest.mark.slow
 def test_member_store_matches_its_template() -> None:
-    member_ds = region_job.open_member_dataset()
+    member_ds = region_job.open_member_dataset(
+        RegionJob.resolve_source_snapshot(_utc_now())
+    )
     for dim, labels in MEMBER_TEMPLATE_CONFIG.dimension_coordinates().items():
         if dim != "init_time":
             np.testing.assert_array_equal(member_ds[dim], labels)

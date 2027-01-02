@@ -1,6 +1,7 @@
 import inspect
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 import icechunk
@@ -129,6 +130,10 @@ def test_materialized_builders_use_reference_not_wall_clock(
         "now",
         Mock(side_effect=AssertionError("Builder must use its explicit reference")),
     )
+    source_snapshot_id = job_class.resolve_source_snapshot(reference)
+    source: dict[str, Any] = (
+        {} if source_snapshot_id is None else {"source_snapshot_id": source_snapshot_id}
+    )
     job_class.operational_update_jobs(
         primary_store=MemoryStore(),
         tmp_store=tmp_path,
@@ -137,6 +142,7 @@ def test_materialized_builders_use_reference_not_wall_clock(
         all_data_vars=variables,
         reformat_job_name="test",
         job_reference_time=reference,
+        **source,
     )
     expected = pd.Timestamp(_DERIVED_ENDS.get(dataset.dataset_id, reference))
     template.assert_called_once_with(expected)

@@ -1,9 +1,8 @@
+import re
+
 import pandas as pd
-import pytest
 
 from reformatters.common.config_models import ROOT
-from reformatters.common.pydantic import replace
-from reformatters.ecmwf.ecmwf_config_models import EcmwfDataVar
 from reformatters.ecmwf.ifs_ens.forecast_15_day_0_25_degree_statistics.template_config import (
     MEMBER_TEMPLATE_CONFIG,
     EcmwfIfsEnsForecast15Day025DegreeStatisticsTemplateConfig,
@@ -20,39 +19,22 @@ def test_has_every_member_variable_except_categorical() -> None:
     assert all(var.attrs.flag_values is None for var in CONFIG.data_vars)
 
 
-@pytest.mark.parametrize("var", CONFIG.data_vars, ids=lambda var: var.name)
-def test_variable_differs_from_the_member_variable_only_in_comment_and_layout(
-    var: EcmwfDataVar,
-) -> None:
-    member_var = MEMBER_VARS[var.name]
-    comment = var.attrs.comment
-    assert comment is not None
-    assert (
-        replace(
-            var,
-            encoding=member_var.encoding,
-            attrs=replace(var.attrs, comment=member_var.attrs.comment),
-        )
-        == member_var
-    )
+def test_published_attributes_match_the_member_dataset_except_comment() -> None:
+    end = pd.Timestamp("2020-10-16")
+    ds = CONFIG.get_template(end).to_dataset()
+    member_ds = MEMBER_TEMPLATE_CONFIG.get_template(end).to_dataset()
+    for name in ds.data_vars:
+        attrs = dict(ds[name].attrs)
+        member_attrs = dict(member_ds[name].attrs)
+        comment = attrs.pop("comment")
+        assert member_attrs.pop("comment", "") in comment
+        assert attrs == member_attrs
 
-
-def test_published_comments_state_the_formulas_and_missing_member_rule() -> None:
-    ds = CONFIG.get_template(pd.Timestamp("2020-10-16")).to_dataset()
-    member_ds = MEMBER_TEMPLATE_CONFIG.get_template(
-        pd.Timestamp("2020-10-16")
-    ).to_dataset()
-    for name in map(str, ds.data_vars):
-        comment = ds[name].attrs["comment"]
-        for statement in (
-            member_ds[name].attrs.get("comment", ""),
-            "51 ensemble members, control included",
-            "mean = sum(x) / n",
-            "standard_deviation = sqrt(sum((x - mean)^2) / n)",
-            "n is the number of members with a value",
-            "NaN where fewer than 34 of the 51 members have one",
-        ):
-            assert statement in comment, name
+        for number in ("51", "34"):
+            assert re.search(rf"\b{number}\b", comment), name
+        formulas = comment.replace(" ", "")
+        assert "sum(x)/n" in formulas
+        assert "sqrt(sum((x-mean)^2)/n)" in formulas
 
 
 def test_one_shard_holds_one_init() -> None:

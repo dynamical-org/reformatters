@@ -50,6 +50,14 @@ type JobState = Literal["run", "skip", "finalized"]
 
 
 def read_job_state(store_factory: StoreFactory, job: client.V1Job) -> JobState | None:
+    decision = read_job_decision(store_factory, job)
+    return None if decision is None else decision[0]
+
+
+def read_job_decision(
+    store_factory: StoreFactory, job: client.V1Job
+) -> tuple[JobState, str | None] | None:
+    """The Job's state, and the source snapshot ID a `run` was recorded with."""
     assert job.metadata is not None
     assert job.metadata.name is not None
     assert job.metadata.uid is not None
@@ -58,15 +66,22 @@ def read_job_state(store_factory: StoreFactory, job: client.V1Job) -> JobState |
         state = json.loads(files[0])
         if state["uid"] == job.metadata.uid:
             assert state["state"] in {"run", "skip", "finalized"}
-            return state["state"]
+            return state["state"], state.get("source_snapshot_id")
     return None
 
 
 def write_job_state(
-    store_factory: StoreFactory, job_name: str, job_uid: str, state: JobState
+    store_factory: StoreFactory,
+    job_name: str,
+    job_uid: str,
+    state: JobState,
+    source_snapshot_id: str | None = None,
 ) -> None:
+    content = {"uid": job_uid, "state": state}
+    if source_snapshot_id is not None:
+        content["source_snapshot_id"] = source_snapshot_id
     store_factory.write_coordination_file(
-        job_name, "state.json", json.dumps({"uid": job_uid, "state": state}).encode()
+        job_name, "state.json", json.dumps(content).encode()
     )
 
 

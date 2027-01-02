@@ -22,7 +22,7 @@ from reformatters.common.region_job import (
     RegionJob,
     SourceFileCoord,
 )
-from reformatters.common.storage import branch_tip_at
+from reformatters.common.storage import main_snapshot_at
 from reformatters.common.types import (
     AppendDim,
     ArrayFloat32,
@@ -49,14 +49,9 @@ def member_storage() -> icechunk.Storage:
     )
 
 
-def open_member_dataset(snapshot_id: str | None = None) -> xr.Dataset:
-    """The member dataset at a snapshot, by default the latest published one."""
+def open_member_dataset(snapshot_id: str) -> xr.Dataset:
     repo = icechunk.Repository.open(member_storage())
-    session = (
-        repo.readonly_session("main")
-        if snapshot_id is None
-        else repo.readonly_session(snapshot_id=snapshot_id)
-    )
+    session = repo.readonly_session(snapshot_id=snapshot_id)
     return xr.open_zarr(session.store, chunks=None, decode_timedelta=True)
 
 
@@ -89,12 +84,15 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
     # Each member shard is ~1.8GB in memory
     download_parallelism: int = 1
 
-    # None reads the snapshot that is the latest when the job starts reading
-    member_snapshot_id: str | None = None
+    @classmethod
+    def resolve_source_snapshot(cls, time: Timestamp) -> str:
+        repo = icechunk.Repository.open(member_storage())
+        return main_snapshot_at(repo, time.tz_localize("UTC"))
 
     @cached_property
     def _member_ds(self) -> xr.Dataset:
-        return open_member_dataset(self.member_snapshot_id)
+        assert self.source_snapshot_id is not None
+        return open_member_dataset(self.source_snapshot_id)
 
     def generate_source_file_coords(
         self,
@@ -195,20 +193,14 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
         all_data_vars: Sequence[EcmwfDataVar],
         reformat_job_name: str,
         *,
-        job_reference_time: Timestamp,
+        job_reference_time: Timestamp,  # noqa: ARG003
+        source_snapshot_id: str | None = None,
     ) -> tuple[Sequence[RegionJob[EcmwfDataVar, MemberShardCoord]], xr.DataTree]:
-        """Jobs for the member dataset's two newest inits, and any older ones not yet stored.
-
-        Every job reads the member dataset as it was published at `job_reference_time`.
-        """
-        member_snapshot_id = branch_tip_at(
-            icechunk.Repository.open(member_storage()),
-            "main",
-            job_reference_time.tz_localize("UTC"),
-        )
+        """Jobs for the member dataset's two newest inits, and any older ones not yet stored."""
+        assert source_snapshot_id is not None
         frequency = MEMBER_TEMPLATE_CONFIG.append_dim_frequency
         newest_member_init = pd.Timestamp(
-            open_member_dataset(member_snapshot_id).get_index(append_dim)[-1]
+            open_member_dataset(source_snapshot_id).get_index(append_dim)[-1]
         )
         newest_stored_init = pd.Timestamp(
             xr.open_zarr(primary_store, chunks=None).get_index(append_dim)[-1]
@@ -222,7 +214,4 @@ class EcmwfIfsEnsForecast15Day025DegreeStatisticsRegionJob(
             reformat_job_name=reformat_job_name,
             filter_start=min(newest_stored_init, newest_member_init - frequency),
         )
-        return [
-            job.model_copy(update={"member_snapshot_id": member_snapshot_id})
-            for job in jobs
-        ], template_ds
+        return jobs, template_ds

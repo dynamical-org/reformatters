@@ -756,6 +756,7 @@ def test_backfill_local(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         filter_end=None,
         filter_contains=None,
         filter_variable_names=None,
+        source_snapshot_id=None,
     )
 
 
@@ -1324,6 +1325,43 @@ def test_backfill_kubernetes_uses_backfill_cron_job_resources_and_image(
         "name": "shared-memory-dir",
         "emptyDir": {"medium": "Memory", "sizeLimit": "2G"},
     } in pod_spec["volumes"]
+
+
+def test_backfill_kubernetes_pods_all_read_the_snapshot_resolved_at_launch(
+    monkeypatch: pytest.MonkeyPatch, kubernetes_backfill_dataset: ExampleDataset
+) -> None:
+    resolve = Mock(side_effect=["at-launch", "later"])
+    monkeypatch.setattr(ExampleRegionJob, "resolve_source_snapshot", resolve)
+    monkeypatch.setattr(
+        ExampleRegionJob,
+        "get_jobs",
+        classmethod(lambda cls, **_kwargs: [cls.model_construct()] * 2),
+    )
+    monkeypatch.setattr(
+        ExampleDataset, "_open_existing_store", lambda self: _existing_store_tree(3)
+    )
+    kubectl = Mock()
+    monkeypatch.setattr(subprocess, "run", kubectl)
+    kubernetes_backfill_dataset.backfill_kubernetes(overwrite_chunks=True)
+    submitted = json.loads(kubectl.call_args.kwargs["input"])
+    (container,) = submitted["spec"]["template"]["spec"]["containers"]
+    command = container["command"]
+    backfill_args = command[command.index("backfill") :]
+
+    process = Mock()
+    monkeypatch.setattr(ExampleDataset, "_process_region_jobs", process)
+    for worker_index in ("0", "1"):
+        result = CliRunner().invoke(
+            kubernetes_backfill_dataset.get_cli(),
+            backfill_args,
+            env={"JOB_NAME": "job", "WORKER_INDEX": worker_index, "WORKERS_TOTAL": "2"},
+        )
+        assert result.exit_code == 0, result.output
+
+    jobs = [job for call in process.mock_calls for job in call.kwargs["all_jobs"]]
+    assert jobs
+    assert {job.source_snapshot_id for job in jobs} == {"at-launch"}
+    resolve.assert_called_once()
 
 
 def test_backfill_kubernetes_metadata_only_refreshes_without_launching_job(
