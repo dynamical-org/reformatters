@@ -3,6 +3,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
+import icechunk
 import pandas as pd
 import pytest
 import xarray as xr
@@ -18,6 +19,7 @@ from tests.common.current_data_deadline_test import _check_at_time
 
 _ADOPTIONS = {
     "ecmwf-ifs-ens-forecast-15-day-0-25-degree": ("5 8 * * *", "8h40m", 24),
+    "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics": ("50 8 * * *", "8h50m", 24),
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree": ("5 10 * * *", "58h5m", 24),
     "ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree": ("5 10 * * *", "58h5m", 24),
@@ -44,6 +46,7 @@ _OPERATIONAL_MATERIALIZED_DATASETS = [
     and ds.dataset_id not in _STATIC_MATERIALIZED_IDS
 ]
 _DERIVED_ENDS = {
+    "ecmwf-ifs-ens-forecast-15-day-0-25-degree-statistics": "2026-10-22",
     "noaa-gfs-analysis": "2026-10-26T19:00",
     "noaa-gefs-analysis": "2026-10-26T21:00",
     "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree": "2026-10-25",
@@ -115,6 +118,7 @@ def test_materialized_builders_use_reference_not_wall_clock(
     reference = pd.Timestamp("2026-10-26T14:20")
     template = Mock(return_value=xr.DataTree(existing))
     monkeypatch.setattr(xr, "open_zarr", Mock(return_value=existing))
+    monkeypatch.setattr(icechunk.Repository, "open", Mock())
     monkeypatch.setattr(job_class, "get_jobs", Mock(return_value=[]))
     monkeypatch.setattr(
         pd.Timestamp,
