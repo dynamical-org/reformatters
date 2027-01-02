@@ -31,19 +31,23 @@ type TimedeltaUnits = Literal["seconds since 1970-01-01 00:00:00"]
 
 
 type Dim = Literal[
+    # Temporal
     "time",
     "init_time",
-    "ensemble_member",
     "lead_time",
+    # Ensemble
+    "ensemble_member",
+    "statistic",
+    # Spatial
     "latitude",
     "longitude",
     "x",
     "y",
     "cell",
-    "statistic",
+    # Climatology
     "day_of_year",
     "hour",
-    # Vertical group dimensions (a group's name equals its dimension name, see VerticalGroup).
+    # Vertical (a vertical group's name equals its dimension name, see VerticalGroup).
     "pressure_level",
     "model_level",
     "height_above_mean_sea_level",
