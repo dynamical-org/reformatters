@@ -372,6 +372,28 @@ class ReformatCronJob(CronJob):
     service_account_name: str | None = SERVICE_ACCOUNT
 
 
+class BackfillCronJob(CronJob):
+    """Backfill pod resources and image for a dataset with no operational update.
+
+    Always suspended, so deploying it never starts a run.
+    """
+
+    model_config = pydantic.ConfigDict(validate_assignment=True)
+
+    name: Annotated[CronJobName, pydantic.Field(pattern=r".+-backfill$")]
+    schedule: str = "0 0 * * *"
+    command: Sequence[str] = ["backfill"]
+    workers_total: int = 1
+    parallelism: int = 1
+    suspend: bool = True
+
+    @pydantic.field_validator("suspend")
+    @classmethod
+    def _validate_suspended(cls, suspend: bool) -> bool:
+        assert suspend, "BackfillCronJob must be suspended"
+        return suspend
+
+
 def load_secret(secret_name: str) -> dict[str, Any]:
     """
     Load a secret from kubernetes, either from mounted file or directly from kubernetes API.

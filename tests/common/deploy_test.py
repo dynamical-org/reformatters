@@ -16,9 +16,11 @@ from reformatters.common import deploy, monitoring
 from reformatters.common.dynamical_dataset import DynamicalDataset
 from reformatters.common.kubernetes import (
     SERVICE_ACCOUNT,
+    BackfillCronJob,
     CronJob,
     ReformatCronJob,
 )
+from reformatters.deployments.targets import Cluster
 
 
 class ExampleDatasetInDevelopment:
@@ -220,6 +222,33 @@ def test_deploy_registers_all_cronjobs_before_grant(
         ("bindings", names),
         ("apply", ["Role", "RoleBinding"]),
     ]
+
+
+def test_deploy_of_backfill_only_dataset_applies_a_suspended_cron_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset = Mock(dataset_id="example")
+    dataset.operational_kubernetes_resources.return_value = [
+        BackfillCronJob(
+            name="example-backfill",
+            image="image",
+            dataset_id="example",
+            cpu="1",
+            memory="1G",
+        )
+    ]
+    apply = Mock()
+    monkeypatch.setattr(deploy, "_apply_resources", apply)
+
+    deploy.deploy_operational_resources(
+        [dataset],
+        docker_image="image",
+        cluster=Cluster("test", [dataset], "spot", suspended=False),
+    )
+
+    applied = [resource for call in apply.call_args_list for resource in call.args[0]]
+    workloads = [r for r in applied if r["apiVersion"] == "batch/v1"]
+    assert [(r["kind"], r["spec"]["suspend"]) for r in workloads] == [("CronJob", True)]
 
 
 def test_partial_deploy_preserves_previous_targets(

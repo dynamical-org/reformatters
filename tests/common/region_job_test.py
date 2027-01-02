@@ -1,9 +1,10 @@
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from itertools import batched, pairwise
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 import dask
@@ -37,7 +38,7 @@ from reformatters.common.storage import (
     StoreFactory,
     get_local_tmp_store,
 )
-from reformatters.common.types import ArrayFloat32, Timestamp
+from reformatters.common.types import ArrayFloat32, Dim, Timestamp
 
 _LAT_SIZE = 3
 _LON_SIZE = 4
@@ -512,6 +513,10 @@ def test_get_jobs_grouping_no_filters(template_ds: xr.DataTree) -> None:
         slice(24, 48),
         slice(24, 48),
     ]
+    assert all(j.subregion == {} for j in jobs)
+    assert (
+        repr(jobs[0]) == "ExampleRegionJob(region=(0, 24), data_vars=['var0', 'var1'])"
+    )
 
 
 def test_get_jobs_grouping_filters(template_ds: xr.DataTree) -> None:
@@ -830,6 +835,154 @@ def test_get_jobs_returns_regions_in_append_dim_order(
         for worker_index in range(2)
     ]
     assert first_regions == [slice(0, 2), slice(4, 6)]
+
+
+def _tiled_template_ds() -> xr.DataTree:
+    encoding = {
+        "dtype": "float32",
+        "chunks": (2, 1, 2),
+        "shards": (4, 2, 2),
+        "fill_value": np.nan,
+    }
+    return xr.DataTree.from_dict(
+        {
+            "/": xr.Dataset(
+                {
+                    f"var{i}": xr.Variable(
+                        ("time", "latitude", "longitude"),
+                        np.zeros((6, 5, 7), dtype=np.float32),
+                        encoding=encoding,
+                    )
+                    for i in range(2)
+                },
+                coords={
+                    "time": pd.date_range("2025-01-01", freq="h", periods=6),
+                    "latitude": np.arange(5.0),
+                    "longitude": np.arange(7.0),
+                },
+                attrs={"dataset_id": "test-dataset-A"},
+            )
+        }
+    )
+
+
+def _tiled_jobs(
+    monkeypatch: pytest.MonkeyPatch, subregion_sizes: Mapping[Dim, int]
+) -> Sequence[ExampleRegionJob]:
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", subregion_sizes)
+    monkeypatch.setattr(ExampleRegionJob, "max_vars_per_job", 1)
+    return ExampleRegionJob.get_jobs(
+        tmp_store=get_local_tmp_store(),
+        template_ds=_tiled_template_ds(),
+        append_dim="time",
+        all_data_vars=[ExampleDataVar(name="var0"), ExampleDataVar(name="var1")],
+        reformat_job_name="test-job",
+    )
+
+
+def test_get_jobs_subregions_cover_every_cell_exactly_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    template = _tiled_template_ds().to_dataset()
+    jobs = _tiled_jobs(monkeypatch, {"latitude": 4, "longitude": 2})
+
+    assert len(jobs) == 2 * (2 * 4) * 2  # regions x subregions x variable groups
+    assert len({repr(job) for job in jobs}) == len(jobs)
+    writes = {name: np.zeros(da.shape, dtype=int) for name, da in template.items()}
+    for job in jobs:
+        assert job.subregion["latitude"].start % 2 == 0
+        assert job.subregion["longitude"].start % 2 == 0
+        (var,) = job.data_vars
+        writes[var.name][
+            job.region, job.subregion["latitude"], job.subregion["longitude"]
+        ] += 1
+    for counts in writes.values():
+        np.testing.assert_array_equal(counts, 1)
+
+
+def test_subregion_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", {"latitude": _LAT_SIZE})
+    monkeypatch.setattr(ExampleRegionJob, "max_vars_per_job", 1)
+    template_ds, data_vars = _multi_group_template_and_vars()
+    jobs = ExampleRegionJob.get_jobs(
+        tmp_store=get_local_tmp_store(),
+        template_ds=template_ds,
+        append_dim="init_time",
+        all_data_vars=data_vars,
+        reformat_job_name="test-job",
+    )
+
+    assert len(jobs) == 2 * 3  # regions x variables
+    assert len({repr(job) for job in jobs}) == len(jobs)
+
+
+@pytest.mark.parametrize(
+    ("dim", "size"),
+    [
+        ("latitude", 3),
+        ("latitude", 0),
+        ("latitude", -2),
+        ("ensemble_member", 1),
+        ("time", 4),
+    ],
+)
+def test_get_jobs_rejects_invalid_subregion_sizes(
+    dim: Dim, size: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(AssertionError, match=dim):
+        _tiled_jobs(monkeypatch, {dim: size})
+
+
+def test_get_jobs_rejects_a_subregion_dim_whose_length_differs_between_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", {"latitude": 2})
+    full = _tiled_template_ds().to_dataset()
+    template_ds = xr.DataTree.from_dict(
+        {
+            "/": full[["time"]].assign_attrs(full.attrs),
+            "/pressure_level": full[["var0"]],
+            "/model_level": full[["var1"]].isel(latitude=slice(0, 3)),
+        }
+    )
+    with pytest.raises(AssertionError, match="Inconsistent latitude lengths"):
+        ExampleRegionJob.get_jobs(
+            tmp_store=get_local_tmp_store(),
+            template_ds=template_ds,
+            append_dim="time",
+            all_data_vars=[
+                ExampleDataVar(name="var0", group="pressure_level"),
+                ExampleDataVar(name="var1", group="model_level"),
+            ],
+            reformat_job_name="test-job",
+        )
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"filter_start": pd.Timestamp("2025-01-01")},
+        {"filter_end": pd.Timestamp("2025-01-01")},
+        {"filter_contains": [pd.Timestamp("2025-01-01")]},
+    ],
+)
+def test_get_jobs_time_filters_reject_labels_that_are_not_datetimes(
+    filters: dict[str, Any], small_template_ds: xr.DataTree
+) -> None:
+    ds = small_template_ds.to_dataset()
+    template = xr.DataTree(ds.assign_coords(time=np.arange(1, ds.sizes["time"] + 1)))
+
+    with pytest.raises(AssertionError, match="require datetime labels, but time"):
+        ExampleRegionJob.get_jobs(
+            tmp_store=get_local_tmp_store(),
+            template_ds=template,
+            append_dim="time",
+            all_data_vars=[ExampleDataVar(name=str(name)) for name in ds.data_vars],
+            reformat_job_name="test-job",
+            **filters,
+        )
 
 
 class TestFilterStartEdgeCases:

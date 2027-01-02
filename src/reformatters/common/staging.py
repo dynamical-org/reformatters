@@ -98,7 +98,10 @@ def validate_version_differs_from_main(
 
 
 def staging_cronjob_names(dataset_id: str, version: str) -> list[str]:
-    return [staging_cronjob_name(dataset_id, version, "update")]
+    return [
+        staging_cronjob_name(dataset_id, version, command)
+        for command in ("update", "backfill")
+    ]
 
 
 def staging_branch_name(dataset_id: str, version: str) -> str:

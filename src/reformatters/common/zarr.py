@@ -1,4 +1,6 @@
-from collections.abc import Collection, Iterable, Mapping
+import math
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -60,60 +62,75 @@ BLOSC_4BYTE_ZSTD_LEVEL3_BITSHUFFLE = BloscCodec(
 
 def copy_data_var(
     data_var_path: str,
-    i_slice: slice,
+    region: Mapping[str, slice],
     template_ds: xr.Dataset,
-    append_dim: str,
     tmp_store: Path,
     primary_store: Store,
     replica_stores: Iterable[Store] = (),
 ) -> None:
-    """Copy one shard's chunk files from `tmp_store` to the output stores.
+    """Copy the shard files of one region from `tmp_store` to the output stores.
 
     `data_var_path` is the variable's zarr path (`group/name`, or `name` at root),
     which is both its store-relative directory and its key in `template_ds`.
+    `region` locates `template_ds` within the full array; dims it omits are whole.
+    Raises before copying anything if any of the region's shards is not in `tmp_store`.
     """
-    dim_index = template_ds[data_var_path].dims.index(append_dim)
-    append_dim_shard_size = template_ds[data_var_path].encoding["shards"][dim_index]
-    shard_index = i_slice.start // append_dim_shard_size
-    assert dim_index == 0  # relative_dir format below assumes append dim is first
-    relative_dir = f"{data_var_path}/c/{shard_index}/"
+    var = template_ds[data_var_path]
+    tmp_array = zarr.open_array(tmp_store, path=data_var_path, mode="r")
+    assert tmp_array.shards == tuple(var.encoding["shards"]), (
+        f"{data_var_path} shards differ between the temporary store and the template"
+    )
+    shard_ranges = []
+    for dim, size, shard_size in zip(
+        var.dims, var.shape, tmp_array.shards, strict=True
+    ):
+        start = region.get(str(dim), slice(0, None)).start
+        assert start % shard_size == 0, f"{dim} region must start on a shard boundary"
+        first = start // shard_size
+        shard_ranges.append(range(first, first + math.ceil(size / shard_size)))
+    shard_keys = [
+        f"{data_var_path}/{tmp_array.metadata.encode_chunk_key(index)}"
+        for index in product(*shard_ranges)
+    ]
+    missing_keys = [key for key in shard_keys if not (tmp_store / key).is_file()]
+    assert not missing_keys, (
+        f"{len(missing_keys)} of {len(shard_keys)} shards were not written to the "
+        f"temporary store, including {missing_keys[0]}"
+    )
+    summary = f"{shard_keys[0]} to {shard_keys[-1]}"
 
     for replica_store in replica_stores:
         log.info(
-            f"Copying data var chunks to replica store ({_store_repr(replica_store)}) for {relative_dir}."
+            f"Copying data var chunks to replica store ({_store_repr(replica_store)}) for {summary}."
         )
-        _copy_data_var_chunks(tmp_store, relative_dir, replica_store)
+        _copy_data_var_chunks(tmp_store, shard_keys, replica_store)
         log.info(
-            f"Done copying data var chunks to replica store ({_store_repr(replica_store)}) for {relative_dir}."
+            f"Done copying data var chunks to replica store ({_store_repr(replica_store)}) for {summary}."
         )
 
     log.info(
-        f"Copying data var chunks to primary store ({_store_repr(primary_store)}) for {relative_dir}."
+        f"Copying data var chunks to primary store ({_store_repr(primary_store)}) for {summary}."
     )
-    _copy_data_var_chunks(tmp_store, relative_dir, primary_store)
+    _copy_data_var_chunks(tmp_store, shard_keys, primary_store)
     log.info(
-        f"Done copying data var chunks to primary store ({_store_repr(primary_store)}) for {relative_dir}."
+        f"Done copying data var chunks to primary store ({_store_repr(primary_store)}) for {summary}."
     )
 
     try:
         # Delete data to free disk space.
-        for file in tmp_store.glob(f"{relative_dir}**/*"):
-            if file.is_file():
-                file.unlink()
+        for key in shard_keys:
+            (tmp_store / key).unlink()
     except Exception as e:  # noqa: BLE001
         log.warning(f"Failed to delete chunk after upload: {e}")
 
 
 def _copy_data_var_chunks(
     tmp_store: Path,
-    relative_dir: str,
+    shard_keys: Sequence[str],
     store: Store,
 ) -> None:
-    for file in tmp_store.glob(f"{relative_dir}**/*"):
-        if not file.is_file():
-            continue
-        key = str(file.relative_to(tmp_store))
-        sync_to_store(store, key, file.read_bytes())
+    for key in shard_keys:
+        sync_to_store(store, key, (tmp_store / key).read_bytes())
 
 
 def _coord_chunk_globs(
