@@ -130,7 +130,7 @@ class StoreFactory(FrozenBaseModel):
     def open_primary_datatree(self, branch: str = "main") -> xr.DataTree:
         """The primary store's contents on the requested branch."""
         return xr.open_datatree(
-            self.primary_store(branch=branch),  # ty: ignore[invalid-argument-type]
+            self.primary_store(branch=branch),
             engine="zarr",
             decode_timedelta=True,
             chunks=None,

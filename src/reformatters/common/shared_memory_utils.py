@@ -142,14 +142,12 @@ def write_shards(
     shard_indexers = tuple(
         shard_slice_indexers(output_region_ds[processing_region_da_template.name])
     )
-    chunk_times_str = " - ".join(
-        processing_region_da_template[append_dim]
-        .isel({append_dim: [0, -1]})
-        .dt.strftime("%Y-%m-%dT%H:%M")
-        .values
+    append_dim_range_str = " - ".join(
+        str(label)
+        for label in processing_region_da_template.get_index(append_dim)[[0, -1]]
     )
     log.info(
-        f"Writing {processing_region_da_template.name} {chunk_times_str} in {len(shard_indexers)} shards"
+        f"Writing {processing_region_da_template.name} {append_dim_range_str} in {len(shard_indexers)} shards"
     )
     # Use ProcessPoolExecutor for parallel writing of shards.
     # Pass only a lightweight template and the name of the shared buffer
@@ -194,8 +192,7 @@ def write_shard_to_zarr(
         # Data array may have been padded along `append_dim` to support interpolation and deaccumulation.
         # Trim to the exact shard length provided by chunk_template_ds.
         append_dim_coords = output_region_ds[append_dim]
-        # coords.max() implies an _inclusive_ slice endpoint which only happens with time indexes in pandas
-        assert np.issubdtype(append_dim_coords.dtype, np.datetime64)
+        # Label slices include their endpoint, so coords.max() is kept
         append_dim_slice = slice(append_dim_coords.min(), append_dim_coords.max())
         data_array = data_array.sel({append_dim: append_dim_slice})
 

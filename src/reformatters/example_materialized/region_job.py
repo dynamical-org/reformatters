@@ -249,7 +249,7 @@ class ExampleRegionJob(MaterializedRegionJob[ExampleDataVar, ExampleSourceFileCo
             The template_ds for the operational update.
         """
         # existing_ds = xr.open_zarr(primary_store)
-        # append_dim_start = existing_ds[append_dim].max()
+        # append_dim_start = pd.Timestamp(existing_ds[append_dim].max().item())
         # append_dim_end = job_reference_time
         # template_ds = get_template_fn(append_dim_end)
 

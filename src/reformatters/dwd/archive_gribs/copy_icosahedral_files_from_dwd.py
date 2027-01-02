@@ -17,6 +17,7 @@ so we list the source once, map each path, and `rclone copyurl` each run's files
 missing from the destination.
 """
 
+import logging
 import re
 import time
 from collections.abc import Sequence
@@ -92,6 +93,8 @@ def copy_icosahedral_files_from_dwd_https(
         dst_root_path += "/"
 
     raise_if_out_of_time("listing DWD's files")
+    failure_log_levels = (logging.WARNING, logging.ERROR)
+    next_failure_log_level = iter(failure_log_levels)
     src_paths = retry(
         lambda: list_files(
             path=f":http:{SRC_ROOT_PATH}",
@@ -103,8 +106,9 @@ def copy_icosahedral_files_from_dwd_https(
             ),
             env_vars=env_vars,
             timeout_seconds=LIST_TIMEOUT_SECONDS,
+            failure_log_level=next(next_failure_log_level),
         ),
-        max_attempts=2,
+        max_attempts=len(failure_log_levels),
     )
     if not src_paths:
         raise RuntimeError(f"Found no icosahedral files on {DWD_HOST}{SRC_ROOT_PATH}")
@@ -143,7 +147,7 @@ def copy_icosahedral_files_from_dwd_https(
                 stats_logging_freq=stats_logging_freq,
                 env_vars=env_vars,
             ),
-            max_attempts=3,
+            max_attempts=4,
         )
         archived_runs.append(archived_paths)
 

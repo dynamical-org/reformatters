@@ -89,6 +89,8 @@ Read the [chunk/shard layout tool](./chunk_shard_layout_tool.md) docs and use th
 
 Follow the `keep_mantissa_bits` guidance in AGENTS.md when setting each data variable's encoding.
 
+For an analysis dataset built from forecasts, explain which lead times it uses once, in the `### Construction` section of its [dynamical-stac](https://github.com/dynamical-org/dynamical-stac) prose (`src/prose/datasets/<dataset-id>.md`), rather than in each variable's `comment`.
+
 Using the information in the `TemplateConfig`, `reformatters` writes the Zarr metadata for your dataset to `src/reformatters/$DATASET_PATH/templates/latest.zarr`. Run this command in your terminal to create or update the template based on the your `TemplateConfig` subclass:
 
 ```bash

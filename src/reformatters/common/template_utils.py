@@ -366,12 +366,13 @@ def assert_safe_overwrite(
 ) -> None:
     """Fail a backfill whose template would corrupt the existing store it overwrites.
 
-    Always rejects structural drift of arrays present in the store and any template
-    smaller than the store along the append dim (trimming an existing store is never
-    supported). `allow_new_arrays=False` additionally rejects arrays the store doesn't
-    have yet (require --overwrite-metadata to add them); `allow_expansion=False` rejects
-    a template longer than the store (require an explicit --append-dim-end with
-    --overwrite-metadata and --overwrite-chunks to extend).
+    Always rejects structural drift of arrays present in the store, append dim labels
+    that differ from the store's, and any template smaller than the store along the
+    append dim (trimming an existing store is never supported). `allow_new_arrays=False`
+    additionally rejects arrays the store doesn't have yet (require --overwrite-metadata
+    to add them); `allow_expansion=False` rejects a template longer than the store
+    (require an explicit --append-dim-end with --overwrite-metadata and
+    --overwrite-chunks to extend).
     """
     problems = structural_mismatches(template_ds, existing_ds, append_dim)
 
@@ -406,6 +407,16 @@ def assert_safe_overwrite(
             problems.append(
                 f"{sizes}; extending requires an explicit --append-dim-end with both "
                 "--overwrite-metadata and --overwrite-chunks"
+            )
+
+        existing_labels = existing_ds[node].to_dataset().get_index(append_dim)
+        template_labels = template_ds[node].to_dataset().get_index(append_dim)
+        if not np.array_equal(
+            existing_labels[:template_size], template_labels[:existing_size]
+        ):
+            problems.append(
+                f"{node}: {append_dim} labels differ from the store's, "
+                "which would relabel its existing data"
             )
 
     if problems:
@@ -494,7 +505,7 @@ def refresh_store_metadata(
         ]
         for store in ordered_stores:
             existing = xr.open_datatree(
-                store,  # ty: ignore[invalid-argument-type]
+                store,
                 engine="zarr",
                 decode_timedelta=True,
                 chunks=None,

@@ -204,7 +204,7 @@ def open_flattened_dataset(
     to exactly its root dataset. Static groups are excluded.
     """
     tree = xr.open_datatree(
-        store,  # ty: ignore[invalid-argument-type]
+        store,
         engine="zarr",
         chunks=None,
         consolidated=consolidated,

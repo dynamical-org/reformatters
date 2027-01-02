@@ -74,7 +74,7 @@ class ExampleConfig(TemplateConfig[ExampleDataVar]):
     def data_vars(self) -> list[ExampleDataVar]:
         return []
 
-    def dimension_coordinates(self) -> dict[str, pd.DatetimeIndex]:
+    def dimension_coordinates(self) -> dict[str, pd.Index]:
         # not used in these tests
         return {"time": self.append_dim_coordinates(self.append_dim_start)}
 
@@ -117,14 +117,29 @@ def test_append_dim_coordinates_left_inclusive_right_exclusive(
     pd.testing.assert_index_equal(got, expected)
 
 
-def test_append_dim_labels_must_be_datetimes(example_config: ExampleConfig) -> None:
+def test_append_dim_coordinates_must_be_datetimes(
+    example_config: ExampleConfig,
+) -> None:
     class NumberedAppendDimConfig(ExampleConfig):
-        def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # ty: ignore[incompatible-method-override]
+        def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:
             return pd.RangeIndex(len(super().append_dim_coordinates(end)))
 
     example_config._assert_valid_structure()
     with pytest.raises(AssertionError, match="must have datetime labels"):
         NumberedAppendDimConfig()._assert_valid_structure()
+
+
+@pytest.mark.parametrize("labels", [[3, 2, 1], [1, 2, 2]])
+def test_append_dim_coordinates_must_be_unique_and_ascending(labels: list[int]) -> None:
+    class BadLabelsConfig(ExampleConfig):
+        dims: Dims = {ROOT: ("day_of_year",)}
+        append_dim: AppendDim = "day_of_year"
+
+        def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
+            return pd.Index(labels)
+
+    with pytest.raises(AssertionError):
+        BadLabelsConfig()._assert_valid_structure()
 
 
 @pytest.mark.parametrize(
@@ -255,7 +270,7 @@ class StringCoordinateConfig(TemplateConfig[DataVar[BaseInternalAttrs]]):
         return {}
 
     def append_dim_coordinates(self, end: DatetimeLike) -> pd.DatetimeIndex:
-        return super().append_dim_coordinates(end).tz_localize(None)
+        return pd.DatetimeIndex(super().append_dim_coordinates(end)).tz_localize(None)
 
     def template_path(self) -> Path:
         return self.path
@@ -348,7 +363,7 @@ def test_string_coordinate_icechunk_append_and_refresh(
     assert before.to_bytes() == after.to_bytes()
     session.commit("Append time")
     reopened = xr.open_datatree(
-        repo.readonly_session("main").store,  # ty: ignore[invalid-argument-type]
+        repo.readonly_session("main").store,
         engine="zarr",
         consolidated=False,
     )
