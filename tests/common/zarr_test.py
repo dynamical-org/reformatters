@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 from unittest.mock import Mock
 
 import numpy as np
@@ -308,6 +309,20 @@ def test_sync_to_store_overwrites_existing(tmp_path: Path) -> None:
 # --- copy_data_var tests ---
 
 
+def _create_tmp_array(
+    tmp_store: Path, path: str, var: xr.Variable, separator: Literal[".", "/"] = "/"
+) -> None:
+    zarr.create_array(
+        tmp_store,
+        name=path,
+        shape=var.shape,
+        dtype=var.dtype,
+        chunks=var.encoding["chunks"],
+        shards=var.encoding["shards"],
+        chunk_key_encoding={"name": "default", "separator": separator},
+    )
+
+
 def test_copy_data_var_copies_chunks_to_primary(tmp_path: Path) -> None:
     # Build a minimal tmp store directory with chunk files
     tmp_store = tmp_path / "tmp.zarr"
@@ -329,6 +344,7 @@ def test_copy_data_var_copies_chunks_to_primary(tmp_path: Path) -> None:
             )
         }
     )
+    _create_tmp_array(tmp_store, data_var_name, template_ds[data_var_name].variable)
 
     copy_data_var(
         data_var_name,
@@ -374,6 +390,11 @@ def test_copy_data_var_copies_to_replicas_before_primary(
             )
         }
     )
+    _create_tmp_array(
+        tmp_store, "temperature_2m", template_ds["temperature_2m"].variable
+    )
+    (tmp_store / "temperature_2m/c/0").mkdir(parents=True)
+    (tmp_store / "temperature_2m/c/0/0").write_bytes(b"shard")
 
     copy_data_var(
         "temperature_2m",
@@ -387,20 +408,24 @@ def test_copy_data_var_copies_to_replicas_before_primary(
     assert call_order == ["replica", "primary"]
 
 
+@pytest.mark.parametrize("separator", ["/", "."])
 def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
-    tmp_path: Path,
+    separator: Literal[".", "/"], tmp_path: Path
 ) -> None:
+    def key(*shard_index: int) -> str:
+        return f"group/var/{separator.join(['c', *map(str, shard_index)])}"
+
     tmp_store = tmp_path / "tmp.zarr"
     all_keys = {
-        f"group/var/c/{statistic}/{t}/{lat}/{lon}"
+        key(statistic, t, lat, lon)
         for statistic in range(3)
         for t in range(2)
         for lat in range(3)
         for lon in range(4)
     }
-    for key in all_keys:
-        (tmp_store / key).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_store / key).write_bytes(key.encode())
+    for path in all_keys:
+        (tmp_store / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_store / path).write_bytes(path.encode())
     region = {"time": slice(2, 4), "longitude": slice(4, 8)}
     full_ds = xr.Dataset(
         {
@@ -411,6 +436,7 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
             )
         }
     )
+    _create_tmp_array(tmp_store, "group/var", full_ds["group/var"].variable, separator)
 
     copy_data_var(
         "group/var",
@@ -421,10 +447,14 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
     )
 
     def files(store: Path) -> set[str]:
-        return {str(p.relative_to(store)) for p in store.rglob("*") if p.is_file()}
+        return {
+            str(p.relative_to(store))
+            for p in store.rglob("*")
+            if p.is_file() and p.name != "zarr.json"
+        }
 
     expected = {
-        f"group/var/c/{statistic}/1/{lat}/{lon}"
+        key(statistic, 1, lat, lon)
         for statistic in range(3)
         for lat in range(3)
         for lon in (2, 3)
@@ -433,7 +463,9 @@ def test_copy_data_var_copies_only_its_region_when_append_dim_is_not_first(
     assert files(tmp_store) == all_keys - expected
 
 
-def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> None:
+def test_copy_data_var_copies_nothing_when_a_shard_was_not_written(
+    tmp_path: Path,
+) -> None:
     tmp_store = tmp_path / "tmp.zarr"
     (tmp_store / "var/c/0").mkdir(parents=True)
     for latitude in (0, 2):
@@ -447,18 +479,22 @@ def test_copy_data_var_skips_shards_that_were_not_written(tmp_path: Path) -> Non
             )
         }
     )
+    _create_tmp_array(tmp_store, "var", template_ds["var"].variable)
     primary = tmp_path / "primary.zarr"
+    replica = tmp_path / "replica.zarr"
 
-    copy_data_var(
-        "var",
-        {"time": slice(0, 1)},
-        template_ds,
-        tmp_store,
-        zarr.storage.LocalStore(primary, read_only=False),
-    )
+    with pytest.raises(AssertionError, match=r"1 of 3 shards .* var/c/0/1"):
+        copy_data_var(
+            "var",
+            {"time": slice(0, 1)},
+            template_ds,
+            tmp_store,
+            zarr.storage.LocalStore(primary, read_only=False),
+            [zarr.storage.LocalStore(replica, read_only=False)],
+        )
 
-    assert {p.name for p in (primary / "var/c/0").iterdir()} == {"0", "2"}
-    assert not any((tmp_store / "var/c/0").iterdir())
+    assert not [p for s in (primary, replica) for p in s.rglob("*") if p.is_file()]
+    assert {p.name for p in (tmp_store / "var/c/0").iterdir()} == {"0", "2"}
 
 
 # --- assert_fill_values_set tests ---

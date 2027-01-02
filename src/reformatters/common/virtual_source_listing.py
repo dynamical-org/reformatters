@@ -1,6 +1,8 @@
 import obstore
+from obstore.exceptions import GenericError
 
 from reformatters.common.region_job import SOURCE_FILE_COORD
+from reformatters.common.retry import retry
 
 
 def discover_available_by_obstore_listing(
@@ -39,6 +41,12 @@ def _list_objects(
     return {
         meta["path"]: meta["size"]
         for prefix in prefixes
-        for batch in obstore.list(store, prefix=prefix, chunk_size=10_000)
+        for batch in retry(
+            lambda prefix=prefix: list(
+                obstore.list(store, prefix=prefix, chunk_size=10_000)
+            ),
+            max_attempts=2,
+            retryable_exceptions=(GenericError,),
+        )
         for meta in batch
     }

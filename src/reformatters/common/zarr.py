@@ -73,23 +73,31 @@ def copy_data_var(
     `data_var_path` is the variable's zarr path (`group/name`, or `name` at root),
     which is both its store-relative directory and its key in `template_ds`.
     `region` locates `template_ds` within the full array; dims it omits are whole.
-    Shards that are not in `tmp_store` are skipped.
+    Raises before copying anything if any of the region's shards is not in `tmp_store`.
     """
     var = template_ds[data_var_path]
+    tmp_array = zarr.open_array(tmp_store, path=data_var_path, mode="r")
+    assert tmp_array.shards == tuple(var.encoding["shards"]), (
+        f"{data_var_path} shards differ between the temporary store and the template"
+    )
     shard_ranges = []
     for dim, size, shard_size in zip(
-        var.dims, var.shape, var.encoding["shards"], strict=True
+        var.dims, var.shape, tmp_array.shards, strict=True
     ):
         start = region.get(str(dim), slice(0, None)).start
         assert start % shard_size == 0, f"{dim} region must start on a shard boundary"
         first = start // shard_size
         shard_ranges.append(range(first, first + math.ceil(size / shard_size)))
     shard_keys = [
-        f"{data_var_path}/c/{'/'.join(map(str, index))}"
+        f"{data_var_path}/{tmp_array.metadata.encode_chunk_key(index)}"
         for index in product(*shard_ranges)
     ]
+    missing_keys = [key for key in shard_keys if not (tmp_store / key).is_file()]
+    assert not missing_keys, (
+        f"{len(missing_keys)} of {len(shard_keys)} shards were not written to the "
+        f"temporary store, including {missing_keys[0]}"
+    )
     summary = f"{shard_keys[0]} to {shard_keys[-1]}"
-    shard_keys = [key for key in shard_keys if (tmp_store / key).exists()]
 
     for replica_store in replica_stores:
         log.info(

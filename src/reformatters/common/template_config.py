@@ -122,9 +122,10 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
     def version(self) -> str:
         return self.dataset_attributes.dataset_version
 
-    def append_dim_coordinates(self, end: DatetimeLike) -> pd.DatetimeIndex:
+    def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:
         """
-        Returns DatetimeIndex for the append dimension from the configured start time to the given end time.
+        Returns the append dimension's labels, unique and ascending, from the configured start time to the given end time.
+        Override to return fixed labels, ignoring `end`, when the append dimension does not grow.
 
         Args:
             end (DatetimeLike): End time (exclusive) for the coordinates
@@ -132,13 +133,6 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
         return pd.date_range(
             self.append_dim_start, end, freq=self.append_dim_frequency, inclusive="left"
         )
-
-    def append_dim_labels(self, end: DatetimeLike) -> pd.Index:
-        """
-        Returns the template's append dimension labels, unique and ascending.
-        Override to return fixed labels, ignoring `end`, when the append dimension does not grow.
-        """
-        return self.append_dim_coordinates(end)
 
     def get_template(self, end_time: DatetimeLike) -> xr.DataTree:
         """
@@ -157,7 +151,7 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
         } == static_group_names, (
             "static groups in the template must match static_groups(); run update-template"
         )
-        new_append_coords = self.append_dim_labels(end_time)
+        new_append_coords = self.append_dim_coordinates(end_time)
 
         nodes: dict[str, xr.Dataset] = {}
         for node in on_disk.subtree:
@@ -310,7 +304,7 @@ class TemplateConfig(FrozenBaseModel, Generic[DATA_VAR]):
                         f"expected {n_dims} (the dims of {var.path!r})"
                     )
 
-        append_dim_index = self.append_dim_labels(self.append_dim_start)
+        append_dim_index = self.append_dim_coordinates(self.append_dim_start)
         if self.append_dim in ("time", "init_time"):
             assert isinstance(append_dim_index, pd.DatetimeIndex), (
                 f"append dim {self.append_dim!r} must have datetime labels, "

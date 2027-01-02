@@ -98,12 +98,12 @@ class BaselineTemplateConfig(TemplateConfig[BaselineDataVar]):
             time_resolution="12 hourly",
         )
 
-    def append_dim_labels(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
+    def append_dim_coordinates(self, end: DatetimeLike) -> pd.Index:  # noqa: ARG002
         return pd.RangeIndex(self.first_day, self.first_day + len(DAYS))
 
     def dimension_coordinates(self) -> dict[str, Any]:
         return {
-            "day_of_year": self.append_dim_labels(self.append_dim_start),
+            "day_of_year": self.append_dim_coordinates(self.append_dim_start),
             "hour": HOURS,
             "latitude": LATITUDES,
             "longitude": LONGITUDES,

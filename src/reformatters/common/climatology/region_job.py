@@ -36,7 +36,7 @@ class ClimatologySourceFileCoord(SourceFileCoord[CoordinateValue]):
 class ClimatologyRegionJob(
     MaterializedRegionJob[ClimatologyDataVar, ClimatologySourceFileCoord]
 ):
-    """Computes every statistic of one variable over one tile, set by `split_dims`."""
+    """Computes every statistic of one variable over one tile, set by `subregion_sizes`."""
 
     max_vars_per_job = 1
     raise_source_errors = True
@@ -53,7 +53,7 @@ class ClimatologyRegionJob(
         data_var_group: Sequence[ClimatologyDataVar],
     ) -> Sequence[ClimatologySourceFileCoord]:
         tile = ",".join(
-            f"{dim}={s.start}:{s.stop}" for dim, s in self.split_region.items()
+            f"{dim}={s.start}:{s.stop}" for dim, s in self.subregion.items()
         )
         coords = []
         for var in data_var_group:
@@ -81,7 +81,7 @@ class ClimatologyRegionJob(
         )
         tile = {
             dim: self.template_ds.coords[dim].values[s]
-            for dim, s in self.split_region.items()
+            for dim, s in self.subregion.items()
         }
         # Selecting by slice is several times faster than by an array of labels
         source_da = source_ds[coord.data_var.name].sel(
@@ -132,7 +132,7 @@ class ClimatologyRegionJob(
         results = super().process(primary_store, replica_stores)
         # Counts are the same for every tile. One job writes them, because concurrent
         # Icechunk commits to the same chunk conflict.
-        if all(s.start == 0 for s in self.split_region.values()):
+        if all(s.start == 0 for s in self.subregion.values()):
             for var_path, counts in self._counts.items():
                 for store in (*replica_stores, primary_store):
                     zarr.open_array(store, path=f"{var_path}_count", mode="r+")[:] = (

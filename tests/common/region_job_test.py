@@ -247,17 +247,21 @@ def test_region_job_empty_chunk_writing(
     # so we don't write to this region in the shared array. Therefore we expect the
     # values in this region to be NaN (the initialized value for float shared arrays)
     first_hour = (
-        ds.sel(time=slice("2025-01-01T00:00", "2025-01-01T00:00")).to_array().to_numpy()
+        ds.sel(time=slice("2025-01-01T00:00", "2025-01-01T00:00"))
+        .to_dataarray()
+        .to_numpy()
     )
     assert np.isnan(first_hour).all()
 
     middle_hours = (
-        ds.sel(time=slice("2025-01-01T01:00", "2025-01-01T23:00")).to_array().to_numpy()
+        ds.sel(time=slice("2025-01-01T01:00", "2025-01-01T23:00"))
+        .to_dataarray()
+        .to_numpy()
     )
     np.testing.assert_array_equal(middle_hours, np.full_like(middle_hours, 1.0))
 
     # read_data returns var_fill_value for times >= 2025-01-02
-    second_day = ds.sel(time=slice("2025-01-02", None)).to_array().to_numpy()
+    second_day = ds.sel(time=slice("2025-01-02", None)).to_dataarray().to_numpy()
     np.testing.assert_array_equal(second_day, np.full_like(second_day, var_fill_value))
 
 
@@ -509,7 +513,7 @@ def test_get_jobs_grouping_no_filters(template_ds: xr.DataTree) -> None:
         slice(24, 48),
         slice(24, 48),
     ]
-    assert all(j.split_region == {} for j in jobs)
+    assert all(j.subregion == {} for j in jobs)
     assert (
         repr(jobs[0]) == "ExampleRegionJob(region=(0, 24), data_vars=['var0', 'var1'])"
     )
@@ -863,9 +867,9 @@ def _tiled_template_ds() -> xr.DataTree:
 
 
 def _tiled_jobs(
-    monkeypatch: pytest.MonkeyPatch, split_dims: Mapping[Dim, int]
+    monkeypatch: pytest.MonkeyPatch, subregion_sizes: Mapping[Dim, int]
 ) -> Sequence[ExampleRegionJob]:
-    monkeypatch.setattr(ExampleRegionJob, "split_dims", split_dims)
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", subregion_sizes)
     monkeypatch.setattr(ExampleRegionJob, "max_vars_per_job", 1)
     return ExampleRegionJob.get_jobs(
         tmp_store=get_local_tmp_store(),
@@ -876,30 +880,30 @@ def _tiled_jobs(
     )
 
 
-def test_get_jobs_split_dims_tiles_cover_every_cell_exactly_once(
+def test_get_jobs_subregions_cover_every_cell_exactly_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     template = _tiled_template_ds().to_dataset()
     jobs = _tiled_jobs(monkeypatch, {"latitude": 4, "longitude": 2})
 
-    assert len(jobs) == 2 * (2 * 4) * 2  # regions x tiles x variable groups
+    assert len(jobs) == 2 * (2 * 4) * 2  # regions x subregions x variable groups
     assert len({repr(job) for job in jobs}) == len(jobs)
     writes = {name: np.zeros(da.shape, dtype=int) for name, da in template.items()}
     for job in jobs:
-        assert job.split_region["latitude"].start % 2 == 0
-        assert job.split_region["longitude"].start % 2 == 0
+        assert job.subregion["latitude"].start % 2 == 0
+        assert job.subregion["longitude"].start % 2 == 0
         (var,) = job.data_vars
         writes[var.name][
-            job.region, job.split_region["latitude"], job.split_region["longitude"]
+            job.region, job.subregion["latitude"], job.subregion["longitude"]
         ] += 1
     for counts in writes.values():
         np.testing.assert_array_equal(counts, 1)
 
 
-def test_split_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
+def test_subregion_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(ExampleRegionJob, "split_dims", {"latitude": _LAT_SIZE})
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", {"latitude": _LAT_SIZE})
     monkeypatch.setattr(ExampleRegionJob, "max_vars_per_job", 1)
     template_ds, data_vars = _multi_group_template_and_vars()
     jobs = ExampleRegionJob.get_jobs(
@@ -915,7 +919,7 @@ def test_split_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
 
 
 @pytest.mark.parametrize(
-    ("dim", "extent"),
+    ("dim", "size"),
     [
         ("latitude", 3),
         ("latitude", 0),
@@ -924,11 +928,36 @@ def test_split_jobs_of_same_named_vars_in_different_groups_have_distinct_reprs(
         ("time", 4),
     ],
 )
-def test_get_jobs_rejects_split_dims_that_cannot_tile_the_shards(
-    dim: Dim, extent: int, monkeypatch: pytest.MonkeyPatch
+def test_get_jobs_rejects_invalid_subregion_sizes(
+    dim: Dim, size: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with pytest.raises(AssertionError, match=dim):
-        _tiled_jobs(monkeypatch, {dim: extent})
+        _tiled_jobs(monkeypatch, {dim: size})
+
+
+def test_get_jobs_rejects_a_subregion_dim_whose_length_differs_between_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ExampleRegionJob, "subregion_sizes", {"latitude": 2})
+    full = _tiled_template_ds().to_dataset()
+    template_ds = xr.DataTree.from_dict(
+        {
+            "/": full[["time"]].assign_attrs(full.attrs),
+            "/pressure_level": full[["var0"]],
+            "/model_level": full[["var1"]].isel(latitude=slice(0, 3)),
+        }
+    )
+    with pytest.raises(AssertionError, match="Inconsistent latitude lengths"):
+        ExampleRegionJob.get_jobs(
+            tmp_store=get_local_tmp_store(),
+            template_ds=template_ds,
+            append_dim="time",
+            all_data_vars=[
+                ExampleDataVar(name="var0", group="pressure_level"),
+                ExampleDataVar(name="var1", group="model_level"),
+            ],
+            reformat_job_name="test-job",
+        )
 
 
 @pytest.mark.parametrize(

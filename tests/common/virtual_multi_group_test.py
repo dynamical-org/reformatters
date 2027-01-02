@@ -1073,7 +1073,7 @@ def test_refresh_metadata_deploys_template_fixes_trimmed(tmp_path: Path) -> None
 
     store = repo.readonly_session("main").store
     tree = xr.open_datatree(
-        store,  # ty: ignore[invalid-argument-type]
+        store,
         engine="zarr",
         chunks=None,
         consolidated=False,
@@ -1147,7 +1147,7 @@ def test_refresh_metadata_preserves_store_written_coord_values(tmp_path: Path) -
 
     store = repo.readonly_session("main").store
     tree = xr.open_datatree(
-        store,  # ty: ignore[invalid-argument-type]
+        store,
         engine="zarr",
         chunks=None,
         consolidated=False,

@@ -53,7 +53,7 @@ class DwdIconEuDataVar(DataVar[DwdIconEuInternalAttrs]):
     pass
 
 
-def forecast_dimension_coordinates(init_times: pd.DatetimeIndex) -> dict[str, Any]:
+def forecast_dimension_coordinates(init_times: pd.Index) -> dict[str, Any]:
     return {
         "init_time": init_times,
         "lead_time": pd.timedelta_range("0h", "78h", freq="1h").union(

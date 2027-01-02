@@ -145,7 +145,7 @@ def test_backfill_local_and_operational_update(
     assert (
         (space_subset_ds[["temperature_2m"]].isnull().mean() == 0)
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
 
@@ -164,7 +164,7 @@ def test_backfill_local_and_operational_update(
             == 0
         )
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
     assert (
@@ -182,7 +182,7 @@ def test_backfill_local_and_operational_update(
             == 1
         )
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
 
@@ -241,7 +241,7 @@ def test_backfill_local_and_operational_update(
     assert (
         (space_subset_ds[["temperature_2m"]].isnull().mean() == 0)
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
 
@@ -260,7 +260,7 @@ def test_backfill_local_and_operational_update(
             == 0
         )
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
     assert (
@@ -278,7 +278,7 @@ def test_backfill_local_and_operational_update(
             == 1
         )
         .all()
-        .to_array()
+        .to_dataarray()
         .all()
     )
 

@@ -1,7 +1,8 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 import obstore
 import pytest
+from obstore.exceptions import GenericError
 
 from reformatters.common import virtual_source_listing
 from reformatters.common.region_job import CoordinateValue, SourceFileCoord
@@ -186,3 +187,64 @@ def test_discovery_against_real_memory_store() -> None:
         ("both", 9000),
         ("data_only", 50),
     }
+
+
+def _fake_obstore_list(
+    monkeypatch: pytest.MonkeyPatch,
+    attempts: list[list[dict[str, str | int] | GenericError]],
+) -> None:
+    """Each `obstore.list` call plays the next attempt, yielding a batch per object
+    and raising any exception it reaches."""
+    remaining = iter(attempts)
+
+    def fake_list(
+        store: obstore.store.ObjectStore, *, prefix: str, chunk_size: int
+    ) -> Iterator[list[dict[str, str | int]]]:
+        for item in next(remaining):
+            if isinstance(item, GenericError):
+                raise item
+            yield [item]
+
+    monkeypatch.setattr(obstore, "list", fake_list)
+    monkeypatch.setattr("reformatters.common.retry.time.sleep", lambda seconds: None)
+
+
+def test_interrupted_listing_is_read_again_from_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_obstore_list(
+        monkeypatch,
+        [
+            [{"path": "dir/gone.grib2", "size": 1}, GenericError("body cut off")],
+            [
+                {"path": "dir/a.grib2", "size": 100},
+                {"path": "dir/b.grib2", "size": 200},
+            ],
+        ],
+    )
+
+    result = discover_available_by_obstore_listing(
+        [_Coord(key="a"), _Coord(key="b"), _Coord(key="gone")],
+        store=obstore.store.MemoryStore(),
+        location_prefix=_PREFIX,
+        require_index=False,
+    )
+
+    assert [(coord.key, size) for coord, size in result] == [("a", 100), ("b", 200)]
+
+
+def test_lasting_listing_failure_raises_the_original_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    errors = [GenericError("body cut off"), GenericError("body cut off")]
+    _fake_obstore_list(monkeypatch, [[error] for error in errors])
+
+    with pytest.raises(GenericError) as raised:
+        discover_available_by_obstore_listing(
+            [_Coord(key="a")],
+            store=obstore.store.MemoryStore(),
+            location_prefix=_PREFIX,
+            require_index=False,
+        )
+
+    assert raised.value is errors[-1]

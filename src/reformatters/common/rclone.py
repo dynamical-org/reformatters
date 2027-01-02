@@ -3,6 +3,7 @@ See `reformatters.dwd.archive_gribs`, `reformatters.eccc.hrdps.archive_gribs` an
 `reformatters.ecmwf.archive_gribs`."""
 
 import csv
+import logging
 import os
 import subprocess
 import tempfile
@@ -119,6 +120,7 @@ def list_files(
     rclone_args: Sequence[str] = (),
     env_vars: dict[str, Any] | None = None,
     timeout_seconds: float = 200,
+    failure_log_level: int = logging.ERROR,
 ) -> list[PurePosixPath]:
     """List files recursively.
 
@@ -143,6 +145,7 @@ def list_files(
         timeout_seconds: Kill the `rclone` subprocess if it runs longer than this. Scoped to a
             single init directory, so list operation latency (not total bucket size) sets the
             duration; the default is generous because the pod deadline is hours.
+        failure_log_level: The level at which a failed `rclone` command's output is logged.
 
     Returns:
         paths: A sorted list of all the files found in `path`. Returns an empty list if the
@@ -180,10 +183,12 @@ def list_files(
             log.info("Directory not found: '%s'", path)
             return []
         else:
-            log.exception(
+            log.log(
+                failure_log_level,
                 "stderr: %s; stdout: %s",
                 _convert_called_process_error_output_to_str(e.stderr),
                 _convert_called_process_error_output_to_str(e.stdout)[:2000],
+                exc_info=True,
             )
             raise
     else:
