@@ -866,8 +866,8 @@ class CheckExpectedShards(Validator):
         )
         log.info(f"Checking for expected shards in {store}")
 
-        problem_vars = []
-        var_missing_shard_indexes = {}
+        missing_counts: dict[str, int] = {}
+        missing_shard_keys: set[str] = set()
 
         for var in map(str, ds.data_vars):  # our keys are strs, xr types as Hashable
             shard_counts_per_dim = [
@@ -883,8 +883,7 @@ class CheckExpectedShards(Validator):
             )
             encode_key = chunk_key_encoder(array)
             expected_shard_keys = {
-                encode_key(index): "/".join(map(str, index))
-                for index in itertools.product(*ranges)
+                encode_key(index) for index in itertools.product(*ranges)
             }
 
             # During operational updates we trim down the dataset to only include
@@ -892,35 +891,18 @@ class CheckExpectedShards(Validator):
             # in the store, but the metadata has been trimmed such that they are not exposed.
             # As such, we don't expect these two sets to necessarily be equal, but we do expect
             # that expected_shard_keys should be a proper subset of actual_var_keys.
-            missing_shard_indexes = {
-                shard_index
-                for key, shard_index in expected_shard_keys.items()
-                if key not in actual_var_keys
-            }
-            if len(missing_shard_indexes) > 0:
-                problem_vars.append(var)
-                var_missing_shard_indexes[var] = sorted(missing_shard_indexes)
+            var_missing_keys = expected_shard_keys - actual_var_keys
+            if var_missing_keys:
+                missing_counts[var] = len(var_missing_keys)
+                missing_shard_keys |= var_missing_keys
 
-        if len(problem_vars) > 0:
+        if missing_shard_keys:
             summary = ", ".join(
-                f"{var} ({len(var_missing_shard_indexes[var])} missing)"
-                for var in problem_vars
+                f"{var} ({count} missing)" for var, count in missing_counts.items()
             )
-            shard_lists = [var_missing_shard_indexes[var] for var in problem_vars]
-            if len(problem_vars) > 1 and all(
-                s == shard_lists[0] for s in shard_lists[1:]
-            ):
-                details = (
-                    f"all missing the same shards: {_truncate_shards(shard_lists[0])}"
-                )
-            else:
-                details = ", ".join(
-                    f"{var}: {_truncate_shards(var_missing_shard_indexes[var])}"
-                    for var in problem_vars
-                )
             return ValidationResult(
                 passed=False,
-                message=f"Missing shards: {summary}. {details}",
+                message=f"Missing shards: {summary}. {_truncate_shards(sorted(missing_shard_keys))}",
             )
 
         return ValidationResult(
