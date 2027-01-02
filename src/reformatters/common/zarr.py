@@ -120,13 +120,15 @@ def _copy_data_var_chunks(
 
 def chunk_key_encoder(array: zarr.Array) -> Callable[[tuple[int, ...]], str]:
     """Map a chunk index of `array` (a shard index if it is sharded) to its store key."""
-    return lambda index: f"{array.path}/{array.metadata.encode_chunk_key(index)}"
+    prefix = f"{array.path}/" if array.path else ""
+    return lambda index: f"{prefix}{array.metadata.encode_chunk_key(index)}"
 
 
 def _coord_chunk_files(
     template_ds: xr.DataTree, tmp_store: Path, exclude_coords: Collection[str] = ()
 ) -> list[Path]:
-    """Chunk files of the coordinates and static arrays in `tmp_store`.
+    """Chunk files of the coordinates and static arrays in `tmp_store`, all of which
+    must exist.
 
     `exclude_coords` protects store-written coordinates in data groups from a template
     metadata refresh; static-array value chunks are always included."""
@@ -153,7 +155,12 @@ def _coord_chunk_files(
             files.extend(
                 tmp_store / encode_key(index) for index in product(*chunk_ranges)
             )
-    return [file for file in files if file.exists()]
+    missing_files = [file for file in files if not file.is_file()]
+    assert not missing_files, (
+        f"{len(missing_files)} of {len(files)} coordinate and static array chunks were "
+        f"not written to the temporary store, including {missing_files[0]}"
+    )
+    return files
 
 
 def copy_zarr_metadata(

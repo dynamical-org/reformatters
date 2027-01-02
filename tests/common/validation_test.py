@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from unittest.mock import Mock
 
 import icechunk
 import numpy as np
@@ -1346,6 +1347,22 @@ def test_check_expected_shards_uses_the_array_key_encoding(
 
     assert not result.passed
     assert "humidity: [1/0/0]" in result.message
+
+
+def test_check_expected_shards_retries_opening_an_array(
+    rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = _sharded_dataset(rng)
+    store = zarr.storage.MemoryStore()
+    ds.to_zarr(store, mode="w", consolidated=False)
+    array = zarr.open_array(store, path="temperature", mode="r")
+    open_array = Mock(side_effect=[OSError("transient"), array, array])
+    monkeypatch.setattr(zarr, "open_array", open_array)
+    monkeypatch.setattr("time.sleep", Mock())
+
+    context = _context(ds[["temperature"]], "time", store=store)
+    assert validation.CheckExpectedShards().check(context).passed
+    assert open_array.call_count == 2
 
 
 def test_check_expected_shards_fails_same_missing_shards_across_vars(

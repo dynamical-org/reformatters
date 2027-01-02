@@ -2,16 +2,20 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
+import pandas as pd
 import pytest
 import xarray as xr
+import zarr.errors
 import zarr.storage
 from icechunk.store import IcechunkStore
 from zarr.abc.store import Store
 from zarr.core.chunk_key_encodings import ChunkKeyEncodingParams
 
 from reformatters.common import zarr as zarr_module
+from reformatters.common.template_utils import write_metadata
 from reformatters.common.zarr import (
     assert_fill_values_set,
+    chunk_key_encoder,
     copy_data_var,
     copy_zarr_metadata,
     sync_to_store,
@@ -241,11 +245,101 @@ def test_copy_zarr_metadata_copies_chunks_named_by_the_array_key_encoding(
         zarr.storage.LocalStore(primary, read_only=False),
     )
 
-    assert {
-        p.relative_to(primary).as_posix()
-        for p in primary.rglob("*")
-        if p.is_file() and p.name != "zarr.json"
-    } == set(expected_chunks)
+    assert {file for file in _files(primary) if not file.endswith("zarr.json")} == set(
+        expected_chunks
+    )
+
+
+def _files(store: Path) -> set[str]:
+    return {p.relative_to(store).as_posix() for p in store.rglob("*") if p.is_file()}
+
+
+def test_copy_zarr_metadata_copies_scalar_and_all_fill_coords(tmp_path: Path) -> None:
+    template = xr.DataTree(
+        xr.Dataset(
+            coords={
+                "time": pd.date_range("2000-01-01", periods=3),
+                "ingested_forecast_length": (
+                    "time",
+                    np.full(3, np.timedelta64("NaT", "ns")),
+                ),
+                "spatial_ref": ((), np.array(0)),
+            }
+        )
+    )
+    for coord in template.coords.values():
+        coord.encoding["fill_value"] = 0
+    template["ingested_forecast_length"].encoding.update(
+        {"dtype": "float64", "units": "seconds", "fill_value": np.nan}
+    )
+    tmp_store = tmp_path / "tmp.zarr"
+    write_metadata(template, tmp_store)
+    primary = tmp_path / "primary.zarr"
+
+    copy_zarr_metadata(
+        template, tmp_store, zarr.storage.LocalStore(primary, read_only=False)
+    )
+
+    assert _files(primary) == _files(tmp_store)
+    assert {"time/c/0", "ingested_forecast_length/c/0", "spatial_ref/c"} <= _files(
+        primary
+    )
+
+
+@pytest.mark.parametrize(
+    "missing", ["pressure_level/lat/c/0", "pressure_level/lat/zarr.json"]
+)
+def test_copy_zarr_metadata_copies_nothing_when_a_coord_file_is_missing(
+    missing: str,
+    multi_group_template_ds: xr.DataTree,
+    multi_group_store: Path,
+    tmp_path: Path,
+) -> None:
+    (multi_group_store / missing).unlink()
+    stores = [tmp_path / "primary.zarr", tmp_path / "replica.zarr"]
+    primary, replica = (
+        zarr.storage.LocalStore(store, read_only=False) for store in stores
+    )
+
+    with pytest.raises((AssertionError, zarr.errors.ArrayNotFoundError), match="lat"):
+        copy_zarr_metadata(
+            multi_group_template_ds, multi_group_store, primary, [replica]
+        )
+    assert not any(_files(store) for store in stores)
+
+    copy_zarr_metadata(
+        multi_group_template_ds,
+        multi_group_store,
+        primary,
+        exclude_coord_value_chunks={"lat"},
+    )
+    assert "pressure_level/time/c/0" in _files(stores[0])
+
+
+def test_copy_zarr_metadata_ignores_chunks_outside_the_array_shape(
+    template_ds: xr.DataTree,
+    tmp_store_and_metadata_files: tuple[Path, list[Path]],
+    tmp_path: Path,
+) -> None:
+    tmp_store, _ = tmp_store_and_metadata_files
+    (tmp_store / "lat/c/1").write_bytes(b"leftover")
+    primary = tmp_path / "primary.zarr"
+
+    copy_zarr_metadata(
+        template_ds, tmp_store, zarr.storage.LocalStore(primary, read_only=False)
+    )
+
+    assert _files(tmp_store) - _files(primary) == {"lat/c/1"}
+
+
+@pytest.mark.parametrize(
+    ("path", "expected_key"), [("group/var", "group/var/c/1/2"), ("", "c/1/2")]
+)
+def test_chunk_key_encoder(path: str, expected_key: str) -> None:
+    array = zarr.create_array(
+        zarr.storage.MemoryStore(), name=path, shape=(2, 3), chunks=(1, 1), dtype="f4"
+    )
+    assert chunk_key_encoder(array)((1, 2)) == expected_key
 
 
 def test_copy_zarr_metadata_icechunk_writes_root_zarr_json_before_group(

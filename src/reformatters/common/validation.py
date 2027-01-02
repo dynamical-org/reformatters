@@ -877,16 +877,15 @@ class CheckExpectedShards(Validator):
                 )
             ]
             ranges = [range(shard_count) for shard_count in shard_counts_per_dim]
-            encode_key = chunk_key_encoder(zarr.open_array(store, path=var, mode="r"))
+            array, actual_var_keys = retry(
+                partial(_open_array_and_list_keys, store, var),
+                max_attempts=3,
+            )
+            encode_key = chunk_key_encoder(array)
             expected_shard_keys = {
                 encode_key(index): "/".join(map(str, index))
                 for index in itertools.product(*ranges)
             }
-
-            actual_var_keys = retry(
-                partial(_sync_list_keys, store, var),
-                max_attempts=3,
-            )
 
             # During operational updates we trim down the dataset to only include
             # data that was fully processed. This means there may be some extra shards present
@@ -938,8 +937,9 @@ def _truncate_shards(shards: Sequence[str], keep: int = 3) -> str:
     return f"[{head}, ..., {tail}]"
 
 
-def _sync_list_keys(store: Store, prefix: str) -> set[str]:
-    return zarr.core.sync.sync(_list_keys(store, prefix))
+def _open_array_and_list_keys(store: Store, var: str) -> tuple[zarr.Array, set[str]]:
+    array = zarr.open_array(store, path=var, mode="r")
+    return array, zarr.core.sync.sync(_list_keys(store, var))
 
 
 async def _list_keys(store: Store, prefix: str) -> set[str]:
