@@ -108,7 +108,7 @@ def garbage_collect(
     max_compressed_manifest_mem_bytes: int | None = None,
     max_concurrent_manifest_fetches: int | None = None,
 ) -> None:
-    gc_limits = {
+    gc_limits: dict[str, Any] = {
         name: value
         for name, value in {
             "max_snapshots_in_memory": max_snapshots_in_memory,

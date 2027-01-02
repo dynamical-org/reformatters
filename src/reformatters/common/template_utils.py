@@ -494,7 +494,7 @@ def refresh_store_metadata(
         ]
         for store in ordered_stores:
             existing = xr.open_datatree(
-                store,  # ty: ignore[invalid-argument-type]
+                store,
                 engine="zarr",
                 decode_timedelta=True,
                 chunks=None,

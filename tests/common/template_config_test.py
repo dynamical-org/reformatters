@@ -348,7 +348,7 @@ def test_string_coordinate_icechunk_append_and_refresh(
     assert before.to_bytes() == after.to_bytes()
     session.commit("Append time")
     reopened = xr.open_datatree(
-        repo.readonly_session("main").store,  # ty: ignore[invalid-argument-type]
+        repo.readonly_session("main").store,
         engine="zarr",
         consolidated=False,
     )
