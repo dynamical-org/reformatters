@@ -57,6 +57,13 @@ if Config.is_sentry_enabled:
     cluster = os.getenv("DYNAMICAL_CLUSTER")
 
     def before_log(log: Log, _hint: Hint) -> Log | None:
+        logger_name = log["attributes"].get("logger.name")
+        if log["severity_text"] in ("trace", "debug", "info") and logger_name in (
+            "reformatters.common.virtual_region_job",
+            "reformatters.common.zarr",
+            "reformatters.common.shared_memory_utils",
+        ):
+            return None
         if cluster:
             log["attributes"]["cluster"] = cluster
         if cron_job_name:
